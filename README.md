@@ -1,0 +1,77 @@
+# Norbi-Jegyzet (Android, v1.0)
+
+Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
+
+## Oldalak
+- **⏰ Visszaszámláló** (mindig az első): a legközelebbi **5** időzített bejegyzés (a szám a ⚙️ Beállításokban állítható), vegyesen, időrendben, bármelyik oldalról. Mindegyiknél látszik, melyik oldalról jött.
+  - **Koppints a nagy visszaszámlálóra** a nézet váltásához: vegyes („5 nap 7 óra”) → másodperc (pörög) → perc → óra → nap → vegyes. Az app megjegyzi a választást.
+  - Színek: 🔴 **piros**, ha kevés az idő (alapból 24 óránál kevesebb, állítható) · ⚪ **szürke**, ha lejárt · 🟢 **zöld**, ha kész.
+- **✅ Tenni, 🛒 Venni, 🗂 Adataim, 🎂 Szülinap** – induláskor ezek vannak. ⚙️ → 📑 Oldalak: új oldal, átnevezés (ikon + név), sorrend (▲▼), zárolás (🔒), törlés.
+- Az oldalak között **jobbra-balra húzással** vagy a felső fülekkel lehet váltani.
+
+## Bejegyzések
+- **Gyors felvétel:** az oldal tetején lévő „Új bejegyzés…” mező (Enter), vagy a jobb alsó **＋** gomb (ez rögtön megnyitja a részleteket).
+- **Rányomva** megnyílik a részletes ablak, felül ugrógombokkal: ⏰ Időzítés · 📝 Jegyzet · 🔗 Linkek · 🖼 Képek. Minden módosítás azonnal mentődik.
+  - **Linkek:** több is lehet; rányomva a böngészőben nyílik.
+  - **Képek:** több is lehet, egymás alatt; 📷 Kamera vagy 🖼 Galéria. A képek kicsinyítve (max. 2048 px) kerülnek a `Norbi/Jegyzet/Kepek` mappába. Képre koppintva teljes képernyőn látszik.
+  - Lent: áthelyezés másik oldalra, törlés.
+  - Ha egy új bejegyzést teljesen üresen hagysz, bezáráskor nem marad meg.
+- **↕ Rendezés: KI/BE** kapcsoló az oldal tetején: bekapcsolva ▲▼ gombokkal vagy a ☰ fogantyú húzásával rendezheted a bejegyzéseket. Ilyenkor az oldal nem lapoz el véletlenül.
+
+## Időzítés és értesítés
+- **Időpont** (dátum + óra), **előre jelzés** (ennyivel előtte szól, alapból 1 nap), **újrajelzés** (ennyi időnként újra szól, amíg ki nem pipálod, alapból 2 óra; 0 = nincs), **ismétlődés** (naponta, hetente, havonta, évente, minden N. napon).
+- Az alapértékek a ⚙️ Beállításokban állíthatók; a bejegyzésnél az „alapérték” pipával követi őket, vagy egyedi értéket kaphat.
+- Ha nincs újrajelzés, de van előre jelzés, akkor az esedékesség pillanatában is szól még egyszer.
+- Az értesítésen van egy **✔ Kész** gomb: azzal az app megnyitása nélkül kipipálhatod.
+- Havi ismétlődésnél a hónap napja megmarad (jan. 31. → febr. 28. → márc. 31.), évesnél a febr. 29. nem létező években febr. 28.
+
+## Kipipálás
+- **Időzítés nélküli** vagy **egyszeri** bejegyzés: áthúzva lekerül a „Kész” részbe (zöld pipa). Onnan a „🗑 készek törlése” gombbal törölhetők. Újra rányomva a pipára visszaállítható.
+- **Ismétlődő** (havi számla, Claude-előfizetés, szülinap): nincs áthúzva, a „Kész ebben a körben” részbe kerül, és a címe alatt zölden látszik a **következő időpont**. Amikor eljön a következő előre jelzés ideje, magától visszakerül fel az aktívak közé. Ha véletlenül pipáltad ki, a pipára nyomva visszavonható.
+
+## Zárolás (PIN + titkosítás)
+- Bármelyik oldal zárolható: ⚙️ → 📑 Oldalak → 🔓/🔒.
+- Az első zároláskor megadod a **6 jegyű PIN-t** (kétszer), és kapsz egy **helyreállító kódot** (6×4 karakter). **Ezt tedd el a Cryptomatorba!** A Cryptomator-trezor legyen felhőbe szinkronizálva, ne csak a telefonon legyen meg.
+- A zárt oldalak bejegyzései (cím, jegyzet, linkek) és képei **titkosítva** vannak az adatbázisban és a `Kepek` mappában (`.enc`). A kulcsot a telefon **biztonsági chipje** (Android Keystore) őrzi, a PIN ezt nyitja. Egy lemásolt adatbázis a telefonod nélkül nem fejthető vissza.
+- Ha az app a háttérbe megy, a zárt oldalak újra lezáródnak. Kivétel: kép választása közben (kamera, galéria).
+- 5 hibás PIN után egyre hosszabb várakozás (30 mp, 1 perc, 2 perc… legfeljebb 1 óra).
+- Az értesítésben zárt bejegyzés esetén csak a „🔒 Zárt bejegyzés” szöveg látszik.
+- **Új telefon, újratelepítés, vagy visszaállítás mentésből másik telefonon:** a chipben nincs meg a kulcs, ezért a PIN után az app kéri a **helyreállító kódot**, majd egy új PIN-t.
+- **Elfelejtett PIN:** ⚙️ → 🔒 Zárolás → 🔑 Helyreállító kóddal.
+
+## Tárolás és mentés
+- Élő adatbázis: `Norbi/Jegyzet/jegyzet.db`. **Ezt a mappát ne szinkronizáld** (írás közben sérülhet a felhőbe került másolat).
+- Képek: `Norbi/Jegyzet/Kepek/` – ez szinkronizálható (a képek mentés után nem változnak).
+- Mentések: `Norbi/Jegyzet/Mentes/jegyzet_ÉÉÉÉ-HH-NN_ÓÓPP.db` – naponta egyszer automatikusan, és a ⚙️ → 💾 **Mentés most** gombbal. Alapból az utolsó **7** marad meg (állítható). **Ezt a mappát állítsd be az Autosyncben azonnali feltöltésre.**
+- Visszaállítás: ⚙️ → ↩ **Visszaállítás mentésből** (előtte a mostani állapotról is készül egy mentés).
+- Az adatbázis sima SQLite-fájl, a PC-n Pythonból is megnyitható (a zárt oldalak tartalma ott is titkosított).
+
+## Xiaomi beállítások (fontos az értesítésekhez!)
+Az app Android-beállításaiban (⚙️ → 🔔 Engedélyek → „Az app Android-beállításai”):
+- **Akkumulátor:** „Nincs korlátozás”
+- **Automatikus indítás:** bekapcsolva
+- **Értesítések:** engedélyezve, a „Emlékeztetők” csatorna hanggal
+
+Különben a HyperOS/MIUI elnémíthatja vagy késleltetheti az értesítéseket.
+
+## Megosztás
+A böngészőben vagy a galériában a **Megosztás → Norbi-Jegyzet** menüvel linket, szöveget vagy egy/több képet küldhetsz. Egy kis ablakban választod ki az oldalt, és hogy **új bejegyzés** legyen belőle, vagy egy **meglévőhöz** kerüljön. A linkek a 🔗 részbe, a szöveg a jegyzetbe, a képek a 🖼 részbe kerülnek.
+
+## Telepítés (GitHub)
+1. Új GitHub-tároló (pl. `norbi-jegyzet-app`). Töltsd fel a mappa tartalmát **egyetlen commitban**. A `.github/workflows/build-apk.yml` már a helyén van.
+2. Minden push a `main` ágra lefut, és a **Releases** oldalra kiteszi az APK-t:
+   `https://github.com/<felhasznalonev>/norbi-jegyzet-app/releases/latest/download/norbi-jegyzet.apk`
+3. Telepítés után az app kéri a **„Minden fájl kezelése”** engedélyt (a `Norbi/Jegyzet` mappához), majd az **értesítések** engedélyét.
+
+Az APK a többi appoddal azonos állandó aláírókulccsal készül (`android-extra/debug.keystore`), ezért az új verzió telepítésekor az adatok és a beállítások megmaradnak. A csomagnév `hu.norbi.jegyzet`.
+
+## Fájlok
+- `src/main.js` – a felület és a működés
+- `src/util.js` – idő, visszaszámláló, ismétlődés
+- `src/notif.js` – értesítések ütemezése
+- `src/crypto.js` – zárolás, titkosítás, PIN, helyreállító kód
+- `src/native.js` – a natív rész hívása
+- `www/index.html` – az oldal és a stílusok (a `www/app.js`-t az építés készíti)
+- `android-extra/JgPlugin.java` – natív rész: SQLite, fájlok, megosztás, biztonsági chip
+- `scripts/patch_android.py` – engedélyek, megosztás, aláírás az Android-projektben
+- `build-apk.yml` (és a `.github/workflows/` alatti példánya) – a GitHub Actions munkafolyamat

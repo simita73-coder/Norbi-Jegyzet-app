@@ -1,0 +1,19 @@
+{
+  "name": "norbi-jegyzet-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Norbi-Jegyzet – Android jegyzet- és emlékeztető app időzített értesítésekkel",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --outfile=www/app.js --target=es2019"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.0",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.0",
+    "@capacitor/local-notifications": "8.3.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.0",
+    "esbuild": "0.28.2"
+  }
+}

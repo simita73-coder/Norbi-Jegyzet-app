@@ -1,0 +1,10 @@
+{
+  "appId": "hu.norbi.jegyzet",
+  "appName": "Norbi-Jegyzet",
+  "webDir": "www",
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#5b8def"
+    }
+  }
+}
