@@ -67,6 +67,10 @@ textarea{resize:vertical;min-height:120px}
 .cd-ok{color:var(--green)}
 .next{color:var(--green)}
 .blk{display:flex;flex-direction:column;gap:6px}
+.row .body[data-act=tap]{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.row.holding{overflow:hidden}
+.row.holding::after{content:"";position:absolute;left:0;bottom:0;height:4px;background:var(--accent);animation:holdfill var(--hold,2s) linear forwards}
+@keyframes holdfill{from{width:0}to{width:100%}}
 .blk.drag{z-index:5}
 .exp{margin-top:6px;padding:3px 10px;font-size:13px;border-radius:14px;color:var(--txt2)}
 .subs{margin-left:22px;display:flex;flex-direction:column;gap:6px;border-left:2px solid var(--border2);padding-left:8px}
@@ -165,6 +169,7 @@ textarea.ttl{resize:none}
 <div id="app">
   <div id="top">
     <h1>Norbi-Jegyzet<small id="ver"></small></h1>
+    <button id="btn-lock" class="ghost" style="font-size:22px;display:none">🔒</button>
     <button id="btn-settings" class="ghost" style="font-size:22px">⚙️</button>
   </div>
   <div id="perm">

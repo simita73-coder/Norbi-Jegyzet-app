@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v1.1)
+# Norbi-Jegyzet (Android, v1.3)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -8,7 +8,7 @@ Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, 
   - Színek: 🔴 **piros**, ha kevés az idő (alapból 24 óránál kevesebb, állítható) · ⚪ **szürke**, ha lejárt · 🟢 **zöld**, ha kész.
 - **✅ Tenni, 🛒 Venni, 🗂 Adataim, 🎂 Szülinap** – induláskor ezek vannak. ⚙️ → 📑 Oldalak: új oldal, átnevezés (ikon + név), sorrend (▲▼), zárolás (🔒), törlés.
 - Az oldalak között **jobbra-balra húzással**, vagy a **felül középen lévő gombbal** lehet váltani: rányomva lenyílik az összes oldal, soronként hárommal. A gombok magassága ⚙️ → 🖥 Megjelenés alatt állítható.
-- Oldal ikonja: ⚙️ → 📑 Oldalak → ✏ – a beépített ikontábláról választhatsz, vagy a billentyűzet emoji gombjával írhatsz be bármit.
+- Oldal ikonja és színei: ⚙️ → 📑 Oldalak → ✏ – ikon a beépített ikontábláról (vagy a billentyűzet emoji gombjával), **keretszín és betűszín** a palettáról. A színek a felső gombon, a lenyíló rácsban és az oldal címénél látszanak.
 - Az **⏰ oldalon a vissza gomb** megkérdezi, hogy kilépsz-e.
 
 ## Bejegyzések és sorok
@@ -18,10 +18,11 @@ Három szint van: 📁 **Oldal** → 📄 **Bejegyzés** → ▫️ **Sor**. Sor
 - **Rányomva** megnyílik a részletes ablak. Csak azok a részek látszanak, amelyekben van valami; a többit lent a **＋ Hozzáadás** sorral nyithatod meg (⏰ Időzítés · 📝 Jegyzet · 🔗 Linkek · 🖼 Képek · ▫️ Sorok · 🎨 Színek). Minden módosítás azonnal mentődik.
   - **Linkek:** több is lehet, adhatsz nekik rövid nevet (✏); rányomva a böngészőben nyílik.
   - **Képek:** 📷 Kamera vagy 🖼 Galéria, kicsinyítve (max. 2048 px) a `Norbi/Jegyzet/Kepek` mappába. Képgyűjteménynél rácsban (alapból 3 egymás mellett, ⚙️-ban állítható). Képre koppintva teljes képernyő, ott ‹ › gombokkal vagy húzással lapozhatsz; koppintás vagy vissza gomb bezárja.
-  - **🎨 Színek:** keretszín és betűszín a palettáról (∅ = alap). Bejegyzésre és sorra is.
+  - **🎨 Színek:** a részletek ablak tetején, a ✕ mellett lévő 🎨 gombbal: keretszín és betűszín a palettáról (∅ = alap). Bejegyzésre és sorra is.
   - Lent: hely, **⇄ Áthelyezés**, törlés.
   - Ha egy új bejegyzést vagy sort teljesen üresen hagysz, bezáráskor nem marad meg.
-- **Sorok:** a listában a bejegyzés alatt „▸ N sor” – rányomva lenyílik/visszacsukódik. Lenyitva a sorok kipipálhatók, és alul új sor írható (Enter = új sor a szövegen belül, a ＋ menti). A sor végén a **⋮** megnyitja a sor saját részleteit (időzítő, jegyzet, link, kép, szín). Az időzített sor a ⏰ oldalon „Bejegyzés › Sor” formában jelenik meg.
+- **Koppintás a bejegyzésre:** lenyitja / visszacsukja a sorait (ha még nincs sora, megjelenik az „Új sor…” mező). **Hosszan nyomva** (alapból 2 mp, ⚙️ → 🖥 Megjelenés) megnyílik a bejegyzés; közben egy kék csík tölti ki az alját.
+- **Sorok:** a listában a bejegyzés alatt „▸ N sor” látszik. Lenyitva a sorok kipipálhatók, és alul új sor írható (Enter = új sor a szövegen belül, a ＋ menti). A sor végén a **⋮** megnyitja a sor saját részleteit (időzítő, jegyzet, link, kép, szín). Az időzített sor a ⏰ oldalon „Bejegyzés › Sor” formában jelenik meg.
 - **↕ Rendezés: KI/BE** kapcsoló: bekapcsolva ▲▼ gombokkal vagy a ☰ fogantyú húzásával rendezheted a bejegyzéseket és a sorokat is; a **⇄** gombbal áthelyezhetsz. Ilyenkor az oldal nem lapoz el véletlenül.
 
 ## Áthelyezés (⇄)
@@ -44,10 +45,12 @@ Három szint van: 📁 **Oldal** → 📄 **Bejegyzés** → ▫️ **Sor**. Sor
 - **Ismétlődő** (havi számla, Claude-előfizetés, szülinap): nincs áthúzva, a „Kész ebben a körben” részbe kerül, és a címe alatt zölden látszik a **következő időpont**. Amikor eljön a következő előre jelzés ideje, magától visszakerül fel az aktívak közé. Ha véletlenül pipáltad ki, a pipára nyomva visszavonható.
 
 ## Zárolás (PIN + titkosítás)
+- Felül, a ⚙️ mellett a **🔓/🔒 gomb**: 🔓 = most nyitva (rányomva azonnal bezár), 🔒 = zárva (rányomva PIN-t kér). Csak akkor látszik, ha van zárt oldal.
+- **Időzár:** a zárt oldalak alapból **10 perc** tétlenség után visszazáródnak (akkor is, ha közben háttérben volt az app). ⚙️ → 🔒 Zárolás alatt állítható; **0** = azonnal, amikor kilépsz az appból.
 - Bármelyik oldal zárolható: ⚙️ → 📑 Oldalak → 🔓/🔒.
 - Az első zároláskor megadod a **6 jegyű PIN-t** (kétszer), és kapsz egy **helyreállító kódot** (6×4 karakter). **Ezt tedd el a Cryptomatorba!** A Cryptomator-trezor legyen felhőbe szinkronizálva, ne csak a telefonon legyen meg.
 - A zárt oldalak bejegyzései (cím, jegyzet, linkek) és képei **titkosítva** vannak az adatbázisban és a `Kepek` mappában (`.enc`). A kulcsot a telefon **biztonsági chipje** (Android Keystore) őrzi, a PIN ezt nyitja. Egy lemásolt adatbázis a telefonod nélkül nem fejthető vissza.
-- Ha az app a háttérbe megy, a zárt oldalak újra lezáródnak. Kivétel: kép választása közben (kamera, galéria).
+- Kép választása közben (kamera, galéria) nem zár vissza.
 - 5 hibás PIN után egyre hosszabb várakozás (30 mp, 1 perc, 2 perc… legfeljebb 1 óra).
 - Az értesítésben zárt bejegyzés esetén csak a „🔒 Zárt bejegyzés” szöveg látszik.
 - **Új telefon, újratelepítés, vagy visszaállítás mentésből másik telefonon:** a chipben nincs meg a kulcs, ezért a PIN után az app kéri a **helyreállító kódot**, majd egy új PIN-t.
