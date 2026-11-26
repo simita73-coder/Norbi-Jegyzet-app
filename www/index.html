@@ -27,10 +27,14 @@ textarea{resize:vertical;min-height:120px}
 #top{display:flex;align-items:center;gap:10px;padding:10px 14px 6px}
 #top h1{font-size:20px;margin:0;flex:1;white-space:nowrap}
 #top h1 small{font-size:13px;color:var(--txt2);font-weight:400;margin-left:6px}
-#tabs{display:flex;gap:6px;overflow-x:auto;padding:4px 12px 8px;scrollbar-width:none;flex-shrink:0}
-#tabs::-webkit-scrollbar{display:none}
-.tab{flex-shrink:0;padding:6px 12px;border-radius:20px;background:var(--bg2);border:1px solid var(--border);color:var(--txt2);font-size:14px;white-space:nowrap}
-.tab.on{background:var(--accent2);border-color:var(--accent);color:var(--txt);font-weight:600}
+#pbar{display:flex;justify-content:center;padding:2px 12px 8px;flex-shrink:0}
+#pagebtn{min-height:var(--tab-h,46px);min-width:60%;max-width:100%;border-radius:22px;background:var(--accent2);border-color:var(--accent);font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pagebtn .car{color:var(--txt2);font-weight:400}
+.pgwrap{position:fixed;inset:0;z-index:60;background:#0008}
+.pgrid{position:absolute;left:10px;right:10px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:var(--bg2);border:1px solid var(--border2);border-radius:var(--r);padding:10px;box-shadow:0 10px 30px #000c;max-height:70vh;overflow-y:auto}
+.pgt{grid-column:1/-1;font-weight:700;padding:2px 4px 4px}
+.pgi{min-height:var(--tab-h,46px);padding:4px 6px;font-size:14px;line-height:1.2;overflow-wrap:anywhere}
+.pgi.on{background:var(--accent2);border-color:var(--accent);font-weight:700}
 #pager{flex:1;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
 #pager::-webkit-scrollbar{display:none}
 #pager.nosnap{overflow-x:hidden}
@@ -62,6 +66,47 @@ textarea{resize:vertical;min-height:120px}
 .cd-over{color:var(--grey)}
 .cd-ok{color:var(--green)}
 .next{color:var(--green)}
+.blk{display:flex;flex-direction:column;gap:6px}
+.blk.drag{z-index:5}
+.exp{margin-top:6px;padding:3px 10px;font-size:13px;border-radius:14px;color:var(--txt2)}
+.subs{margin-left:22px;display:flex;flex-direction:column;gap:6px;border-left:2px solid var(--border2);padding-left:8px}
+.row.sub{padding:6px 6px 6px 6px;border-radius:var(--r2)}
+.row.sub .chk{width:28px;height:28px;font-size:14px}
+.row.sub .t{font-weight:400;white-space:pre-wrap}
+.dots{font-size:20px;padding:2px 8px;color:var(--txt2)}
+.addrow{display:flex;gap:6px;align-items:flex-start}
+.addrow textarea{flex:1;min-height:40px;resize:none}
+.thumbs{display:flex;gap:4px;margin-top:5px;align-items:center}
+.thumbs .th{width:54px;height:54px;object-fit:cover;border-radius:6px;background:var(--bg)}
+.imgs.grid{display:grid;grid-template-columns:repeat(var(--img-cols,3),1fr);gap:6px}
+.imgs.grid .imgw img{aspect-ratio:1;object-fit:cover}
+.imgs.grid .imgw button{padding:2px 7px;font-size:12px}
+.vnav{position:absolute;top:50%;transform:translateY(-50%);font-size:34px;padding:10px 14px;background:#0007;border:none}
+.vnav.l{left:6px}.vnav.r{right:6px}
+.vcnt{position:absolute;bottom:calc(16px + var(--safe-bot));left:50%;transform:translateX(-50%);background:#0009;padding:4px 12px;border-radius:14px;font-size:14px}
+.newgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.newgrid button{padding:16px 8px;font-size:15px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.newgrid .ni{font-size:30px}
+.iconpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px;max-height:240px;overflow-y:auto}
+.iconpick button{font-size:22px;padding:6px 0}
+.sws{display:flex;flex-wrap:wrap;gap:8px}
+.sw{width:36px;height:36px;padding:0;border-radius:50%;border:2px solid var(--border2);color:var(--txt2)}
+.sw.on{outline:3px solid var(--accent);outline-offset:2px}
+.addbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-top:1px solid var(--border);padding-top:12px;margin-top:8px}
+.addbar .lbl{width:100%;margin:0}
+.addbar button{padding:6px 10px;font-size:14px;border-radius:16px}
+.mvt{display:block;width:100%;text-align:left;margin-bottom:6px}
+.drow{display:flex;align-items:flex-start;gap:6px;background:var(--bg);border:1px solid var(--border);border-radius:var(--r2);padding:6px;margin-bottom:6px}
+.drow .chk{flex-shrink:0;width:28px;height:28px;padding:0;border-radius:50%;border:2px solid var(--border2);background:transparent;color:transparent;font-size:14px}
+.drow.done .chk,.drow.parked .chk{border-color:var(--green);background:#173a22;color:var(--green)}
+.drow .dt{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.drow.done .dt>div:first-child{text-decoration:line-through;color:var(--txt3)}
+.drow .sub{font-size:12px;color:var(--txt2)}
+.drow button{padding:3px 8px;font-size:13px}
+.pt2{color:var(--txt2);font-weight:400}
+.mh .ttl{font-size:17px;font-weight:700;min-height:0}
+textarea.ttl{resize:none}
+.row.sub.done .t{text-decoration:line-through;color:var(--txt3)}
 /* ⏰ főoldal */
 .crow{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:12px 14px;display:flex;flex-direction:column;gap:4px}
 .crow .cdbig{font-size:28px;font-weight:800;letter-spacing:.01em;font-variant-numeric:tabular-nums;user-select:none}
@@ -128,7 +173,7 @@ textarea{resize:vertical;min-height:120px}
     <button id="perm-btn" class="pri">Engedély megadása</button>
     <p class="hint">Engedélyezés után térj vissza az appba.</p>
   </div>
-  <div id="tabs"></div>
+  <div id="pbar"><button id="pagebtn">⏰ Visszaszámláló ▾</button></div>
   <div id="pager"></div>
 </div>
 <button id="fab">＋</button>

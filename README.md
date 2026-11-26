@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v1.0)
+# Norbi-Jegyzet (Android, v1.1)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -7,14 +7,27 @@ Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, 
   - **Koppints a nagy visszaszámlálóra** a nézet váltásához: vegyes („5 nap 7 óra”) → másodperc (pörög) → perc → óra → nap → vegyes. Az app megjegyzi a választást.
   - Színek: 🔴 **piros**, ha kevés az idő (alapból 24 óránál kevesebb, állítható) · ⚪ **szürke**, ha lejárt · 🟢 **zöld**, ha kész.
 - **✅ Tenni, 🛒 Venni, 🗂 Adataim, 🎂 Szülinap** – induláskor ezek vannak. ⚙️ → 📑 Oldalak: új oldal, átnevezés (ikon + név), sorrend (▲▼), zárolás (🔒), törlés.
-- Az oldalak között **jobbra-balra húzással** vagy a felső fülekkel lehet váltani.
+- Az oldalak között **jobbra-balra húzással**, vagy a **felül középen lévő gombbal** lehet váltani: rányomva lenyílik az összes oldal, soronként hárommal. A gombok magassága ⚙️ → 🖥 Megjelenés alatt állítható.
+- Oldal ikonja: ⚙️ → 📑 Oldalak → ✏ – a beépített ikontábláról választhatsz, vagy a billentyűzet emoji gombjával írhatsz be bármit.
+- Az **⏰ oldalon a vissza gomb** megkérdezi, hogy kilépsz-e.
 
-## Bejegyzések
-- **Gyors felvétel:** az oldal tetején lévő „Új bejegyzés…” mező (Enter), vagy a jobb alsó **＋** gomb (ez rögtön megnyitja a részleteket).
-- **Rányomva** megnyílik a részletes ablak, felül ugrógombokkal: ⏰ Időzítés · 📝 Jegyzet · 🔗 Linkek · 🖼 Képek. Minden módosítás azonnal mentődik.
-  - **Linkek:** több is lehet; rányomva a böngészőben nyílik.
-  - **Képek:** több is lehet, egymás alatt; 📷 Kamera vagy 🖼 Galéria. A képek kicsinyítve (max. 2048 px) kerülnek a `Norbi/Jegyzet/Kepek` mappába. Képre koppintva teljes képernyőn látszik.
-  - Lent: áthelyezés másik oldalra, törlés.
+## Bejegyzések és sorok
+Három szint van: 📁 **Oldal** → 📄 **Bejegyzés** → ▫️ **Sor**. Sor alá már nem tehető újabb sor.
+- **Gyors felvétel:** az oldal tetején lévő „Új bejegyzés…” mező (Enter).
+- **＋ gomb:** választható, mit hozol létre: 📝 Bejegyzés · 🖼 Képgyűjtemény · 🔗 Linkgyűjtemény · ☑ Lista. A típus csak azt dönti el, mi nyílik meg először – később bármi hozzáadható.
+- **Rányomva** megnyílik a részletes ablak. Csak azok a részek látszanak, amelyekben van valami; a többit lent a **＋ Hozzáadás** sorral nyithatod meg (⏰ Időzítés · 📝 Jegyzet · 🔗 Linkek · 🖼 Képek · ▫️ Sorok · 🎨 Színek). Minden módosítás azonnal mentődik.
+  - **Linkek:** több is lehet, adhatsz nekik rövid nevet (✏); rányomva a böngészőben nyílik.
+  - **Képek:** 📷 Kamera vagy 🖼 Galéria, kicsinyítve (max. 2048 px) a `Norbi/Jegyzet/Kepek` mappába. Képgyűjteménynél rácsban (alapból 3 egymás mellett, ⚙️-ban állítható). Képre koppintva teljes képernyő, ott ‹ › gombokkal vagy húzással lapozhatsz; koppintás vagy vissza gomb bezárja.
+  - **🎨 Színek:** keretszín és betűszín a palettáról (∅ = alap). Bejegyzésre és sorra is.
+  - Lent: hely, **⇄ Áthelyezés**, törlés.
+  - Ha egy új bejegyzést vagy sort teljesen üresen hagysz, bezáráskor nem marad meg.
+- **Sorok:** a listában a bejegyzés alatt „▸ N sor” – rányomva lenyílik/visszacsukódik. Lenyitva a sorok kipipálhatók, és alul új sor írható (Enter = új sor a szövegen belül, a ＋ menti). A sor végén a **⋮** megnyitja a sor saját részleteit (időzítő, jegyzet, link, kép, szín). Az időzített sor a ⏰ oldalon „Bejegyzés › Sor” formában jelenik meg.
+- **↕ Rendezés: KI/BE** kapcsoló: bekapcsolva ▲▼ gombokkal vagy a ☰ fogantyú húzásával rendezheted a bejegyzéseket és a sorokat is; a **⇄** gombbal áthelyezhetsz. Ilyenkor az oldal nem lapoz el véletlenül.
+
+## Áthelyezés (⇄)
+- Először az oldalt választod, utána: **📄 Önálló bejegyzésként ide**, vagy **sorként** egy ottani bejegyzés alá.
+- A bejegyzés a soraival, képeivel, időzítőivel együtt költözik. Sorokkal rendelkező bejegyzés nem tehető sorként egy másik alá.
+- Zárt oldalra költözéskor az app automatikusan titkosít, onnan kifelé visszafejt (ehhez PIN kell).
   - Ha egy új bejegyzést teljesen üresen hagysz, bezáráskor nem marad meg.
 - **↕ Rendezés: KI/BE** kapcsoló az oldal tetején: bekapcsolva ▲▼ gombokkal vagy a ☰ fogantyú húzásával rendezheted a bejegyzéseket. Ilyenkor az oldal nem lapoz el véletlenül.
 
@@ -26,6 +39,7 @@ Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, 
 - Havi ismétlődésnél a hónap napja megmarad (jan. 31. → febr. 28. → márc. 31.), évesnél a febr. 29. nem létező években febr. 28.
 
 ## Kipipálás
+(Bejegyzésre és sorra ugyanígy működik.)
 - **Időzítés nélküli** vagy **egyszeri** bejegyzés: áthúzva lekerül a „Kész” részbe (zöld pipa). Onnan a „🗑 készek törlése” gombbal törölhetők. Újra rányomva a pipára visszaállítható.
 - **Ismétlődő** (havi számla, Claude-előfizetés, szülinap): nincs áthúzva, a „Kész ebben a körben” részbe kerül, és a címe alatt zölden látszik a **következő időpont**. Amikor eljön a következő előre jelzés ideje, magától visszakerül fel az aktívak közé. Ha véletlenül pipáltad ki, a pipára nyomva visszavonható.
 
@@ -45,6 +59,7 @@ Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, 
 - Mentések: `Norbi/Jegyzet/Mentes/jegyzet_ÉÉÉÉ-HH-NN_ÓÓPP.db` – naponta egyszer automatikusan, és a ⚙️ → 💾 **Mentés most** gombbal. Alapból az utolsó **7** marad meg (állítható). **Ezt a mappát állítsd be az Autosyncben azonnali feltöltésre.**
 - Visszaállítás: ⚙️ → ↩ **Visszaállítás mentésből** (előtte a mostani állapotról is készül egy mentés).
 - Az adatbázis sima SQLite-fájl, a PC-n Pythonból is megnyitható (a zárt oldalak tartalma ott is titkosított).
+- **v1.0 → v1.1 frissítés:** az első induláskor az app előbb mentést készít, majd kiegészíti az adatbázist (sorok, típus, színek). A meglévő bejegyzések változatlanok maradnak.
 
 ## Xiaomi beállítások (fontos az értesítésekhez!)
 Az app Android-beállításaiban (⚙️ → 🔔 Engedélyek → „Az app Android-beállításai”):
