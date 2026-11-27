@@ -96,6 +96,11 @@ textarea{resize:vertical;min-height:120px}
 .sws{display:flex;flex-wrap:wrap;gap:8px}
 .sw{width:36px;height:36px;padding:0;border-radius:50%;border:2px solid var(--border2);color:var(--txt2)}
 .sw.on{outline:3px solid var(--accent);outline-offset:2px}
+.sws.grid{display:grid;grid-template-columns:repeat(13,1fr);gap:4px}
+.sws.grid .sw{width:auto;height:auto;aspect-ratio:1;border-width:1px;border-radius:6px}
+.sws.grid .sw.on{outline-offset:1px}
+.crow.colored .cd,.crow.colored .ct,.crow.colored .cm,.crow.colored .pt2,.crow.colored .chip{color:inherit}
+.lkm{font-size:.85em}
 .addbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-top:1px solid var(--border);padding-top:12px;margin-top:8px}
 .addbar .lbl{width:100%;margin:0}
 .addbar button{padding:6px 10px;font-size:14px;border-radius:16px}
