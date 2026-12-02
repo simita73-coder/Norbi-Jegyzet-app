@@ -1,4 +1,4 @@
-// Norbi-Jegyzet – a zárt oldalak titkosítása
+// Norbi-Jegyzet – a zárt bejegyzések titkosítása
 //
 // Felépítés:
 //  - Adatkulcs (DEK): 32 véletlen bájt, AES-256-GCM. Ezzel van titkosítva minden zárt bejegyzés és kép.
@@ -143,7 +143,7 @@ export async function changePin(oldPin, newPin, s, setS) {
 }
 
 // ── tartalom ──────────────────────────────────────────────────────────────────
-function need() { if (!sessionKey) throw new Error('A zárt oldal nincs feloldva'); return sessionKey; }
+function need() { if (!sessionKey) throw new Error('A zárt bejegyzés nincs feloldva'); return sessionKey; }
 
 export async function encryptJSON(obj) { return b64(await aesEncrypt(need(), enc.encode(JSON.stringify(obj)))); }
 export async function decryptJSON(str) { return JSON.parse(dec.decode(await aesDecrypt(need(), unb64(str)))); }

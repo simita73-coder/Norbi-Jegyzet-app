@@ -1,5 +1,6 @@
-// Norbi-Jegyzet – fő program (v1.1)
-// Szerkezet: 📁 Oldal → 📄 Bejegyzés → ▫️ Sor (legfeljebb 3 szint).
+// Norbi-Jegyzet – fő program (v2.0)
+// Szerkezet: 📁 Oldal → elemek (📄 bejegyzés, 📝 jegyzet, 🔗 link, 🖼 kép) tetszőleges sorrendben;
+// a 📄 bejegyzés alá ugyanezek kerülhetnek (▫️ sor, 📝, 🔗, 🖼) – egy almenü-szint, mélyebbre nem.
 import { App } from '@capacitor/app';
 import { N, q, qVal, run, batch, exec, fileSrc } from './native.js';
 import {
@@ -9,14 +10,14 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions } from './notif.js';
 
-const VERSION = '1.4';
+const VERSION = '2.0';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
 let S = {};                    // beállítások (settings tábla)
-let pages = [];                // [{id,name,icon,sort,locked}]
+let pages = [];                // [{id,name,icon,sort,fg,bd,cmode}]
 const sortMode = new Set();    // mely oldalakon van bekapcsolva a rendezés
-const expanded = new Set();    // mely bejegyzések sorai vannak lenyitva
+const expanded = new Set();    // mely bejegyzések vannak lenyitva
 let anyLocked = false;         // van-e zárt bejegyzés (a felső 🔒 gombhoz)
 let curIdx = 0;                // aktuális oldal (0 = ⏰)
 let dbOpen = false;
@@ -25,20 +26,18 @@ const blobUrls = new Set();
 
 const DEFAULTS = {
   cd_count: '5', red_hours: '24', def_lead: '1440', def_renotify: '120', backup_keep: '7',
-  cd_mode: 'mix', last_backup: '0', tab_h: '46', img_cols: '3', hold_sec: '2', lock_min: '10',
+  cd_mode: 'mix', last_backup: '0', tab_h: '46', img_h: '45', hold_sec: '2', lock_min: '10',
 };
 const DEFAULT_PAGES = [['✅', 'Tenni'], ['🛒', 'Venni'], ['🗂', 'Adataim'], ['🎂', 'Szülinap']];
 
-const KINDS = {
-  '': { icon: '📝', name: 'Bejegyzés', first: 'note' },
-  img: { icon: '🖼', name: 'Képgyűjtemény', first: 'imgs' },
-  link: { icon: '🔗', name: 'Linkgyűjtemény', first: 'links' },
-  list: { icon: '☑', name: 'Lista', first: 'rows' },
+// Elemtípusok: '' = 📄 bejegyzés (oldalon) / ▫️ sor (bejegyzés alatt) – csak ezeken van pipa és időzítés
+const EL = {
+  '': { icon: '📄', name: 'Bejegyzés' },
+  note: { icon: '📝', name: 'Jegyzet' },
+  link: { icon: '🔗', name: 'Link' },
+  img: { icon: '🖼', name: 'Kép' },
 };
-const SECTIONS = {
-  time: '⏰ Időzítés', note: '📝 Jegyzet', links: '🔗 Linkek', imgs: '🖼 Képek', rows: '▫️ Sorok', colors: '🎨 Színek',
-};
-// Színpaletta: soronként világos / alap (a v1.1-es színek) / sötét árnyalat, színenként oszlopban
+// Színpaletta az oldalakhoz: soronként világos / alap / sötét árnyalat
 const COLOR_ROWS = [
   ['#ef9a9a', '#ffcc80', '#fff59d', '#e6ee9c', '#a5d6a7', '#80cbc4', '#80deea', '#90caf9', '#9fa8da', '#ce93d8', '#f48fb1', '#bcaaa4', '#eeeeee'],
   ['#ef5350', '#ff9800', '#fdd835', '#d4e157', '#66bb6a', '#26a69a', '#26c6da', '#42a5f5', '#7986cb', '#ab47bc', '#ec407a', '#a1887f', '#bdbdbd'],
@@ -70,10 +69,69 @@ const lead = it => (it.lead_min == null ? num(S.def_lead, 1440) : it.lead_min);
 const renot = it => (it.renotify_min == null ? num(S.def_renotify, 120) : it.renotify_min);
 const pageLabel = p => (p ? `${p.icon} ${p.name}`.trim() : '');
 const safeColor = c => (/^#[0-9a-f]{6}$/i.test(c || '') ? c : '');
+const isEntry = it => !it.kind;                   // bejegyzés vagy sor (pipa + időzítés)
 function applyCssVars() {
   document.documentElement.style.setProperty('--tab-h', Math.max(28, num(S.tab_h, 46)) + 'px');
   document.documentElement.style.setProperty('--hold', Math.max(0.3, num(S.hold_sec, 2)) + 's');
-  document.documentElement.style.setProperty('--img-cols', String(Math.max(1, Math.min(6, num(S.img_cols, 3)))));
+  document.documentElement.style.setProperty('--img-h', Math.max(30, Math.min(90, num(S.img_h, 45))) + 'vh');
+}
+
+// ── színek ────────────────────────────────────────────────────────────────────
+function hexToHsl(hex) {
+  const h = safeColor(hex);
+  if (!h) return null;
+  const r = parseInt(h.slice(1, 3), 16) / 255, g = parseInt(h.slice(3, 5), 16) / 255, b = parseInt(h.slice(5, 7), 16) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let hue = 0;
+  if (d) hue = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { h: (hue * 60 + 360) % 360, s: d ? d / (1 - Math.abs(mx + mn - 1)) : 0, l: (mx + mn) / 2 };
+}
+function hslToHex(h, s, l) {          // s, l: 0–100
+  s /= 100; l /= 100;
+  const k = n => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = n => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))))).toString(16).padStart(2, '0');
+  return `#${f(0)}${f(8)}${f(4)}`;
+}
+/**
+ * Véletlen, jól olvasható szín (élénk, közepesen világos – sötét és fakó nincs), lehetőleg minél távolabb
+ * az oldalon már használt színektől. Két egyforma nem lesz.
+ */
+function randomColor(used) {
+  const hues = used.map(hexToHsl).filter(x => x && x.s > 0.15).map(x => x.h);
+  const taken = new Set(used.map(c => String(c).toLowerCase()));
+  let best = null, bestD = -1;
+  for (let i = 0; i < 40; i++) {
+    const h = Math.random() * 360;
+    const c = hslToHex(h, 62 + Math.random() * 25, 58 + Math.random() * 14);
+    if (taken.has(c)) continue;
+    const d = hues.length ? Math.min(...hues.map(x => { const a = Math.abs(x - h) % 360; return Math.min(a, 360 - a); })) : 180;
+    if (d > bestD) { bestD = d; best = c; }
+  }
+  return best || '#5b8def';
+}
+const pageColor = p => (p ? safeColor(p.bd) || safeColor(p.fg) : '');
+/** Egy oldalszintű elem színe: „Oldal színe” módban az oldalé, „Véletlen” módban a sajátja. A bejegyzés alatti elemek a bejegyzés színét kapják. */
+const effColor = (it, p) => (p && p.cmode === 'rnd' ? safeColor(it.bd) || pageColor(p) : pageColor(p));
+/** Olvasható betűszín egy színes háttérhez. */
+function inkFor(hex) {
+  const x = hexToHsl(hex);
+  if (!x) return '#fff';
+  const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6 ? '#111' : '#fff';
+}
+/** „Véletlen” módú oldal: a még színtelen oldalszintű elemek kapnak egy-egy saját színt. */
+async function assignColors(pid) {
+  const todo = (await q("SELECT id FROM items WHERE page_id = ? AND parent_id IS NULL AND (bd IS NULL OR bd = '') ORDER BY sort, id DESC", [pid])).map(r => r[0]);
+  if (!todo.length) return;
+  const used = (await q("SELECT bd FROM items WHERE page_id = ? AND parent_id IS NULL AND bd != ''", [pid])).map(r => r[0]);
+  const ops = [];
+  for (const id of todo) {
+    const c = randomColor(used);
+    used.push(c);
+    ops.push({ sql: 'UPDATE items SET bd = ?, fg = ? WHERE id = ?', params: [c, c, id] });
+  }
+  await batch(ops);
 }
 
 // ── adatbázis ─────────────────────────────────────────────────────────────────
@@ -90,20 +148,19 @@ async function openDb() {
   await exec('CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT)');
   dbOpen = true;
   await loadSettings();
+  const fresh = !num(await qVal('SELECT COUNT(*) FROM items'), 0);
   // v1.1: sorok (parent_id), típus (kind), megnyitott részek (shown), színek (fg, bd)
   const have = (await q('PRAGMA table_info(items)')).map(r => r[1]);
   const add = [['parent_id', 'INTEGER'], ['kind', "TEXT DEFAULT ''"], ['shown', "TEXT DEFAULT ''"], ['fg', "TEXT DEFAULT ''"], ['bd', "TEXT DEFAULT ''"]]
     .filter(([n]) => !have.includes(n));
   if (add.length) {
-    if (num(await qVal('SELECT COUNT(*) FROM items'), 0) > 0) {
-      try { await doBackup(false); } catch (e) { console.warn('Frissítés előtti mentés:', e); }
-    }
+    if (!fresh) { try { await doBackup(false); } catch (e) { console.warn('Frissítés előtti mentés:', e); } }
     for (const [n, d] of add) await exec(`ALTER TABLE items ADD COLUMN ${n} ${d}`);
   }
-  // v1.2: oldalszínek
+  // v1.2: oldalszínek; v2.0: színmód (cmode: '' = oldal színe, 'rnd' = véletlen)
   const haveP = (await q('PRAGMA table_info(pages)')).map(r => r[1]);
-  for (const n of ['fg', 'bd']) if (!haveP.includes(n)) await exec(`ALTER TABLE pages ADD COLUMN ${n} TEXT DEFAULT ''`);
-  // v1.4: zárolás bejegyzésenként (lk); a sorok a bejegyzésük zárolását követik
+  for (const n of ['fg', 'bd', 'cmode']) if (!haveP.includes(n)) await exec(`ALTER TABLE pages ADD COLUMN ${n} TEXT DEFAULT ''`);
+  // v1.4: zárolás bejegyzésenként (lk); a bejegyzés alatti elemek a bejegyzés zárolását követik
   if (!(await q('PRAGMA table_info(items)')).some(r => r[1] === 'lk')) await exec('ALTER TABLE items ADD COLUMN lk INTEGER DEFAULT 0');
   if (num(await qVal('SELECT COUNT(*) FROM pages WHERE locked = 1'), 0) > 0) {
     // a régi zárt oldalak tartalma titkosítva marad, amíg egyszer meg nem adod a PIN-t – utána nyitott lesz
@@ -122,6 +179,8 @@ async function openDb() {
     })));
   }
   await loadPages();
+  // v2.0: a jegyzet / linkek / képek önálló elemekké válnak
+  if (S.schema_v !== '2') await migrateV2(fresh);
   applyCssVars();
 }
 
@@ -134,25 +193,24 @@ async function setS(obj) {
   await batch(Object.entries(obj).map(([k, v]) => ({ sql: 'INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)', params: [k, String(v)] })));
 }
 async function loadPages() {
-  pages = (await q('SELECT id, name, icon, sort, locked, fg, bd FROM pages ORDER BY sort, id'))
-    .map(r => ({ id: r[0], name: r[1], icon: r[2] || '', sort: r[3], locked: !!r[4], fg: r[5] || '', bd: r[6] || '' }));
+  pages = (await q('SELECT id, name, icon, sort, fg, bd, cmode FROM pages ORDER BY sort, id'))
+    .map(r => ({ id: r[0], name: r[1], icon: r[2] || '', sort: r[3], fg: r[4] || '', bd: r[5] || '', cmode: r[6] || '' }));
 }
 
 function rowToItem(r) {
   const [id, page_id, title, note, links, images, enc, due_at, lead_min, renotify_min, recur, recur_n, anchor_day,
-    done, done_at, parked_until, sort, created, updated, parent_id, kind, shown, fg, bd, lk] = r;
-  let L = [], I = [], SH = [];
+    done, done_at, parked_until, sort, created, updated, parent_id, kind, , fg, bd, lk] = r;
+  let L = [], I = [];
   try { L = JSON.parse(links || '[]'); } catch { L = []; }
   try { I = JSON.parse(images || '[]'); } catch { I = []; }
-  try { SH = shown ? JSON.parse(shown) : []; } catch { SH = []; }
-  return { id, page_id, title: title || '', note: note || '', links: normLinks(L), images: I, enc: enc || '', due: due_at || null,
+  return { id, page_id, title: title || '', note: note || '', links: normLinks(L), images: Array.isArray(I) ? I : [], enc: enc || '', due: due_at || null,
     lead_min, renotify_min, recur: recur || '', recur_n: recur_n || 1, anchor_day, done: !!done, done_at, parked_until, sort: sort || 0,
-    created, updated, parent_id: parent_id || null, kind: kind || '', shown: Array.isArray(SH) ? SH : [], fg: fg || '', bd: bd || '', lk: !!lk };
+    created, updated, parent_id: parent_id || null, kind: kind || '', fg: fg || '', bd: bd || '', lk: !!lk };
 }
 const normLinks = L => (Array.isArray(L) ? L : []).map(l => (typeof l === 'string' ? { url: l, name: '' } : { url: l.url || '', name: l.name || '' })).filter(l => l.url);
 
 /**
- * Zárt bejegyzés (vagy zárt bejegyzés sora) visszafejtése, ha fel van oldva.
+ * Zárt bejegyzés (vagy a bejegyzés alatti elem) visszafejtése, ha fel van oldva.
  * Feloldás nélkül csak a nyílt cím látszik (bejegyzésnél mindig, sornál ha időzített) – it.hidden = true.
  */
 async function openItem(it) {
@@ -170,17 +228,25 @@ async function getItem(id) {
   const r = await q(`SELECT ${ICOLS} FROM items WHERE id = ?`, [id]);
   return r.length ? openItem(rowToItem(r[0])) : null;
 }
-async function pageItems(pid) { return openAll(await q(`SELECT ${ICOLS} FROM items WHERE page_id = ? AND parent_id IS NULL ORDER BY sort, id DESC`, [pid])); }
-async function rowsOf(parentId) { return openAll(await q(`SELECT ${ICOLS} FROM items WHERE parent_id = ? ORDER BY sort, id`, [parentId])); }
-async function allPageItems(pid) { return openAll(await q(`SELECT ${ICOLS} FROM items WHERE page_id = ?`, [pid])); }
-async function rowCounts(pid) {
+const PAGE_ORDER = 'ORDER BY sort, id DESC';
+const KID_ORDER = 'ORDER BY sort, id';
+async function pageItems(pid) { return openAll(await q(`SELECT ${ICOLS} FROM items WHERE page_id = ? AND parent_id IS NULL ${PAGE_ORDER}`, [pid])); }
+async function rowsOf(parentId) { return openAll(await q(`SELECT ${ICOLS} FROM items WHERE parent_id = ? ${KID_ORDER}`, [parentId])); }
+/** Bejegyzésenként: hány sor (ebből kész), jegyzet, link, kép van alatta. */
+async function childCounts(pid) {
   const m = new Map();
-  for (const [p, n, d] of await q('SELECT parent_id, COUNT(*), SUM(done) FROM items WHERE page_id = ? AND parent_id IS NOT NULL GROUP BY parent_id', [pid])) m.set(p, { n, done: d || 0 });
+  for (const [p, kind, n, d] of await q('SELECT parent_id, kind, COUNT(*), SUM(done) FROM items WHERE page_id = ? AND parent_id IS NOT NULL GROUP BY parent_id, kind', [pid])) {
+    if (!m.has(p)) m.set(p, { rows: 0, rdone: 0, note: 0, link: 0, img: 0, all: 0 });
+    const c = m.get(p);
+    if (!kind) { c.rows += n; c.rdone += d || 0; } else if (kind in c) c[kind] += n;
+    c.all += n;
+  }
   return m;
 }
+const childCount = async id => num(await qVal('SELECT COUNT(*) FROM items WHERE parent_id = ?', [id]), 0);
 
 /**
- * Mentés. Zárt bejegyzésnél (és a sorainál) a jegyzet, linkek, képek és a cím titkosítva kerül az `enc` mezőbe;
+ * Mentés. Zárt bejegyzésnél (és az alatta lévő elemeknél) a cím, jegyzet, link, kép titkosítva kerül az `enc` mezőbe;
  * nyíltan csak a bejegyzés címe, illetve az időzített sor címe marad (a ⏰ oldalhoz és az értesítéshez).
  */
 async function saveItem(it) {
@@ -199,26 +265,103 @@ async function saveItem(it) {
     note = ''; links = '[]'; images = '[]';
   }
   await run(`UPDATE items SET page_id=?, title=?, note=?, links=?, images=?, enc=?, due_at=?, lead_min=?, renotify_min=?,
-      recur=?, recur_n=?, anchor_day=?, done=?, done_at=?, parked_until=?, sort=?, updated=?, parent_id=?, kind=?, shown=?, fg=?, bd=?, lk=? WHERE id=?`,
+      recur=?, recur_n=?, anchor_day=?, done=?, done_at=?, parked_until=?, sort=?, updated=?, parent_id=?, kind=?, fg=?, bd=?, lk=? WHERE id=?`,
   [it.page_id, title, note, links, images, enc, it.due, it.lead_min, it.renotify_min, it.recur, it.recur_n, it.anchor_day,
-    it.done ? 1 : 0, it.done_at, it.parked_until, it.sort, now, it.parent_id, it.kind || '', JSON.stringify(it.shown || []),
+    it.done ? 1 : 0, it.done_at, it.parked_until, it.sort, now, it.parent_id, it.kind || '',
     safeColor(it.fg), safeColor(it.bd), it.lk ? 1 : 0, it.id]);
 }
 
-async function newItem(pid, title, { parent = null, kind = '', shown = [] } = {}) {
+/**
+ * Egy elem létrehozása. d: {kind, title, note, link:{url,name}, image:'fájlnév'}.
+ * A bejegyzés alatti elem a bejegyzés zárolását követi.
+ */
+async function createEl(pid, parent, d, { lk = null } = {}) {
   const now = Date.now();
-  let sort;
-  if (parent) sort = num(await qVal('SELECT MAX(sort) FROM items WHERE parent_id = ?', [parent]), 0) + 1;      // sor: a végére
-  else sort = num(await qVal('SELECT MIN(sort) FROM items WHERE page_id = ? AND parent_id IS NULL', [pid]), 1) - 1;   // bejegyzés: felülre
-  const lk = parent ? num(await qVal('SELECT lk FROM items WHERE id = ?', [parent]), 0) : 0;   // a sor a bejegyzés zárolását követi
+  if (lk == null) lk = parent ? num(await qVal('SELECT lk FROM items WHERE id = ?', [parent]), 0) : 0;
   if (lk && !SEC.isUnlocked()) throw new Error('Zárt bejegyzés – előbb oldd fel (🔒)');
-  const r = await run('INSERT INTO items (page_id, title, sort, created, updated, parent_id, kind, lk) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [pid, '', sort, now, now, parent, kind, lk]);
+  const r = await run('INSERT INTO items (page_id, title, sort, created, updated, parent_id, kind, lk) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [pid, '', 0, now, now, parent, d.kind || '', lk ? 1 : 0]);
   const it = await getItem(r.id);
-  it.title = title;
-  it.kind = kind;
-  it.shown = shown;
+  it.title = d.title || (d.link ? d.link.name : '') || '';
+  it.note = d.note || '';
+  it.links = d.link ? [d.link] : [];
+  it.images = d.image ? [d.image] : [];
   await saveItem(it);
   return it;
+}
+
+async function persistOrderIds(ids) {
+  await batch(ids.map((id, i) => ({ sql: 'UPDATE items SET sort = ? WHERE id = ?', params: [i + 1, id] })));
+}
+/** Egy tároló (oldal vagy bejegyzés) elemeinek azonosítói a megjelenítés sorrendjében. */
+async function containerIds(pid, parent) {
+  return parent ? (await q(`SELECT id FROM items WHERE parent_id = ? ${KID_ORDER}`, [parent])).map(r => r[0])
+    : (await q(`SELECT id FROM items WHERE page_id = ? AND parent_id IS NULL ${PAGE_ORDER}`, [pid])).map(r => r[0]);
+}
+
+/**
+ * Elemek felvétele. pos: 'top' (az oldal tetejére), 'end' (a végére), vagy {after: id} (egy elem alá).
+ * Visszatérés: az új azonosítók.
+ */
+async function addEls(pid, parent, datas, pos = parent ? 'end' : 'top') {
+  if (!datas.length) return [];
+  const ids = [];
+  for (const d of datas) ids.push((await createEl(pid, parent, d)).id);
+  const rest = (await containerIds(pid, parent)).filter(id => !ids.includes(id));
+  let order;
+  const k = pos && pos.after ? rest.indexOf(pos.after) : -1;
+  if (k >= 0) order = [...rest.slice(0, k + 1), ...ids, ...rest.slice(k + 1)];
+  else if (pos === 'end' || (pos && pos.after)) order = [...rest, ...ids];
+  else order = [...ids, ...rest];
+  await persistOrderIds(order);
+  const pg = pageById(pid);
+  if (!parent && pg && pg.cmode === 'rnd') await assignColors(pid);
+  return ids;
+}
+const newEntry = async (pid, title, parent = null, pos) => (await addEls(pid, parent, [{ kind: '', title }], pos))[0];
+
+/**
+ * v2.0 átalakítás: egy bejegyzés (vagy sor) jegyzete, linkjei, képei önálló elemekké válnak.
+ * Bejegyzésnél a bejegyzés alá kerülnek (a sorok elé), sornál közvetlenül a sor után, mellé.
+ * Visszatérés: false, ha zárt és nincs feloldva (később, a PIN után folytatódik).
+ */
+async function explode(it) {
+  if (it.hidden) return false;
+  const parts = [];
+  if (it.note && it.note.trim()) parts.push({ kind: 'note', note: it.note });
+  for (const l of it.links) parts.push({ kind: 'link', link: l });
+  for (const n of it.images) parts.push({ kind: 'img', image: n });
+  if (!parts.length) return true;
+  const parent = it.parent_id || it.id;
+  const newIds = [];
+  for (const d of parts) newIds.push((await createEl(it.page_id, parent, d, { lk: it.lk })).id);
+  const sib = (await containerIds(it.page_id, parent)).filter(id => !newIds.includes(id));
+  let order;
+  if (!it.parent_id) order = [...newIds, ...sib];
+  else { const k = sib.indexOf(it.id); order = [...sib.slice(0, k + 1), ...newIds, ...sib.slice(k + 1)]; }
+  await persistOrderIds(order);
+  it.sort = num(await qVal('SELECT sort FROM items WHERE id = ?', [it.id]), it.sort);   // az új sorrend maradjon meg
+  it.note = ''; it.links = []; it.images = [];
+  await saveItem(it);
+  return true;
+}
+
+async function migrateV2(fresh) {
+  if (!fresh) { try { await doBackup(false); } catch (e) { console.warn('Frissítés előtti mentés:', e); } }
+  // a régi gyűjtemény-típusok (Képgyűjtemény, Linkgyűjtemény, Lista) sima bejegyzések lesznek – az új elemek létrehozása ELŐTT
+  await exec("UPDATE items SET kind = '' WHERE kind IS NULL OR kind IN ('img', 'link', 'list')");
+  const list = (await q(`SELECT ${ICOLS} FROM items WHERE kind = '' AND lk = 0 ORDER BY id`)).map(rowToItem);
+  for (const it of list) await explode(it);
+  if (num(await qVal('SELECT COUNT(*) FROM items WHERE lk = 1'), 0) > 0) await setS({ mig2_locked: '1' });
+  await setS({ schema_v: '2' });
+}
+/** A zárt bejegyzések átalakítása az első feloldás után. */
+async function migrateV2Locked() {
+  if (S.mig2_locked !== '1' || !SEC.isUnlocked()) return;
+  const list = await openAll(await q(`SELECT ${ICOLS} FROM items WHERE kind = '' AND lk = 1 ORDER BY id`));
+  let left = 0;
+  for (const it of list) if (!(await explode(it))) left++;
+  if (!left) await setS({ mig2_locked: '0' });
 }
 
 async function parentTitle(it) {
@@ -229,11 +372,11 @@ async function parentTitle(it) {
 async function notifInfo(it) {
   const p = pageById(it.page_id);
   const pt = await parentTitle(it);
-  return { id: it.id, due: it.due, lead: lead(it), renotify: renot(it), done: it.done, title: pt ? `${pt} › ${it.title}` : it.title, note: it.note,
+  return { id: it.id, due: it.due, lead: lead(it), renotify: renot(it), done: it.done, title: pt ? `${pt} › ${it.title}` : it.title, note: '',
     pageName: pageLabel(p), lockedHidden: false };
 }
 async function resyncAll() {
-  const items = (await q(`SELECT ${ICOLS} FROM items WHERE due_at IS NOT NULL AND done = 0`)).map(rowToItem);   // zárt bejegyzés: csak a nyílt cím kell
+  const items = (await q(`SELECT ${ICOLS} FROM items WHERE due_at IS NOT NULL AND done = 0 AND kind = ''`)).map(rowToItem);   // zárt bejegyzés: csak a nyílt cím kell
   const pids = [...new Set(items.filter(i => i.parent_id).map(i => i.parent_id))];
   const titles = new Map();
   for (let i = 0; i < pids.length; i += 500) {
@@ -244,7 +387,7 @@ async function resyncAll() {
     const p = pageById(it.page_id);
     const pt = titles.get(it.parent_id);
     return { id: it.id, due: it.due, lead: lead(it), renotify: renot(it), done: false, title: pt ? `${pt} › ${it.title}` : it.title,
-      note: it.note, pageName: pageLabel(p), lockedHidden: false };
+      note: '', pageName: pageLabel(p), lockedHidden: false };
   }));
 }
 
@@ -252,6 +395,7 @@ async function resyncAll() {
 const isParked = (it, now = Date.now()) => !it.done && it.recur && it.parked_until && it.parked_until > now;
 
 async function toggleDone(it) {
+  if (!isEntry(it)) return;
   const now = Date.now();
   if (it.done) {                                   // visszavonás
     it.done = false; it.done_at = null;
@@ -288,10 +432,10 @@ function cdHtml(it, big = false) {
   return `<span class="cd ${cls}${big ? ' cdbig' : ''}" data-due="${it.due}">${esc(countdownText(it.due, S.cd_mode, now))}</span>`;
 }
 const recText = it => (it.recur ? ` · ↻ ${it.recur === 'ndays' ? `${it.recur_n} naponta` : RECUR_LABEL[it.recur]}` : '');
-const colorStyle = it => [safeColor(it.bd) ? `border-color:${it.bd};border-width:2px` : '', ''].filter(Boolean).join(';');
-const fgStyle = it => (safeColor(it.fg) ? ` style="color:${it.fg}"` : '');
 const pgStyle = p => (p ? [safeColor(p.bd) ? `border-color:${p.bd};border-width:2px` : '', safeColor(p.fg) ? `color:${p.fg}` : ''].filter(Boolean).join(';') : '');
-/** Egyetlen színválasztó (keret és betű ugyanaz): paletta + hexa kód mező. A gombok: data-col="#rrggbb" / "" */
+const colCls = c => (c ? ' col' : '');
+const colVar = c => (c ? ` style="--ic:${c}"` : '');
+/** Egyetlen színválasztó (keret és betű ugyanaz) az oldalakhoz: paletta + hexa kód mező. */
 const colorPicker = cur => {
   const sw = c => `<button class="sw${(cur || '') === c ? ' on' : ''}" data-col="${c}" style="${c ? `background:${c}` : ''}">${c ? '' : '∅'}</button>`;
   return `<div class="sws grid">${COLOR_ROWS.map(r => r.map(sw).join('')).join('')}</div>
@@ -307,35 +451,84 @@ function dueLine(it) {
     : `<div class="sub">${it.done ? '' : cdHtml(it) + ' · '}${esc(fmtDateTime(it.due, false))}${recText(it)}</div>`;
 }
 
-function extraLine(it, rc) {
+/** A bejegyzés alatti tartalom összefoglalója a lenyitó gombon: „▸ 3 sor · 📝 · 🔗2 · 🖼5” */
+function expBtn(it, c) {
+  const open = expanded.has(it.id);
   const parts = [];
-  if (it.kind === 'img' && it.images.length) {
-    const plain = it.images.filter(n => !n.endsWith('.enc')).slice(0, 4);
-    if (plain.length) return `<div class="thumbs">${plain.map(n => `<img class="th" loading="lazy" src="${esc(fileSrc(`${P.img}/${n}`))}" alt="">`).join('')}${it.images.length > plain.length ? `<span class="chip">+${it.images.length - plain.length}</span>` : ''}</div>`;
-    parts.push(`🖼 ${it.images.length} kép`);
-  } else if (it.kind === 'link' && it.links.length) {
-    parts.push(`🔗 ${it.links.length} link`);
-  } else {
-    if (it.note) parts.push('📝');
-    if (it.links.length) parts.push('🔗' + (it.links.length > 1 ? it.links.length : ''));
-    if (it.images.length) parts.push('🖼' + (it.images.length > 1 ? it.images.length : ''));
-  }
-  return parts.length ? `<div class="ic">${parts.join(' ')}</div>` : '';
+  if (c && c.rows) parts.push(`${c.rows} sor${c.rdone ? ` (${c.rdone} kész)` : ''}`);
+  if (c && c.note) parts.push('📝' + (c.note > 1 ? c.note : ''));
+  if (c && c.link) parts.push('🔗' + (c.link > 1 ? c.link : ''));
+  if (c && c.img) parts.push('🖼' + (c.img > 1 ? c.img : ''));
+  if (!parts.length && !open) return '';
+  return `<button class="exp" data-act="exp">${open ? '▾' : '▸'} ${parts.join(' · ') || 'üres'}</button>`;
+}
+function mvHtml(o, canSort) {
+  if (!o.sorting) return '';
+  return `<div class="mv">${canSort ? '<button data-act="up">▲</button><span class="handle" data-act="drag">☰</span><button data-act="dn">▼</button>' : ''}<button data-act="move">⇄</button></div>`;
 }
 
-/** Egy bejegyzés vagy sor a listában. o: {sorting, rc (sorok száma), sub (ez egy sor)} */
-function rowHtml(it, o = {}) {
+/** 📄 Bejegyzés vagy ▫️ sor. o: {sorting, cc (a bejegyzés alatti darabszámok), sub (sor), col} */
+function entryHtml(it, o) {
   const parked = isParked(it);
-  const canSort = o.sorting && !it.done && !parked;
-  const rc = o.rc;
-  const n = rc ? rc.n : 0;
-  const exp = !o.sub && (n || it.kind === 'list' || expanded.has(it.id)) ? `<button class="exp" data-act="exp">${expanded.has(it.id) ? '▾' : '▸'} ${n} sor${rc && rc.done ? ` (${rc.done} kész)` : ''}</button>` : '';
-  return `<div class="row${o.sub ? ' sub' : ''}${it.done ? ' done' : ''}${parked ? ' parked' : ''}" data-id="${it.id}"${it.lk ? ' data-lk="1"' : ''} style="${colorStyle(it)}">
+  return `<div class="row el${o.sub ? ' sub' : ''}${it.done ? ' done' : ''}${parked ? ' parked' : ''}${colCls(o.col)}" data-id="${it.id}"${it.lk ? ' data-lk="1"' : ''}${colVar(o.col)}>
     <button class="chk" data-act="chk">✓</button>
-    <div class="body" data-act="${o.sub ? 'open' : 'tap'}"><div class="t"${fgStyle(it)}>${o.sub ? '' : (KINDS[it.kind] && it.kind ? KINDS[it.kind].icon + ' ' : '')}${esc(it.title || '(üres)')}${!o.sub && it.lk ? ' <span class="lkm">🔒</span>' : ''}</div>${dueLine(it)}${extraLine(it, rc)}${exp}</div>
-    ${o.sub && !o.sorting ? '<button class="ghost dots" data-act="open">⋮</button>' : ''}
-    ${o.sorting && !it.done ? `<div class="mv">${canSort ? '<button data-act="up">▲</button><span class="handle" data-act="drag">☰</span><button data-act="dn">▼</button>' : ''}<button data-act="move">⇄</button></div>` : ''}
+    <div class="body" data-act="${o.sub ? 'menu' : 'tap'}" data-hold><div class="t">${esc(it.title || '(üres)')}${!o.sub && it.lk ? ' <span class="lkm">🔒</span>' : ''}</div>${dueLine(it)}${o.sub ? '' : expBtn(it, o.cc)}</div>
+    ${o.sorting && !it.done ? mvHtml(o, !parked) : ''}
   </div>`;
+}
+function noteHtml(it, o) {
+  return `<div class="row el note${o.sub ? ' sub' : ''}${colCls(o.col)}" data-id="${it.id}"${colVar(o.col)}>
+    <div class="body" data-act="note" data-hold><div class="nt">${esc(it.note || '(üres jegyzet)')}</div></div>${mvHtml(o, true)}</div>`;
+}
+const shortUrl = u => String(u || '').replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
+function linkHtml(it, o) {
+  const l = it.links[0] || { url: '', name: '' };
+  return `<div class="row el lnk${o.sub ? ' sub' : ''}${colCls(o.col)}" data-id="${it.id}"${colVar(o.col)}>
+    <div class="body" data-act="url" data-hold><div class="t">🔗 ${esc(l.name || shortUrl(l.url) || '(üres link)')}</div>${l.name ? `<div class="sub">${esc(shortUrl(l.url))}</div>` : ''}</div>${mvHtml(o, true)}</div>`;
+}
+/** Kép forrása: nyílt kép közvetlenül, titkosított képnél üres, a betöltés után kerül a helyére (hydrateImgs). */
+const imgAttrs = name => (!name ? '' : name.endsWith('.enc') ? `data-enc="${esc(name)}" src=""` : `src="${esc(fileSrc(`${P.img}/${name}`))}"`);
+function imgHtml(it, o) {
+  const name = it.images[0] || '';
+  if (o.sorting) {          // rendezéskor kis bélyegkép egy sorban, hogy mozgatható legyen
+    return `<div class="row el imrow${o.sub ? ' sub' : ''}${colCls(o.col)}" data-id="${it.id}"${colVar(o.col)}>
+      <img class="th" loading="lazy" ${imgAttrs(name)} alt=""><div class="body"><div class="t">🖼 Kép</div></div>${mvHtml(o, true)}</div>`;
+  }
+  return `<div class="el imgel${colCls(o.col)}" data-id="${it.id}"${colVar(o.col)}><img data-act="img" data-hold loading="lazy" ${imgAttrs(name)} alt=""></div>`;
+}
+/** Két vagy több egymás utáni kép: jobbra-balra lapozható sáv. */
+function stripHtml(list, colOf) {
+  return `<div class="strip"><div class="sc">${list.map(it => {
+    const c = colOf(it);
+    return `<div class="slide el${colCls(c)}" data-id="${it.id}"${colVar(c)}><img data-act="img" data-hold loading="lazy" ${imgAttrs(it.images[0] || '')} alt=""></div>`;
+  }).join('')}</div><div class="cnt">1 / ${list.length}</div></div>`;
+}
+
+/**
+ * Elemek listája (oldalon vagy egy bejegyzés alatt). Az egymás utáni képek (legalább 2) lapozható sávba kerülnek.
+ * o: {sorting, sub, col (bejegyzés alatt: a bejegyzés színe), p (oldal), cc}
+ */
+async function elsHtml(list, o) {
+  const colOf = it => (o.sub ? o.col : effColor(it, o.p));
+  let h = '';
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i];
+    const oo = { ...o, col: colOf(it) };
+    if (it.kind === 'img') {
+      let j = i;
+      while (!o.sorting && j < list.length && list[j].kind === 'img') j++;
+      if (j - i >= 2) { h += stripHtml(list.slice(i, j), colOf); i = j - 1; continue; }
+      h += imgHtml(it, oo);
+    } else if (it.kind === 'note') h += noteHtml(it, oo);
+    else if (it.kind === 'link') h += linkHtml(it, oo);
+    else if (o.sub) h += entryHtml(it, oo);
+    else {
+      let b = entryHtml(it, { ...oo, cc: o.cc && o.cc.get(it.id) });
+      if (expanded.has(it.id) && !it.hidden) b += await subsHtml(it, o.sorting, oo.col);
+      h += `<div class="blk">${b}</div>`;
+    }
+  }
+  return h;
 }
 
 function splitItems(items, now = Date.now()) {
@@ -346,55 +539,77 @@ function splitItems(items, now = Date.now()) {
   return { active, parked, done };
 }
 
-async function subsHtml(parent, sorting) {
-  const rows = await rowsOf(parent.id);
-  const { active, parked, done } = splitItems(rows);
-  return `<div class="subs" data-parent="${parent.id}">
-    <div class="list" data-list="rows" data-parent="${parent.id}">${active.map(r => rowHtml(r, { sorting, sub: true })).join('')}</div>
-    ${[...parked, ...done].length ? `<div class="list">${[...parked, ...done].map(r => rowHtml(r, { sorting, sub: true })).join('')}</div>` : ''}
-    <div class="addrow"><textarea rows="1" placeholder="Új sor…"></textarea><button data-act="addrow">＋</button></div>
+const addBtns = (one, oneTitle) => `<button data-act="${one}" title="${oneTitle}">${one === 'addrow' ? '＋' : '📄'}</button>`;
+async function subsHtml(parent, sorting, col) {
+  const kids = await rowsOf(parent.id);
+  const { active, parked, done } = splitItems(kids);
+  const o = { sorting, sub: true, col };
+  const rest = [...parked, ...done];
+  return `<div class="subs${colCls(col)}" data-parent="${parent.id}"${colVar(col)}>
+    <div class="list" data-list="rows" data-parent="${parent.id}">${await elsHtml(active, o)}</div>
+    ${rest.length ? `<div class="list">${await elsHtml(rest, o)}</div>` : ''}
+    <div class="addrow"><textarea rows="1" placeholder="Új sor…"></textarea>${addBtns('addrow', 'Új sor')}<button data-act="addnote" title="Jegyzet">📝</button><button data-act="addlink" title="Link">🔗</button><button data-act="addimg" title="Kép">🖼</button></div>
   </div>`;
 }
 
 async function renderPage(sec, p) {
-  sec.innerHTML = '';
   const sorting = sortMode.has(p.id);
+  if (p.cmode === 'rnd') await assignColors(p.id);
   const items = await pageItems(p.id);
-  const rcs = await rowCounts(p.id);
+  const cc = await childCounts(p.id);
   const { active, parked, done } = splitItems(items);
-  const block = async (it) => {
-    const rc = rcs.get(it.id);
-    let h = rowHtml(it, { sorting, rc });
-    if (expanded.has(it.id) && !it.hidden) h += await subsHtml(it, sorting);
-    return `<div class="blk">${h}</div>`;
-  };
-  const many = async list => { let h = ''; for (const it of list) h += await block(it); return h; };
+  const o = { sorting, sub: false, p, cc };
+  const pc = pageColor(p);
+  const keepTop = sec.scrollTop;
   sec.classList.toggle('sorting', sorting);
-  sec.innerHTML = `<div class="ph"${safeColor(p.bd) ? ` style="border-bottom:3px solid ${p.bd};padding-bottom:6px"` : ''}><span class="pt"${fgStyle(p)}>${esc(pageLabel(p))}</span>
+  sec.classList.toggle('pc', !!pc);
+  sec.style.cssText = pc ? `--pc:${pc};--pcink:${inkFor(pc)}` : '';
+  const rnd = p.cmode === 'rnd';
+  sec.innerHTML = `<div class="ph"${pc ? ` style="border-bottom:3px solid ${pc}"` : ''}>
+      <button class="upb" data-act="top" title="Az oldal tetejére">⬆</button>
+      <span class="seg"><button data-act="cmode" data-m=""${rnd ? '' : ' class="on"'}>🎨 Oldal</button><button data-act="cmode" data-m="rnd"${rnd ? ' class="on"' : ''}>🎲 Véletlen</button></span>
+      <span class="fill"></span>
       <span class="switch${sorting ? ' on' : ''}" data-act="sort">↕ Rendezés: ${sorting ? 'BE' : 'KI'}</span></div>
-    <div class="quick"><input placeholder="Új bejegyzés…" enterkeyhint="done"><button data-act="quick">＋</button></div>
-    <div class="list" data-list="items">${(await many(active)) || '<div class="empty">Nincs bejegyzés. Írj fent egyet, vagy nyomd meg a ＋ gombot.</div>'}</div>
-    ${parked.length ? `<div class="sep">Kész ebben a körben (ismétlődő)</div><div class="list">${await many(parked)}</div>` : ''}
-    ${done.length ? `<div class="sep">Kész <button class="ghost" data-act="cleardone" style="font-size:12px;padding:2px 6px;color:var(--txt3)">🗑 készek törlése</button></div><div class="list">${await many(done)}</div>` : ''}`;
+    <div class="quick"><input placeholder="Új bejegyzés…" enterkeyhint="done"><button data-act="quick" title="Bejegyzés">📄</button><button data-act="qnote" title="Jegyzet">📝</button><button data-act="qlink" title="Link">🔗</button><button data-act="qimg" title="Kép">🖼</button></div>
+    <div class="list" data-list="items">${(await elsHtml(active, o)) || '<div class="empty">Még üres. Írj fent egy bejegyzést, vagy adj hozzá jegyzetet 📝, linket 🔗, képet 🖼.</div>'}</div>
+    ${parked.length ? `<div class="sep">Kész ebben a körben (ismétlődő)</div><div class="list">${await elsHtml(parked, o)}</div>` : ''}
+    ${done.length ? `<div class="sep">Kész <button class="ghost" data-act="cleardone" style="font-size:12px;padding:2px 6px;color:var(--txt3)">🗑 készek törlése</button></div><div class="list">${await elsHtml(done, o)}</div>` : ''}`;
+  sec.scrollTop = keepTop;
+  sec.classList.toggle('scrolled', sec.scrollTop > 250);
+  hydrateImgs(sec);
 }
 
+/** A titkosított képek betöltése (visszafejtés) a megjelenítés után. */
+async function hydrateImgs(root) {
+  for (const img of root.querySelectorAll('img[data-enc]')) {
+    const name = img.dataset.enc;
+    img.removeAttribute('data-enc');
+    try { img.src = await imgSrc(name); } catch (e) { console.warn(e); }
+  }
+}
+
+async function homeColor(it) {
+  const p = pageById(it.page_id);
+  if (!it.parent_id) return effColor(it, p);
+  const r = await q('SELECT bd FROM items WHERE id = ?', [it.parent_id]);
+  return effColor({ bd: r.length ? r[0][0] : '' }, p);
+}
 async function renderHome(sec) {
   const n = Math.max(1, num(S.cd_count, 5));
-  const items = await openAll(await q(`SELECT ${ICOLS} FROM items WHERE due_at IS NOT NULL AND done = 0 ORDER BY due_at LIMIT ?`, [n]));
+  const items = await openAll(await q(`SELECT ${ICOLS} FROM items WHERE due_at IS NOT NULL AND done = 0 AND kind = '' ORDER BY due_at LIMIT ?`, [n]));
   let html = '';
   for (const it of items) {
     const p = pageById(it.page_id);
     const parked = isParked(it);
     const pt = await parentTitle(it);
-    const fg = safeColor(it.fg);
-    html += `<div class="crow${fg ? ' colored' : ''}" data-id="${it.id}" style="${colorStyle(it)}${fg ? `;color:${fg}` : ''}">
+    const c = await homeColor(it);
+    html += `<div class="crow${c ? ' colored' : ''}" data-id="${it.id}" style="${c ? `border-color:${c};border-width:2px;color:${c}` : ''}">
         <div data-act="cdmode">${cdHtml(it, true)}</div>
         <div class="ct" data-act="open">${pt ? `<span class="pt2">${esc(pt)} ›</span> ` : ''}${esc(it.title || '(üres)')}</div>
         <div class="cm" data-act="open"><span>${esc(fmtDateTime(it.due))}</span>${p ? `<span class="chip">${esc(pageLabel(p))}</span>` : ''}${it.recur ? '<span class="chip">↻</span>' : ''}${parked ? '<span class="chip next">kész ebben a körben</span>' : ''}</div>
       </div>`;
   }
-  sec.innerHTML = `<div class="ph"><span class="pt">⏰ Visszaszámláló</span></div>
-    <div class="list">${html || '<div class="empty">Nincs időzített bejegyzés.<br>Egy bejegyzés vagy sor megnyitásakor a ⏰ Időzítés résznél állíthatsz be időpontot.</div>'}</div>
+  sec.innerHTML = `<div class="list" style="margin-top:6px">${html || '<div class="empty">Nincs időzített bejegyzés.<br>Egy bejegyzést hosszan nyomva, a menüben a ⏰ Időzítés résznél állíthatsz be időpontot.</div>'}</div>
     ${items.length ? `<div class="cdmode">Nézet: <b>${CD_LABEL[S.cd_mode] || 'vegyes'}</b> – koppints a visszaszámlálóra a váltáshoz</div>` : ''}`;
 }
 
@@ -416,10 +631,10 @@ function openPageGrid(onPick = null, title = '') {
     const idx = onPick ? i + 1 : i;
     return `<button class="pgi${!onPick && idx === curIdx ? ' on' : ''}" data-idx="${idx}" style="${pgStyle(p)}">${esc(p.icon)} ${esc(p.name)}</button>`;
   }).join('')}</div>`;
-  const m = { el: wrap, close: () => closePageGrid() };
+  const m = { el: wrap, close: () => { closePageGrid(); if (onPick) onPick(null); } };
   wrap.onclick = e => {
     const b = e.target.closest('.pgi');
-    if (!b) { if (e.target === wrap) closePageGrid(); return; }
+    if (!b) { if (e.target === wrap) m.close(); return; }
     const idx = Number(b.dataset.idx);
     closePageGrid();
     if (onPick) onPick(pages[idx - 1]); else goTo(idx, false);
@@ -453,11 +668,6 @@ async function renderAll() {
   updateLockBtn();
   updateFab();
 }
-async function renderCurrentAndHome() {
-  const pager = $('pager');
-  await renderHome(pager.children[0]);
-  if (curIdx > 0 && pages[curIdx - 1]) await renderPage(pager.children[curIdx], pages[curIdx - 1]);
-}
 async function rerenderPageById(pid) {
   const i = pages.findIndex(p => p.id === pid);
   if (i >= 0) await renderPage($('pager').children[i + 1], pages[i]);
@@ -473,7 +683,12 @@ function goTo(idx, smooth = true) {
 }
 function updateFab() {
   const p = pages[curIdx - 1];
-  $('fab').style.display = curIdx === 0 ? 'none' : '';
+  const fab = $('fab');
+  fab.style.display = curIdx === 0 ? 'none' : '';
+  const c = pageColor(p);
+  fab.style.background = c || '';
+  fab.style.borderColor = c || '';
+  fab.style.color = c ? inkFor(c) : '';
   $('pager').classList.toggle('nosnap', !!p && sortMode.has(p.id));   // rendezés közben ne lapozzon el húzáskor
 }
 
@@ -503,7 +718,8 @@ function modal(title, bodyHtml, { full = false, footer = '', onClose = null } = 
   const m = { el: ov, close: null };
   m.close = async () => {
     const i = modalStack.indexOf(m);
-    if (i >= 0) modalStack.splice(i, 1);
+    if (i < 0) return;
+    modalStack.splice(i, 1);
     ov.remove();
     if (onClose) await onClose();
   };
@@ -535,9 +751,24 @@ function askPin(title, message = '') {
   });
 }
 
+/** Egy rövid szöveg bekérése (pl. új bejegyzés címe). Visszatérés: a szöveg vagy null. */
+function askText(title, { value = '', placeholder = '', multi = false } = {}) {
+  return new Promise(resolve => {
+    let done = false;
+    const m = modal(esc(title), multi ? `<textarea data-f="t" rows="3" placeholder="${esc(placeholder)}">${esc(value)}</textarea>`
+      : `<input data-f="t" value="${esc(value)}" placeholder="${esc(placeholder)}" enterkeyhint="done">`,
+    { footer: '<button data-act="no">Mégse</button><button class="pri" data-act="ok">Mentés</button>', onClose: () => { if (!done) resolve(null); } });
+    const ok = () => { done = true; const v = mq(m, '[data-f=t]').value; m.close(); resolve(v); };
+    mq(m, '[data-act=ok]').onclick = ok;
+    mq(m, '[data-act=no]').onclick = () => m.close();
+    if (!multi) mq(m, '[data-f=t]').addEventListener('keydown', e => { if (e.key === 'Enter') ok(); });
+    setTimeout(() => mq(m, '[data-f=t]').focus(), 120);
+  });
+}
+
 // ── zárolás ───────────────────────────────────────────────────────────────────
 async function setupSecurityFlow() {
-  const p1 = await askPin('🔒 Új PIN (6 számjegy)', 'Ezzel nyitod majd a zárt oldalakat.');
+  const p1 = await askPin('🔒 Új PIN (6 számjegy)', 'Ezzel nyitod majd a zárt bejegyzéseket.');
   if (!p1) return false;
   const p2 = await askPin('🔒 PIN még egyszer', 'Ellenőrzés');
   if (!p2) return false;
@@ -551,7 +782,7 @@ async function setupSecurityFlow() {
 function showRecoveryCode(code) {
   return new Promise(resolve => {
     const m = modal('🔑 Helyreállító kód', `<div class="warn">Ezt a kódot <b>most írd fel</b> (Cryptomator). Telefoncsere, újratelepítés vagy elfelejtett PIN esetén
-      <b>csak ezzel</b> nyithatók ki a zárt oldalak. Ha elveszik, a zárt adatok is elvesznek – ezt senki nem tudja visszafejteni.</div>
+      <b>csak ezzel</b> nyithatók ki a zárt bejegyzések. Ha elveszik, a zárt adatok is elvesznek – ezt senki nem tudja visszafejteni.</div>
       <p class="code">${code.split('-').map(g => `<span>${esc(g)}</span>`).join('')}</p>
       <div class="hrow"><button data-act="copy">📋 Másolás</button></div>
       <p><label><input type="checkbox" data-act="ok"> Elmentettem a helyreállító kódot</label></p>`,
@@ -599,7 +830,7 @@ async function recoverFlow() {
   });
 }
 
-/** Egy bejegyzés zárolása / feloldása a soraival és képeivel együtt (titkosítás vagy visszafejtés). */
+/** Egy bejegyzés zárolása / feloldása az alatta lévő elemekkel és képekkel együtt (titkosítás vagy visszafejtés). */
 async function setItemLocked(id, lock) {
   if (lock && !SEC.securityReady(S)) { if (!(await setupSecurityFlow())) return false; }
   if (!(await unlockFlow())) return false;
@@ -616,19 +847,27 @@ async function setItemLocked(id, lock) {
   return true;
 }
 
-/** v1.4 átállás: a régi zárt oldalak tartalma az első PIN-megadás után nyitott lesz. */
+/** Átállások, amelyekhez PIN kell: v1.4 (a régi zárt oldalak kinyitása) és v2.0 (a zárt bejegyzések elemekre bontása). */
 async function finishMigration() {
-  if (S.mig_unlock !== '1' || !SEC.isUnlocked()) return;
-  const list = await openAll(await q(`SELECT ${ICOLS} FROM items WHERE lk = 1`));
-  for (const x of list) {
-    if (x.hidden) continue;
-    x.images = await convertImages(x.images, false);
-    x.lk = false;
-    await saveItem(x);
+  if (!SEC.isUnlocked()) return;
+  if (S.mig_unlock === '1') {
+    const list = await openAll(await q(`SELECT ${ICOLS} FROM items WHERE lk = 1`));
+    for (const x of list) {
+      if (x.hidden) continue;
+      x.images = await convertImages(x.images, false);
+      x.lk = false;
+      await saveItem(x);
+    }
+    await setS({ mig_unlock: '0' });
+    toast('🔓 A régi zárt oldal tartalma mostantól nyitott. A titkos bejegyzéseket egyenként zárolhatod (hosszú nyomás → 🔒 Zárolás).', 6000);
   }
-  await setS({ mig_unlock: '0' });
+  if (S.mig2_locked === '1') {
+    // a v1.4-es kinyitás után a már nyitott bejegyzéseket is szét kell bontani
+    const open = (await q(`SELECT ${ICOLS} FROM items WHERE kind = '' AND lk = 0 AND (note != '' OR links NOT IN ('', '[]') OR images NOT IN ('', '[]')) ORDER BY id`)).map(rowToItem);
+    for (const it of open) await explode(it);
+    await migrateV2Locked();
+  }
   await resyncAll();
-  toast('🔓 A régi zárt oldal tartalma mostantól nyitott. A titkos bejegyzéseket egyenként zárolhatod (⚙ Egyéb → 🔒 Zárolás).', 6000);
 }
 
 /** Képfájlok titkosítása (toLocked=true) vagy visszafejtése; visszatér az új fájlnevekkel. */
@@ -670,15 +909,23 @@ async function shrink(blob) {
   return new Uint8Array(await blob.arrayBuffer());
 }
 
-async function addImages(it, blobs) {
-  const locked = !!it.lk;
+/** Képek mentése a Kepek mappába; zárt bejegyzés alá titkosítva. Visszatérés: a fájlnevek. */
+async function saveImageFiles(blobs, locked) {
+  const names = [];
   for (const blob of blobs) {
     const bytes = await shrink(blob);
-    const name = `${it.id}_${uid()}.jpg${locked ? '.enc' : ''}`;
+    const name = `k_${uid()}.jpg${locked ? '.enc' : ''}`;
     await writeBytes(`${P.img}/${name}`, locked ? await SEC.encryptBytes(bytes) : bytes);
-    it.images.push(name);
+    names.push(name);
   }
-  await saveItem(it);
+  return names;
+}
+/** Képek felvétele önálló elemként. */
+async function addImageEls(pid, parent, blobs, pos) {
+  const lk = parent ? !!num(await qVal('SELECT lk FROM items WHERE id = ?', [parent]), 0) : false;
+  if (lk && !(await unlockFlow())) throw new Error('A zárt bejegyzéshez PIN kell');
+  const names = await saveImageFiles(blobs, lk);
+  return addEls(pid, parent, names.map(n => ({ kind: 'img', image: n })), pos);
 }
 
 async function imgSrc(name) {
@@ -691,7 +938,7 @@ async function imgSrc(name) {
 }
 function freeBlobs() { for (const u of blobUrls) URL.revokeObjectURL(u); blobUrls.clear(); }
 
-/** Törlés a képekkel együtt; bejegyzésnél a sorai is törlődnek. */
+/** Törlés a képekkel együtt; bejegyzésnél az alatta lévő elemek is törlődnek. */
 async function deleteItemFully(it) {
   if (it.hidden || (it.lk && !SEC.isUnlocked())) {        // a képfájlok nevei titkosítva vannak – PIN nélkül nem törölhetők rendesen
     if (!(await unlockFlow())) throw new Error('A zárt bejegyzés törléséhez PIN kell');
@@ -708,31 +955,30 @@ async function deleteItemFully(it) {
 
 // ── áthelyezés ────────────────────────────────────────────────────────────────
 /**
- * Bejegyzés vagy sor áthelyezése. targetParent = null → önálló bejegyzés az oldalon;
- * egyébként sor lesz a megadott bejegyzés alatt. A sorai, képei, időzítői vele mennek.
+ * Elem áthelyezése. targetParent = null → az oldalra (felülre); egyébként a megadott bejegyzés alá (a végére).
+ * A bejegyzés az alatta lévő elemekkel, képekkel, időzítőkkel együtt költözik.
  */
 async function moveItemTo(it, targetPid, targetParent) {
   if (targetParent && targetParent === it.id) throw new Error('Önmaga alá nem tehető');
-  const rows = it.parent_id ? [] : await rowsOf(it.id);
-  if (targetParent && rows.length) throw new Error('Ennek a bejegyzésnek vannak sorai, ezért nem tehető sorként egy másik alá (legfeljebb 3 szint)');
-  // sorként a bejegyzés zárolását követi; önálló bejegyzésként megtartja a sajátját
-  const toLk = targetParent ? !!num(await qVal('SELECT lk FROM items WHERE id = ?', [targetParent]), 0) : !!it.lk;
+  const kids = it.parent_id ? [] : await rowsOf(it.id);
+  if (targetParent && kids.length) throw new Error('Ez alatt a bejegyzés alatt vannak elemek, ezért nem tehető egy másik bejegyzés alá (csak egy almenü-szint van)');
+  // bejegyzés alá költözve annak zárolását követi; az oldalra kerülve megtartja a sajátját (jegyzet, link, kép nem lehet zárt az oldalon)
+  const toLk = targetParent ? !!num(await qVal('SELECT lk FROM items WHERE id = ?', [targetParent]), 0) : (isEntry(it) ? !!it.lk : false);
   if (toLk !== !!it.lk) {
     if (!(await unlockFlow())) throw new Error('A zárt bejegyzéshez PIN kell');
     if (it.hidden) it = await getItem(it.id);
     it.images = await convertImages(it.images, toLk);
     it.lk = toLk;
   }
-  for (const x of [it, ...rows]) x.page_id = targetPid;
+  for (const x of [it, ...kids]) x.page_id = targetPid;
   it.parent_id = targetParent || null;
-  if (targetParent) {
-    it.kind = '';
-    it.sort = num(await qVal('SELECT MAX(sort) FROM items WHERE parent_id = ?', [targetParent]), 0) + 1;
-    expanded.add(targetParent);
-  } else {
-    it.sort = num(await qVal('SELECT MIN(sort) FROM items WHERE page_id = ? AND parent_id IS NULL', [targetPid]), 1) - 1;
-  }
-  for (const x of [it, ...rows]) await saveItem(x);
+  it.done = isEntry(it) ? it.done : false;
+  for (const x of [it, ...kids]) await saveItem(x);
+  const rest = (await containerIds(targetPid, targetParent)).filter(id => id !== it.id);
+  await persistOrderIds(targetParent ? [...rest, it.id] : [it.id, ...rest]);
+  if (targetParent) expanded.add(targetParent);
+  const pg = pageById(targetPid);
+  if (!targetParent && pg && pg.cmode === 'rnd') await assignColors(targetPid);
   await resyncAll();
 }
 
@@ -741,23 +987,24 @@ function moveFlow(it) {
     const pickPage = async (p) => {
       if (!p) return resolve(false);
       if (it.hidden) { if (!(await unlockFlow())) return resolve(false); it = await getItem(it.id); }
-      const cand = (await pageItems(p.id)).filter(x => x.id !== it.id && !x.done);
-      const hasRows = !it.parent_id && num(await qVal('SELECT COUNT(*) FROM items WHERE parent_id = ?', [it.id]), 0) > 0;
+      const cand = (await pageItems(p.id)).filter(x => x.id !== it.id && !x.done && isEntry(x));
+      const hasKids = !it.parent_id && (await childCount(it.id)) > 0;
+      const label = isEntry(it) ? (it.title || '(üres)') : `${EL[it.kind].icon} ${EL[it.kind].name}`;
       const m = modal(`⇄ Áthelyezés: ${esc(pageLabel(p))}`, `
-        <p class="hint">„${esc(it.title || '(üres)')}”</p>
-        <button class="pri" data-to="" style="width:100%;margin-bottom:12px">📄 Önálló bejegyzésként ide</button>
-        <div class="lbl">…vagy sorként egy bejegyzés alá:</div>
-        ${hasRows ? '<p class="hint">Ennek a bejegyzésnek vannak sorai, ezért csak önálló bejegyzésként helyezhető át (legfeljebb 3 szint).</p>'
-    : (cand.map(x => `<button class="mvt" data-to="${x.id}">${x.kind ? KINDS[x.kind].icon + ' ' : '📄 '}${esc(x.title || '(üres)')}</button>`).join('') || '<p class="hint">Ezen az oldalon nincs bejegyzés.</p>')}`,
+        <p class="hint">„${esc(label)}”</p>
+        <button class="pri" data-to="" style="width:100%;margin-bottom:12px">📁 Közvetlenül az oldalra</button>
+        <div class="lbl">…vagy egy bejegyzés alá:</div>
+        ${hasKids ? '<p class="hint">Ez alatt a bejegyzés alatt vannak elemek, ezért csak közvetlenül az oldalra helyezhető át (csak egy almenü-szint van).</p>'
+    : (cand.map(x => `<button class="mvt" data-to="${x.id}">📄 ${esc(x.title || '(üres)')}${x.lk ? ' 🔒' : ''}</button>`).join('') || '<p class="hint">Ezen az oldalon nincs bejegyzés.</p>')}`,
       { onClose: () => resolve(false) });
       m.el.addEventListener('click', async e => {
         const b = e.target.closest('[data-to]');
         if (!b) return;
         try {
           await moveItemTo(it, p.id, b.dataset.to ? Number(b.dataset.to) : null);
+          resolve(true);
           m.close();
           toast(`⇄ Áthelyezve: ${pageLabel(p)}`);
-          resolve(true);
         } catch (er) { toast('❌ ' + errText(er), 4000); }
       });
     };
@@ -765,112 +1012,189 @@ function moveFlow(it) {
   });
 }
 
-// ── bejegyzés / sor részletei ─────────────────────────────────────────────────
+// ── hosszú nyomás: az elem menüje ─────────────────────────────────────────────
 const unitOpts = sel => ['min', 'hour', 'day'].map(u => `<option value="${u}"${u === sel ? ' selected' : ''}>${{ min: 'perc', hour: 'óra', day: 'nap' }[u]}</option>`).join('');
+const elLabel = it => (isEntry(it) ? (it.parent_id ? '▫️ Sor' : '📄 Bejegyzés') : `${EL[it.kind].icon} ${EL[it.kind].name}`);
 
-async function openDetail(id, { onClosed = null } = {}) {
+/** A menü egy elemhez. Felül a cím (bejegyzésnél, sornál átírható), alatta a lehetőségek egymás alatt. */
+async function openMenu(id, { onClosed = null } = {}) {
   let it = await getItem(id);
   if (!it) return;
   if (it.hidden) { if (!(await unlockFlow())) return; it = await getItem(id); }
-  const isRow = !!it.parent_id;
-  const parent = isRow ? await getItem(it.parent_id) : null;
-  let rowList = isRow ? [] : await rowsOf(it.id);
-  let dirty = false, deleted = false, moved = false;
-
-  const has = {
-    time: () => !!it.due, note: () => !!it.note, links: () => it.links.length > 0, imgs: () => it.images.length > 0,
-    rows: () => rowList.length > 0, colors: () => !!(it.fg || it.bd),
+  const p = pageById(it.page_id);
+  const parent = it.parent_id ? await getItem(it.parent_id) : null;
+  const entry = isEntry(it);
+  const isRow = entry && !!it.parent_id;
+  let t0 = it.title;
+  let after = null;                         // a menü bezárása után futó lépés (pl. időzítés ablak)
+  let gone = false;
+  const head = entry
+    ? (isRow ? `<textarea data-f="title" rows="2" class="ttl" placeholder="Sor szövege">${esc(it.title)}</textarea>`
+      : `<input data-f="title" class="ttl" value="${esc(it.title)}" placeholder="Cím">`)
+    : `<span>${elLabel(it)}</span>`;
+  const where = `📁 ${esc(pageLabel(p))}${parent ? ` › 📄 ${esc(parent.title || '(üres)')}` : ''}${it.lk ? ' · 🔒 zárt' : ''}`;
+  const btn = (act, ic, label, sub = '') => `<button class="mi" data-act="${act}"><span class="mii">${ic}</span><span class="mil">${label}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
+  const items = [];
+  if (entry) items.push(btn('time', '⏰', 'Időzítés', it.due ? `${esc(fmtDateTime(it.due))}${recText(it)}` : 'nincs'));
+  if (it.kind === 'note') items.push(btn('note', '📝', 'Jegyzet szerkesztése'));
+  if (it.kind === 'link') items.push(btn('url', '🌐', 'Megnyitás a böngészőben', esc(shortUrl((it.links[0] || {}).url))), btn('link', '✏', 'Link szerkesztése'));
+  if (it.kind === 'img') items.push(btn('img', '🔍', 'Megnyitás teljes képernyőn'));
+  if (entry && !it.parent_id) items.push(btn('addin', '➕', 'Hozzáadás a bejegyzésbe', 'sor, jegyzet, link vagy kép – a végére'));
+  items.push(btn('ins', '⤵️', 'Beszúrás alá', 'új elem közvetlenül ez alá'));
+  items.push(btn('move', '⇄', 'Áthelyezés', 'másik oldalra vagy bejegyzés alá'));
+  if (entry && !it.parent_id) items.push(btn('lock', it.lk ? '🔓' : '🔒', it.lk ? 'Zárolás megszüntetése' : 'Zárolás', it.lk ? '' : 'PIN-nel védett, titkosított tartalom'));
+  items.push(btn('del', '🗑', 'Törlés'));
+  const saveTitle = async () => {
+    if (gone || !entry) return;
+    const f = mq(m, '[data-f=title]');
+    const v = f ? (isRow ? f.value.replace(/\s+$/, '') : f.value.trim()) : t0;
+    if (v === t0) return;
+    it.title = v; t0 = v;
+    await saveItem(it);
+    if (it.due) await rescheduleItem(await notifInfo(it));
   };
-  const allowed = isRow ? ['time', 'note', 'links', 'imgs', 'colors'] : ['time', 'note', 'links', 'imgs', 'rows', 'colors'];
-  const visible = s => has[s]() || it.shown.includes(s);
-  const order = () => {
-    const first = (KINDS[it.kind] || KINDS['']).first;
-    return [first, ...allowed.filter(s => s !== first)].filter(s => allowed.includes(s));
-  };
-
-  const titleHtml = isRow
-    ? `<textarea data-f="title" rows="2" placeholder="Sor szövege (Enter = új sor)" class="ttl">${esc(it.title)}</textarea>`
-    : `<input data-f="title" value="${esc(it.title)}" placeholder="Cím" class="ttl">`;
-  const m = modal(titleHtml, '', {
-    full: true,
+  const m = modal(head, `<div class="menu">${items.join('')}</div><p class="hint" style="margin-top:10px">Hely: ${where}</p>`, {
     onClose: async () => {
-      await flush();
-      freeBlobs();
-      if (!deleted && !moved && !it.title && !it.note && !it.links.length && !it.images.length && !it.due && !rowList.length) {
-        await deleteItemFully(it);        // üresen hagyott új bejegyzés / sor: nem marad meg
+      await saveTitle();
+      if (after) await after();
+      else if (onClosed) await onClosed(); else await renderAll();
+    },
+  });
+  m.el.querySelector('.md').classList.add('menusheet');
+  m.el.addEventListener('click', async e => {
+    const b = e.target.closest('[data-act]');
+    if (!b || !b.closest('.menu')) return;
+    try {
+      if (b.dataset.act !== 'del') await saveTitle();
+      switch (b.dataset.act) {
+        case 'time': after = () => openTimer(it.id, { onClosed }); await m.close(); break;
+        case 'note': after = () => openNoteEditor({ id: it.id }); await m.close(); break;
+        case 'link': after = () => openLinkEditor({ id: it.id }); await m.close(); break;
+        case 'url': await openUrl(it); break;
+        case 'img': {
+          after = async () => { viewImages([await imgSrc(it.images[0])], 0); };
+          await m.close(); break;
+        }
+        case 'addin': {
+          const pos = 'end';
+          after = () => addChooser(it.page_id, it.id, pos, true);
+          expanded.add(it.id);
+          await m.close(); break;
+        }
+        case 'ins': {
+          after = () => addChooser(it.page_id, it.parent_id, { after: it.id }, !!it.parent_id);
+          if (it.parent_id) expanded.add(it.parent_id);
+          await m.close(); break;
+        }
+        case 'move': {
+          if (await moveFlow(it)) { gone = true; await m.close(); }
+          break;
+        }
+        case 'lock': {
+          if (await setItemLocked(it.id, !it.lk)) { gone = true; await m.close(); }
+          break;
+        }
+        case 'del': {
+          const kids = it.parent_id ? 0 : await childCount(it.id);
+          const what = entry ? (isRow ? 'ezt a sort' : 'ezt a bejegyzést') : `ezt a(z) ${EL[it.kind].name.toLowerCase()} elemet`;
+          if (!confirm(`Biztosan törlöd ${what}${kids ? ` és az alatta lévő ${kids} elemet` : ''}?`)) return;
+          gone = true;
+          await deleteItemFully(it);
+          await m.close();
+          toast('🗑 Törölve');
+          break;
+        }
+        default:
+      }
+    } catch (er) { toast('❌ ' + errText(er), 4000); }
+  });
+  return m;
+}
+
+async function openUrl(it) {
+  const l = it.links[0];
+  if (l && l.url) await N.openUrl({ url: l.url });
+}
+
+/** Mit adsz hozzá? (bejegyzés / sor, jegyzet, link, kép) – a megadott helyre. */
+function addChooser(pid, parent, pos, inEntry) {
+  const m = modal(inEntry ? '➕ Új elem a bejegyzésben' : '➕ Új elem', `<div class="newgrid">
+    <button data-k="entry"><span class="ni">${inEntry ? '▫️' : '📄'}</span>${inEntry ? 'Sor' : 'Bejegyzés'}</button>
+    <button data-k="note"><span class="ni">📝</span>Jegyzet</button>
+    <button data-k="link"><span class="ni">🔗</span>Link</button>
+    <button data-k="img"><span class="ni">🖼</span>Kép</button></div>`);
+  m.el.addEventListener('click', async e => {
+    const b = e.target.closest('[data-k]');
+    if (!b) return;
+    await m.close();
+    try { await addOfKind(b.dataset.k, pid, parent, pos); } catch (er) { toast('❌ ' + errText(er), 4000); }
+  });
+}
+/** Egy adott típusú elem felvétele. text: a beviteli mezőbe már beírt szöveg (ha van). */
+async function addOfKind(k, pid, parent, pos, text = '') {
+  const lk = parent ? !!num(await qVal('SELECT lk FROM items WHERE id = ?', [parent]), 0) : false;
+  if (lk && !SEC.isUnlocked() && !(await unlockFlow())) return false;
+  if (k === 'entry') {
+    const t = text || await askText(parent ? '▫️ Új sor' : '📄 Új bejegyzés', { placeholder: parent ? 'Sor szövege' : 'Cím', multi: !!parent });
+    if (!t || !t.trim()) return false;
+    await newEntry(pid, parent ? t.replace(/\s+$/, '') : t.trim(), parent, pos);
+    if (parent) expanded.add(parent);
+    await rerenderPageById(pid);
+    return true;
+  }
+  if (k === 'note') {
+    if (text.trim()) { await addEls(pid, parent, [{ kind: 'note', note: text }], pos); if (parent) expanded.add(parent); await rerenderPageById(pid); return true; }
+    await openNoteEditor({ pid, parent, pos });
+    return true;
+  }
+  if (k === 'link') {
+    const urls = extractUrls(text);
+    if (urls.length) {
+      await addEls(pid, parent, urls.map(u => ({ kind: 'link', link: { url: u, name: '' } })), pos);
+      if (parent) expanded.add(parent);
+      await rerenderPageById(pid);
+      return true;
+    }
+    await openLinkEditor({ pid, parent, pos, name: text.trim() });
+    return true;
+  }
+  if (k === 'img') { await pickImages(pid, parent, pos); return true; }
+  return false;
+}
+
+// ── időzítés ──────────────────────────────────────────────────────────────────
+async function openTimer(id, { onClosed = null } = {}) {
+  let it = await getItem(id);
+  if (!it) return;
+  if (it.hidden) { if (!(await unlockFlow())) return; it = await getItem(id); }
+  const [lv, lu] = splitMinutes(lead(it));
+  const [rv, ru] = splitMinutes(renot(it));
+  const base = it.due || (() => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); return d.getTime(); })();
+  let dirty = false;
+  const m = modal(`⏰ Időzítés – ${esc(it.title || '(üres)')}`, `
+    <div class="fld"><label><input type="checkbox" data-f="timed"${it.due ? ' checked' : ''}> Időzített (értesítéssel)</label></div>
+    <div data-timed${it.due ? '' : ' style="display:none"'}>
+      <div class="fld hrow"><input type="date" data-f="date" value="${toDateInput(base)}" style="width:auto"><input type="time" data-f="time" value="${toTimeInput(base)}" style="width:auto"></div>
+      <div class="fld"><label>Előre jelzés (ennyivel előtte)</label><div class="hrow"><input type="number" min="0" data-f="lv" value="${lv}"><select data-f="lu">${unitOpts(lu)}</select>
+        <label class="hint"><input type="checkbox" data-f="ldef"${it.lead_min == null ? ' checked' : ''}> alapérték (${fmtMinutes(num(S.def_lead, 1440))})</label></div></div>
+      <div class="fld"><label>Újrajelzés, amíg ki nem pipálod (0 = nincs)</label><div class="hrow"><input type="number" min="0" data-f="rv" value="${rv}"><select data-f="ru">${unitOpts(ru)}</select>
+        <label class="hint"><input type="checkbox" data-f="rdef"${it.renotify_min == null ? ' checked' : ''}> alapérték (${fmtMinutes(num(S.def_renotify, 120))})</label></div></div>
+      <div class="fld"><label>Ismétlődés</label><div class="hrow"><select data-f="recur">${Object.entries(RECUR_LABEL).map(([k, v]) => `<option value="${k}"${k === it.recur ? ' selected' : ''}>${v}</option>`).join('')}</select>
+        <span data-ndays${it.recur === 'ndays' ? '' : ' style="display:none"'}>N = <input type="number" min="1" data-f="rn" value="${it.recur_n || 1}"></span></div></div>
+      <div class="hint" data-prev></div>
+    </div>`, {
+    footer: '<button class="pri" data-act="ok">Kész</button>',
+    onClose: async () => {
+      if (dirty) {
+        read();
+        await saveItem(it);
+        if (it.done) await cancelItem(it.id); else await rescheduleItem(await notifInfo(it));
       }
       if (onClosed) await onClosed(); else await renderAll();
     },
   });
-  const body = m.el.querySelector('.mb');
-  m.el.querySelector('.mh [data-x]').insertAdjacentHTML('beforebegin', '<button class="ghost" data-add="colors" style="font-size:20px;padding:6px 8px" title="Színek">🎨</button>');
-  const jump = document.createElement('div');
-  jump.className = 'jump';
-  m.el.querySelector('.mh').after(jump);
-  const f = k => m.el.querySelector(`[data-f=${k}]`);
-
-  const secHtml = {
-    time: () => {
-      const [lv, lu] = splitMinutes(lead(it));
-      const [rv, ru] = splitMinutes(renot(it));
-      const base = it.due || (() => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); return d.getTime(); })();
-      return `<div class="fld"><label><input type="checkbox" data-f="timed"${it.due ? ' checked' : ''}> Időzített (értesítéssel)</label></div>
-      <div data-timed${it.due ? '' : ' style="display:none"'}>
-        <div class="fld hrow"><input type="date" data-f="date" value="${toDateInput(base)}" style="width:auto"><input type="time" data-f="time" value="${toTimeInput(base)}" style="width:auto"></div>
-        <div class="fld"><label>Előre jelzés (ennyivel előtte)</label><div class="hrow"><input type="number" min="0" data-f="lv" value="${lv}"><select data-f="lu">${unitOpts(lu)}</select>
-          <label class="hint"><input type="checkbox" data-f="ldef"${it.lead_min == null ? ' checked' : ''}> alapérték (${fmtMinutes(num(S.def_lead, 1440))})</label></div></div>
-        <div class="fld"><label>Újrajelzés, amíg ki nem pipálod (0 = nincs)</label><div class="hrow"><input type="number" min="0" data-f="rv" value="${rv}"><select data-f="ru">${unitOpts(ru)}</select>
-          <label class="hint"><input type="checkbox" data-f="rdef"${it.renotify_min == null ? ' checked' : ''}> alapérték (${fmtMinutes(num(S.def_renotify, 120))})</label></div></div>
-        <div class="fld"><label>Ismétlődés</label><div class="hrow"><select data-f="recur">${Object.entries(RECUR_LABEL).map(([k, v]) => `<option value="${k}"${k === it.recur ? ' selected' : ''}>${v}</option>`).join('')}</select>
-          <span data-ndays${it.recur === 'ndays' ? '' : ' style="display:none"'}>N = <input type="number" min="1" data-f="rn" value="${it.recur_n || 1}"></span></div></div>
-        <div class="hint" data-prev></div>
-      </div>`;
-    },
-    note: () => `<textarea data-f="note" placeholder="Jegyzet…">${esc(it.note)}</textarea>`,
-    links: () => `<div data-links></div>
-      <div class="fld"><input data-f="newlink" placeholder="https://… (link beillesztése)" inputmode="url"></div>
-      <div class="hrow"><input data-f="newname" placeholder="Rövid név (nem kötelező)" style="flex:1"><button data-act="addlink">➕ Link</button></div>`,
-    imgs: () => `<div class="hrow" style="margin-bottom:10px"><button data-act="cam">📷 Kamera</button><button data-act="gal">🖼 Galéria</button></div>
-      <div class="imgs${it.kind === 'img' ? ' grid' : ''}" data-imgs></div>
-      <input type="file" accept="image/*" capture="environment" data-f="camfile" hidden><input type="file" accept="image/*" multiple data-f="galfile" hidden>`,
-    rows: () => `<div data-rows></div>
-      <div class="addrow"><textarea data-f="newrow" rows="2" placeholder="Új sor… (Enter = új sor a szövegen belül)"></textarea><button data-act="addrow">＋</button></div>`,
-    colors: () => `<p class="hint">A keret és a betű ugyanazt a színt kapja.</p>${colorPicker(it.bd || it.fg)}
-      <div class="row prevrow" style="margin-top:12px;${colorStyle(it)}"><div class="body"><div class="t"${fgStyle(it)}>${esc(it.title || 'Minta')}</div></div></div>`,
-  };
-
-  const draw = async () => {
-    const vis = order().filter(visible);
-    const hidden = allowed.filter(s => !visible(s));
-    const where = isRow ? `📁 ${esc(pageLabel(pageById(it.page_id)))} › 📄 ${esc(parent ? parent.title : '')}` : `📁 ${esc(pageLabel(pageById(it.page_id)))}`;
-    body.innerHTML = vis.map((s, i) => `<section data-s="${s}"${i ? ' class="sec"' : ''}><h3>${SECTIONS[s]}</h3>${secHtml[s]()}</section>`).join('') +
-      (hidden.length ? `<div class="addbar"><span class="lbl">＋ Hozzáadás:</span>${hidden.map(s => `<button data-add="${s}">${SECTIONS[s]}</button>`).join('')}</div>` : '') +
-      `<section class="sec"><h3>⚙ Egyéb</h3><p class="hint">Hely: ${where}${it.lk ? ' · 🔒 zárt' : ''}</p>
-        <div class="hrow">${isRow ? '' : `<button data-act="lock">${it.lk ? '🔓 Zárolás megszüntetése' : '🔒 Zárolás'}</button>`}<button data-act="move">⇄ Áthelyezés</button><button class="dng" data-act="del">🗑 ${isRow ? 'Sor' : 'Bejegyzés'} törlése</button></div></section>`;
-    jump.innerHTML = vis.length > 1 ? vis.map(s => `<button data-j="${s}">${SECTIONS[s]}</button>`).join('') : '';
-    jump.style.display = vis.length > 1 ? '' : 'none';
-    if (visible('time')) preview();
-    if (visible('links')) drawLinks();
-    if (visible('rows')) drawRows();
-    if (visible('imgs')) await drawImgs();
-    for (const k of ['camfile', 'galfile']) {
-      const el = f(k);
-      if (el) {
-        el.onchange = async e => {
-          const files = [...e.target.files];
-          e.target.value = '';
-          if (!files.length) return;
-          toast('🖼 Képek mentése…');
-          await flush();
-          try { await addImages(it, files); } catch (er) { toast('❌ ' + errText(er), 4000); }
-          await drawImgs();
-        };
-      }
-    }
-  };
-
-  const readTime = () => {
-    if (!f('timed')) return;
+  const f = k => mq(m, `[data-f=${k}]`);
+  const read = () => {
     if (!f('timed').checked) { it.due = null; it.parked_until = null; return; }
     const due = fromInputs(f('date').value, f('time').value);
     if (due && due !== it.due) { it.due = due; it.parked_until = null; it.anchor_day = new Date(due).getDate(); }
@@ -880,177 +1204,119 @@ async function openDetail(id, { onClosed = null } = {}) {
     it.recur_n = Math.max(1, num(f('rn').value, 1));
     if (it.done && it.due && it.due > Date.now()) { it.done = false; it.done_at = null; }
   };
-  const collect = () => {
-    if (f('title')) it.title = isRow ? f('title').value.replace(/\s+$/, '') : f('title').value.trim();
-    if (f('note')) it.note = f('note').value;
-    readTime();
-  };
-  function preview() {
-    const el = m.el.querySelector('[data-prev]');
-    if (!el) return;
+  const preview = () => {
+    const el = mq(m, '[data-prev]');
     if (!it.due) { el.textContent = ''; return; }
     const first = it.due - lead(it) * 60e3;
     el.innerHTML = `Esedékes: <b>${esc(fmtDateTime(it.due))}</b> (${esc(countdownText(it.due, 'mix'))})<br>Első értesítés: ${esc(fmtDateTime(first))}` +
       (renot(it) ? `, utána ${fmtEvery(renot(it))}, amíg ki nem pipálod` : '');
-  }
-  let tmr = null;
-  async function flush() {
-    clearTimeout(tmr);
-    if (!dirty || deleted || moved) return;
-    dirty = false;
-    collect();
-    await saveItem(it);
-    await rescheduleItem(await notifInfo(it));
-  }
-  const touch = () => { dirty = true; clearTimeout(tmr); tmr = setTimeout(flush, 600); };
-
-  function drawLinks() {
-    const box = m.el.querySelector('[data-links]');
-    if (!box) return;
-    box.innerHTML = it.links.map((l, i) => `<div class="link"><a href="#" data-open="${i}">${l.name ? `<b>${esc(l.name)}</b><br><small>${esc(l.url)}</small>` : esc(l.url)}</a>
-      <button data-edl="${i}">✏</button><button data-rml="${i}">✕</button></div>`).join('') || '<div class="hint">Nincs link.</div>';
-  }
-  async function drawImgs() {
-    const box = m.el.querySelector('[data-imgs]');
-    if (!box) return;
-    box.innerHTML = it.images.length ? '' : '<div class="hint">Nincs kép.</div>';
-    for (let i = 0; i < it.images.length; i++) {
-      const w = document.createElement('div');
-      w.className = 'imgw';
-      let src = '';
-      try { src = await imgSrc(it.images[i]); } catch (e) { console.warn(e); }
-      w.innerHTML = `<img src="${esc(src)}" data-view="${i}" alt="kép"><button data-rmi="${i}">✕</button>`;
-      box.appendChild(w);
-    }
-  }
-  function drawRows() {
-    const box = m.el.querySelector('[data-rows]');
-    if (!box) return;
-    const { active, parked, done } = splitItems(rowList);
-    const one = (r, sortable) => `<div class="drow${r.done ? ' done' : ''}${isParked(r) ? ' parked' : ''}" data-rid="${r.id}" style="${colorStyle(r)}">
-        <button class="chk" data-rchk="${r.id}">✓</button>
-        <div class="dt" data-ropen="${r.id}"><div${fgStyle(r)}>${esc(r.title || '(üres)')}</div>${dueLine(r)}${extraLine(r)}</div>
-        ${sortable ? `<button data-rup="${r.id}">▲</button><button data-rdn="${r.id}">▼</button>` : ''}<button class="ghost dots" data-ropen="${r.id}">⋮</button></div>`;
-    box.innerHTML = active.map(r => one(r, true)).join('') + [...parked, ...done].map(r => one(r, false)).join('') || '<div class="hint">Nincs sor.</div>';
-  }
-  const reloadRows = async () => { rowList = await rowsOf(it.id); drawRows(); };
-
-  const addLink = async () => {
-    const raw = f('newlink').value.trim();
-    const urls = extractUrls(raw);
-    const list = urls.length ? urls : (raw ? [/^https?:\/\//i.test(raw) ? raw : 'https://' + raw] : []);
-    if (!list.length) { f('newlink').focus(); return; }
-    const name = f('newname').value.trim();
-    list.forEach((u, i) => it.links.push({ url: u, name: i === 0 ? name : '' }));
-    f('newlink').value = ''; f('newname').value = '';
-    drawLinks(); dirty = true; await flush();
   };
-  const addRow = async () => {
-    const t = f('newrow').value.replace(/\s+$/, '');
-    if (!t.trim()) { f('newrow').focus(); return; }
-    await flush();
-    await newItem(it.page_id, t, { parent: it.id });
-    f('newrow').value = '';
-    expanded.add(it.id);
-    await reloadRows();
-    f('newrow').focus();
-  };
-
   m.el.addEventListener('input', e => {
     const k = e.target.dataset.f;
-    if (!k || ['newlink', 'newname', 'newrow', 'camfile', 'galfile', 'hex'].includes(k)) return;
+    if (!k) return;
     if (k === 'lv' || k === 'lu') f('ldef').checked = false;
     if (k === 'rv' || k === 'ru') f('rdef').checked = false;
-    if (k === 'timed') m.el.querySelector('[data-timed]').style.display = f('timed').checked ? '' : 'none';
-    if (k === 'recur') m.el.querySelector('[data-ndays]').style.display = f('recur').value === 'ndays' ? '' : 'none';
-    collect(); preview(); touch();
+    if (k === 'timed') mq(m, '[data-timed]').style.display = f('timed').checked ? '' : 'none';
+    if (k === 'recur') mq(m, '[data-ndays]').style.display = f('recur').value === 'ndays' ? '' : 'none';
+    dirty = true; read(); preview();
   });
-  m.el.addEventListener('click', async e => {
-    const j = e.target.closest('[data-j]');
-    if (j) { const s = body.querySelector(`[data-s=${j.dataset.j}]`); if (s) s.scrollIntoView({ behavior: 'smooth' }); return; }
-    const t = e.target.closest('[data-act],[data-open],[data-edl],[data-rml],[data-rmi],[data-view],[data-add],[data-col],[data-rchk],[data-ropen],[data-rup],[data-rdn]');
-    if (!t) return;
-    try {
-      if (t.dataset.add) {
-        collect();
-        if (!it.shown.includes(t.dataset.add)) it.shown.push(t.dataset.add);
-        dirty = true; await flush(); await draw();
-        const s = body.querySelector(`[data-s=${t.dataset.add}]`);
-        if (s) s.scrollIntoView({ behavior: 'smooth' });
-        return;
-      }
-      if (t.dataset.col != null || t.dataset.act === 'hex') {
-        collect();
-        const c = t.dataset.col != null ? t.dataset.col : normHex(f('hex').value);
-        if (t.dataset.act === 'hex' && !c && f('hex').value.trim()) { toast('Hibás színkód – pl. #3fa7d6'); return; }
-        it.bd = c; it.fg = c;
-        if (!it.shown.includes('colors')) it.shown.push('colors');
-        dirty = true; await flush(); await draw();
-        return;
-      }
-      if (t.dataset.open != null) { e.preventDefault(); await N.openUrl({ url: it.links[+t.dataset.open].url }); return; }
-      if (t.dataset.edl != null) {
-        const l = it.links[+t.dataset.edl];
-        const nn = prompt('A link rövid neve:', l.name || '');
-        if (nn === null) return;
-        l.name = nn.trim(); drawLinks(); dirty = true; await flush(); return;
-      }
-      if (t.dataset.rml != null) { if (confirm('Törlöd a linket?')) { it.links.splice(+t.dataset.rml, 1); drawLinks(); dirty = true; await flush(); } return; }
-      if (t.dataset.rmi != null) {
-        if (!confirm('Törlöd a képet?')) return;
-        const [name] = it.images.splice(+t.dataset.rmi, 1);
-        try { await N.deleteFile({ path: `${P.img}/${name}` }); } catch { /* nem végzetes */ }
-        dirty = true; await flush(); await drawImgs(); return;
-      }
-      if (t.dataset.view != null) {
-        const srcs = [...m.el.querySelectorAll('[data-imgs] img')].map(x => x.getAttribute('src'));
-        viewImages(srcs, +t.dataset.view); return;
-      }
-      if (t.dataset.rchk) { const r = rowList.find(x => x.id === +t.dataset.rchk); if (r) { await toggleDone(r); await reloadRows(); } return; }
-      if (t.dataset.ropen) { await flush(); await openDetail(+t.dataset.ropen, { onClosed: reloadRows }); return; }
-      if (t.dataset.rup || t.dataset.rdn) {
-        const ids = splitItems(rowList).active.map(r => r.id);
-        const id = +(t.dataset.rup || t.dataset.rdn);
-        const i = ids.indexOf(id), k = i + (t.dataset.rup ? -1 : 1);
-        if (i < 0 || k < 0 || k >= ids.length) return;
-        [ids[i], ids[k]] = [ids[k], ids[i]];
-        await persistOrderIds(ids); await reloadRows(); return;
-      }
-      switch (t.dataset.act) {
-        case 'addlink': await addLink(); break;
-        case 'addrow': await addRow(); break;
-        case 'cam': pickingFile = true; f('camfile').click(); break;
-        case 'gal': pickingFile = true; f('galfile').click(); break;
-        case 'move': {
-          collect(); dirty = true; await flush();
-          if (await moveFlow(it)) { moved = true; await m.close(); }
-          break;
-        }
-        case 'lock': {
-          collect(); dirty = true; await flush();
-          if (await setItemLocked(it.id, !it.lk)) {
-            it = await getItem(it.id);
-            rowList = await rowsOf(it.id);
-            await draw();
-          }
-          break;
-        }
-        case 'del':
-          if (!confirm(isRow ? 'Biztosan törlöd ezt a sort (a képeivel együtt)?' : `Biztosan törlöd ezt a bejegyzést${rowList.length ? ` és a ${rowList.length} sorát` : ''} (a képekkel együtt)?`)) return;
-          dirty = false;
-          deleted = true;
-          await deleteItemFully(it);
-          await m.close();
-          toast('🗑 Törölve');
-          break;
-        default:
-      }
-    } catch (er) { toast('❌ ' + errText(er), 4000); }
-  });
-  m.el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.f === 'newlink') addLink(); });
-  await draw();
-  return m;
+  mq(m, '[data-act=ok]').onclick = () => m.close();
+  preview();
 }
+
+// ── jegyzet, link ─────────────────────────────────────────────────────────────
+/** Jegyzet szerkesztése (o.id) vagy új jegyzet (o.pid, o.parent, o.pos). Bezáráskor ment; üresen hagyott jegyzet nem marad meg. */
+async function openNoteEditor(o) {
+  let it = o.id ? await getItem(o.id) : null;
+  if (it && it.hidden) { if (!(await unlockFlow())) return; it = await getItem(o.id); }
+  const pid = it ? it.page_id : o.pid;
+  const m = modal(it ? '📝 Jegyzet' : '📝 Új jegyzet', '<textarea data-f="note" class="notearea" placeholder="Jegyzet…"></textarea>', {
+    full: true,
+    onClose: async () => {
+      const v = mq(m, '[data-f=note]').value;
+      try {
+        if (it) {
+          if (!v.trim()) { await deleteItemFully(it); toast('🗑 Az üres jegyzet törölve'); }
+          else if (v !== it.note) { it.note = v; await saveItem(it); }
+        } else if (v.trim()) {
+          await addEls(pid, o.parent || null, [{ kind: 'note', note: v }], o.pos);
+          if (o.parent) expanded.add(o.parent);
+        }
+      } catch (er) { toast('❌ ' + errText(er), 4000); }
+      await rerenderPageById(pid);
+    },
+  });
+  const ta = mq(m, '[data-f=note]');
+  ta.value = it ? it.note : '';
+  setTimeout(() => ta.focus(), 150);
+}
+
+/** Link szerkesztése (o.id) vagy új link (o.pid, o.parent, o.pos). */
+async function openLinkEditor(o) {
+  let it = o.id ? await getItem(o.id) : null;
+  if (it && it.hidden) { if (!(await unlockFlow())) return; it = await getItem(o.id); }
+  const pid = it ? it.page_id : o.pid;
+  const l = it ? (it.links[0] || { url: '', name: '' }) : { url: '', name: o.name || '' };
+  const m = modal(it ? '🔗 Link szerkesztése' : '🔗 Új link', `
+    <div class="fld"><label>Webcím</label><input data-f="url" value="${esc(l.url)}" placeholder="https://…" inputmode="url" autocapitalize="off" spellcheck="false"></div>
+    <div class="fld"><label>Rövid név (nem kötelező)</label><input data-f="name" value="${esc(l.name)}" placeholder="pl. GitHub – Kepvalogato"></div>`,
+  { footer: '<button data-act="no">Mégse</button><button class="pri" data-act="ok">Mentés</button>', onClose: () => rerenderPageById(pid) });
+  const f = k => mq(m, `[data-f=${k}]`);
+  const save = async () => {
+    const raw = f('url').value.trim();
+    const urls = extractUrls(raw);
+    const list = urls.length ? urls : (raw ? [/^https?:\/\//i.test(raw) ? raw : 'https://' + raw] : []);
+    if (!list.length) { f('url').focus(); toast('Adj meg egy webcímet'); return; }
+    const name = f('name').value.trim();
+    try {
+      if (it) {
+        it.links = [{ url: list[0], name }];
+        it.title = name;
+        await saveItem(it);
+        if (list.length > 1) await addEls(pid, it.parent_id, list.slice(1).map(u => ({ kind: 'link', link: { url: u, name: '' } })), { after: it.id });
+      } else {
+        await addEls(pid, o.parent || null, list.map((u, i) => ({ kind: 'link', link: { url: u, name: i ? '' : name } })), o.pos);
+        if (o.parent) expanded.add(o.parent);
+      }
+      await m.close();
+    } catch (er) { toast('❌ ' + errText(er), 4000); }
+  };
+  mq(m, '[data-act=ok]').onclick = save;
+  mq(m, '[data-act=no]').onclick = () => m.close();
+  f('url').addEventListener('keydown', e => { if (e.key === 'Enter') f('name').focus(); });
+  f('name').addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
+  setTimeout(() => (l.url ? f('name') : f('url')).focus(), 150);
+}
+
+// ── képek felvétele (kamera / galéria) ────────────────────────────────────────
+let imgTarget = null;
+function pickImages(pid, parent, pos) {
+  const m = modal('🖼 Kép hozzáadása', `<div class="newgrid"><button data-src="cam"><span class="ni">📷</span>Kamera</button><button data-src="gal"><span class="ni">🖼</span>Galéria</button></div>`);
+  m.el.addEventListener('click', async e => {
+    const b = e.target.closest('[data-src]');
+    if (!b) return;
+    imgTarget = { pid, parent, pos };
+    await m.close();
+    pickingFile = true;
+    $(b.dataset.src === 'cam' ? 'camfile' : 'galfile').click();
+  });
+}
+async function onImageFiles(e) {
+  const files = [...e.target.files];
+  e.target.value = '';
+  const t = imgTarget;
+  imgTarget = null;
+  if (!files.length || !t) return;
+  toast('🖼 Képek mentése…', 4000);
+  try {
+    await addImageEls(t.pid, t.parent, files, t.pos);
+    if (t.parent) expanded.add(t.parent);
+    await rerenderPageById(t.pid);
+    toast(`✔ ${files.length} kép hozzáadva`);
+  } catch (er) { toast('❌ ' + errText(er), 4000); }
+}
+$('camfile').onchange = onImageFiles;
+$('galfile').onchange = onImageFiles;
 
 function viewImages(srcs, start) {
   let i = start;
@@ -1074,30 +1340,16 @@ function viewImages(srcs, start) {
   document.body.appendChild(v);
 }
 
-// ── új elem (＋ gomb) ─────────────────────────────────────────────────────────
+// ── ＋ gomb (jobb alsó sarok) ─────────────────────────────────────────────────
 function newMenu() {
   const p = pages[curIdx - 1];
-  if (!p) return;
-  const m = modal(`＋ Új – ${esc(pageLabel(p))}`, `<div class="newgrid">${Object.entries(KINDS).map(([k, v]) =>
-    `<button data-kind="${k}"><span class="ni">${v.icon}</span>${v.name}</button>`).join('')}</div>`);
-  m.el.addEventListener('click', async e => {
-    const b = e.target.closest('[data-kind]');
-    if (!b) return;
-    const kind = b.dataset.kind;
-    await m.close();
-    const it = await newItem(p.id, '', { kind, shown: [KINDS[kind].first] });
-    if (kind === 'list') expanded.add(it.id);
-    await renderPage($('pager').children[curIdx], p);
-    await openDetail(it.id);
-    setTimeout(() => { const t = document.querySelector('.ov [data-f=title]'); if (t) t.focus(); }, 150);
-  });
+  if (p) addChooser(p.id, null, 'top', false);
 }
 
 // ── rendezés (▲▼ és húzás) ────────────────────────────────────────────────────
-async function persistOrderIds(ids) {
-  await batch(ids.map((id, i) => ({ sql: 'UPDATE items SET sort = ? WHERE id = ?', params: [i + 1, id] })));
+function listIds(list) {
+  return [...list.children].filter(c => c.matches('.blk,.el')).map(c => Number((c.matches('.blk') ? c.querySelector('.el') : c).dataset.id));
 }
-function listIds(list) { return [...list.children].filter(c => c.matches('.blk,.row')).map(c => Number((c.matches('.row') ? c : c.querySelector('.row')).dataset.id)); }
 
 async function moveRow(list, id, dir) {
   const ids = listIds(list);
@@ -1108,8 +1360,8 @@ async function moveRow(list, id, dir) {
 }
 
 function startDrag(list, row, ev, onDone) {
-  const unit = row.parentElement.classList.contains('blk') ? row.parentElement : row;   // bejegyzés a sorait is viszi
-  const units = [...list.children].filter(c => c.matches('.blk,.row'));
+  const unit = row.parentElement.classList.contains('blk') ? row.parentElement : row;   // bejegyzés az alatta lévőket is viszi
+  const units = [...list.children].filter(c => c.matches('.blk,.el'));
   const startY = ev.clientY;
   const h = unit.getBoundingClientRect().height + 8;
   const from = units.indexOf(unit);
@@ -1148,6 +1400,12 @@ function startDrag(list, row, ev, onDone) {
   handle.addEventListener('pointercancel', onUp);
 }
 
+/** A képek a koppintott kép listájában (a lenyitott bejegyzések képei nélkül) – a teljes képernyős lapozáshoz. */
+function siblingImgs(img) {
+  const list = img.closest('.list');
+  return [...list.querySelectorAll('img[data-act=img]')].filter(x => x.closest('.list') === list);
+}
+
 // ── oldal-események ───────────────────────────────────────────────────────────
 function bindPager() {
   const pager = $('pager');
@@ -1159,41 +1417,59 @@ function bindPager() {
       if (idx !== curIdx) { curIdx = idx; renderPageBtn(); updateFab(); }
     }, 80);
   });
+  // függőleges görgetés (⬆ gomb) és a képsáv számlálója
+  pager.addEventListener('scroll', e => {
+    const t = e.target;
+    if (t.classList && t.classList.contains('page')) t.classList.toggle('scrolled', t.scrollTop > 250);
+    else if (t.classList && t.classList.contains('sc')) {
+      const w = t.firstElementChild ? t.firstElementChild.getBoundingClientRect().width + 8 : t.clientWidth;
+      const n = t.children.length;
+      const i = Math.min(n, Math.round(t.scrollLeft / Math.max(1, w)) + 1);
+      const c = t.parentElement.querySelector('.cnt');
+      if (c) c.textContent = `${t.scrollLeft + t.clientWidth >= t.scrollWidth - 4 ? n : i} / ${n}`;
+    }
+  }, true);
   $('pagebtn').addEventListener('click', () => { if ($('pgwrap')) closePageGrid(); else openPageGrid(); });
 
-  // hosszú nyomás a bejegyzésen → megnyitás; rövid koppintás → sorok ki/be
+  // hosszú nyomás bármely elemen → menü; rövid koppintás → az elem saját művelete
   let hold = null;
-  const endHold = () => { if (hold) { clearTimeout(hold.t); hold.row.classList.remove('holding'); hold = null; } };
+  const endHold = () => { if (hold) { clearTimeout(hold.t); hold.box.classList.remove('holding'); hold = null; } };
   pager.addEventListener('pointerdown', e => {
-    const b = e.target.closest('[data-act=tap]');
+    const b = e.target.closest('[data-hold]');
     if (!b || e.target.closest('.exp')) return;
+    const el = b.closest('[data-id]');
+    if (!el) return;
     endHold();
-    const row = b.closest('.row');
-    hold = { row, x: e.clientX, y: e.clientY, fired: false };
-    row.classList.add('holding');
+    const box = el;
+    hold = { box, x: e.clientX, y: e.clientY, fired: false };
+    box.classList.add('holding');
     hold.t = setTimeout(async () => {
       if (!hold) return;
       hold.fired = true;
-      row.classList.remove('holding');
-      suppressClick = Date.now();
-      try { await openDetail(Number(row.dataset.id)); } catch (er) { toast('❌ ' + errText(er), 4000); }
+      box.classList.remove('holding');
+      suppressClick = { t: Date.now(), el: box };
+      try { await openMenu(Number(el.dataset.id)); } catch (er) { toast('❌ ' + errText(er), 4000); }
     }, Math.max(0.3, num(S.hold_sec, 2)) * 1000);
   });
   pager.addEventListener('pointermove', e => { if (hold && !hold.fired && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 12) endHold(); });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) pager.addEventListener(ev, () => { if (hold && !hold.fired) endHold(); else hold = null; });
   pager.addEventListener('scroll', endHold, true);
-  pager.addEventListener('contextmenu', e => { if (e.target.closest('[data-act=tap]')) e.preventDefault(); });
+  pager.addEventListener('contextmenu', e => { if (e.target.closest('[data-hold]')) e.preventDefault(); });
 
   pager.addEventListener('pointerdown', e => {
     const h = e.target.closest('[data-act=drag]');
     if (!h) return;
     e.preventDefault();
     const sec = h.closest('.page');
-    startDrag(h.closest('[data-list]'), h.closest('.row'), e, () => renderPage(sec, pageById(Number(sec.dataset.pid))));
+    startDrag(h.closest('[data-list]'), h.closest('.el'), e, () => renderPage(sec, pageById(Number(sec.dataset.pid))));
   });
 
   pager.addEventListener('click', async e => {
-    if (Date.now() - suppressClick < 1500) { suppressClick = 0; return; }   // a hosszú nyomás utáni „click”
+    if (suppressClick) {                     // a hosszú nyomás utáni „click” ugyanazon az elemen ne fusson le
+      const sc = suppressClick;
+      suppressClick = null;
+      if (Date.now() - sc.t < 1500 && sc.el.contains(e.target)) return;
+    }
     const t = e.target.closest('[data-act]');
     if (!t) return;
     const sec = t.closest('.page');
@@ -1201,14 +1477,23 @@ function bindPager() {
     const id = row ? Number(row.dataset.id) : null;
     const pid = sec && sec.dataset.pid ? Number(sec.dataset.pid) : null;
     const rerender = () => renderPage(sec, pageById(pid));
+    const subs = t.closest('.subs');
     try {
       switch (t.dataset.act) {
-        case 'open': if (id) await openDetail(id); break;
+        case 'open': case 'menu': if (id) await openMenu(id); break;
         case 'exp': case 'tap': {
-          if (expanded.has(id)) { expanded.delete(id); await rerender(); break; }
-          if (t.closest('.row').dataset.lk && !SEC.isUnlocked() && !(await unlockFlow())) break;   // zárt bejegyzés sorai: PIN kell
+          const lockedNow = !!t.closest('.row').dataset.lk && !SEC.isUnlocked();
+          if (expanded.has(id) && !lockedNow) { expanded.delete(id); await rerender(); break; }
+          if (lockedNow && !(await unlockFlow())) break;   // zárt bejegyzés tartalma: PIN kell
           expanded.add(id);
           await rerender();
+          break;
+        }
+        case 'note': if (id) await openNoteEditor({ id }); break;
+        case 'url': { const it = await getItem(id); if (it) await openUrl(it); break; }
+        case 'img': {
+          const imgs = siblingImgs(t);
+          viewImages(imgs.map(x => x.getAttribute('src')), Math.max(0, imgs.indexOf(t)));
           break;
         }
         case 'chk': {
@@ -1228,6 +1513,17 @@ function bindPager() {
           updateFab();
           await rerender();
           break;
+        case 'cmode': {
+          const p = pageById(pid);
+          const v = t.dataset.m || '';
+          if (!p || p.cmode === v) break;
+          await run('UPDATE pages SET cmode = ? WHERE id = ?', [v, pid]);
+          p.cmode = v;
+          await rerender();
+          toast(v === 'rnd' ? '🎲 Minden elem saját, véletlen színt kap' : '🎨 Minden elem az oldal színét kapja', 2500);
+          break;
+        }
+        case 'top': sec.scrollTo({ top: 0, behavior: 'smooth' }); break;
         case 'up': await moveRow(t.closest('[data-list]'), id, -1); await rerender(); break;
         case 'dn': await moveRow(t.closest('[data-list]'), id, +1); await rerender(); break;
         case 'move': {
@@ -1235,22 +1531,36 @@ function bindPager() {
           if (it && await moveFlow(it)) await renderAll();
           break;
         }
-        case 'quick': await quickAdd(sec); break;
-        case 'addrow': {
-          const box = t.closest('.subs');
-          const ta = box.querySelector('textarea');
+        case 'quick': case 'qnote': case 'qlink': case 'qimg': {
+          const inp = sec.querySelector('.quick input');
+          const k = { quick: 'entry', qnote: 'note', qlink: 'link', qimg: 'img' }[t.dataset.act];
+          const txt = inp.value;
+          if (k === 'entry' && !txt.trim()) { inp.focus(); break; }
+          if (k !== 'img') inp.value = '';
+          if (await addOfKind(k, pid, null, 'top', k === 'img' ? '' : txt) && k === 'entry') {
+            const again = sec.querySelector('.quick input');
+            if (again) again.focus();
+          }
+          break;
+        }
+        case 'addrow': case 'addnote': case 'addlink': case 'addimg': {
+          const parent = Number(subs.dataset.parent);
+          const ta = subs.querySelector('textarea');
+          const k = { addrow: 'entry', addnote: 'note', addlink: 'link', addimg: 'img' }[t.dataset.act];
           const txt = ta.value.replace(/\s+$/, '');
-          if (!txt.trim()) { ta.focus(); break; }
-          await newItem(pid, txt, { parent: Number(box.dataset.parent) });
-          await rerender();
-          const again = sec.querySelector(`.subs[data-parent="${box.dataset.parent}"] textarea`);
-          if (again) again.focus();
+          if (k === 'entry' && !txt.trim()) { ta.focus(); break; }
+          if (k !== 'img') ta.value = '';
+          await addOfKind(k, pid, parent, 'end', k === 'img' ? '' : txt);
+          if (k === 'entry') {
+            const again = sec.querySelector(`.subs[data-parent="${parent}"] textarea`);
+            if (again) again.focus();
+          }
           break;
         }
         case 'unlock': await unlockFlow(); break;
         case 'cleardone': {
           const items = (await pageItems(pid)).filter(it => it.done);
-          if (!items.length || !confirm(`Törlöd a(z) ${items.length} kész bejegyzést (a soraikkal és képeikkel együtt)?`)) break;
+          if (!items.length || !confirm(`Törlöd a(z) ${items.length} kész bejegyzést (az alattuk lévő elemekkel, képekkel együtt)?`)) break;
           for (const it of items) await deleteItemFully(it);
           await rerender();
           toast('🗑 Kész bejegyzések törölve');
@@ -1261,20 +1571,8 @@ function bindPager() {
     } catch (er) { toast('❌ ' + errText(er), 4000); }
   });
   pager.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && e.target.closest('.quick')) quickAdd(e.target.closest('.page'));
+    if (e.key === 'Enter' && e.target.closest('.quick')) { e.preventDefault(); e.target.closest('.quick').querySelector('[data-act=quick]').click(); }
   });
-}
-
-async function quickAdd(sec) {
-  const inp = sec.querySelector('.quick input');
-  const title = inp.value.trim();
-  if (!title) { inp.focus(); return; }
-  const pid = Number(sec.dataset.pid);
-  await newItem(pid, title);
-  inp.value = '';
-  await renderPage(sec, pageById(pid));
-  const again = sec.querySelector('.quick input');
-  if (again) again.focus();
 }
 
 $('fab').onclick = () => newMenu();
@@ -1292,20 +1590,21 @@ async function openSettings() {
     <div class="fld"><label>Piros, ha kevesebb idő van hátra, mint (óra)</label><div class="hrow"><input type="number" min="0" data-f="red_hours" value="${esc(S.red_hours)}"><button data-save="red_hours">✔ Alkalmaz</button></div></div>
     <div class="sec"><h3>🖥 Megjelenés</h3>
       <div class="fld"><label>Oldalválasztó gombok magassága (képpont)</label><div class="hrow"><input type="number" min="28" max="120" data-f="tab_h" value="${esc(S.tab_h)}"><button data-save="tab_h">✔ Alkalmaz</button></div></div>
-      <div class="fld"><label>Bejegyzés megnyitása: ennyi másodpercig kell nyomva tartani</label><div class="hrow"><input type="number" min="0.3" max="5" step="0.1" data-f="hold_sec" value="${esc(S.hold_sec)}"><button data-save="hold_sec">✔ Alkalmaz</button></div>
-        <p class="hint">Rövid koppintás: a sorok lenyitása / visszacsukása.</p></div>
-      <div class="fld"><label>Képgyűjteményben ennyi kép egymás mellett</label><div class="hrow"><input type="number" min="1" max="6" data-f="img_cols" value="${esc(S.img_cols)}"><button data-save="img_cols">✔ Alkalmaz</button></div></div></div>
+      <div class="fld"><label>Menü megnyitása: ennyi másodpercig kell nyomva tartani</label><div class="hrow"><input type="number" min="0.3" max="5" step="0.1" data-f="hold_sec" value="${esc(S.hold_sec)}"><button data-save="hold_sec">✔ Alkalmaz</button></div>
+        <p class="hint">Rövid koppintás: bejegyzésnél a tartalma lenyílik / visszacsukódik, sornál a menü jön, jegyzetnél a szerkesztő, linknél a böngésző, képnél a teljes képernyő.</p></div>
+      <div class="fld"><label>Képek magassága a listában (a képernyő %-ában)</label><div class="hrow"><input type="number" min="30" max="90" data-f="img_h" value="${esc(S.img_h)}"><button data-save="img_h">✔ Alkalmaz</button></div>
+        <p class="hint">Két vagy több egymás utáni kép jobbra-balra lapozható sávba kerül.</p></div></div>
     <div class="sec"><h3>🔔 Alapértékek az időzítéshez</h3>
       <div class="fld"><label>Előre jelzés</label><div class="hrow"><input type="number" min="0" data-f="lv" value="${lv}"><select data-f="lu">${unitOpts(lu)}</select><button data-save="lead">✔ Alkalmaz</button></div></div>
       <div class="fld"><label>Újrajelzés, amíg ki nem pipálod (0 = nincs)</label><div class="hrow"><input type="number" min="0" data-f="rv" value="${rv}"><select data-f="ru">${unitOpts(ru)}</select><button data-save="renot">✔ Alkalmaz</button></div></div>
       <p class="hint">Csak azokra hat, amelyeknél „alapérték” van bejelölve.</p></div>
     <div class="sec"><h3>📑 Oldalak</h3><div class="plist" data-plist></div><button data-act="newpage">➕ Új oldal</button></div>
     <div class="sec"><h3>🔒 Zárolás</h3>${secReady ? `
-      <p class="hint">A zárt bejegyzések tartalma titkosítva van. A kulcsot a telefon biztonsági chipje őrzi, a 6 jegyű PIN nyitja. Bejegyzést a megnyitásakor, a ⚙ Egyéb résznél zárolhatsz.</p>
+      <p class="hint">A zárt bejegyzések tartalma titkosítva van. A kulcsot a telefon biztonsági chipje őrzi, a 6 jegyű PIN nyitja. Bejegyzést hosszan nyomva, a menüben (🔒 Zárolás) zárolhatsz.</p>
       <div class="fld"><label>Automatikus visszazárás ennyi perc tétlenség után (0 = azonnal, amikor kilépsz az appból)</label><div class="hrow"><input type="number" min="0" max="1440" data-f="lock_min" value="${esc(S.lock_min)}"><button data-save="lock_min">✔ Alkalmaz</button></div></div>
       <p class="hint">Kézzel a felső sorban, a ⚙️ melletti 🔓 gombbal zárhatod.</p>
       <div class="hrow"><button data-act="chpin">PIN módosítása</button><button data-act="recover">🔑 Helyreállító kóddal</button></div>`
-    : '<p class="hint">Még nincs beállítva. Az első bejegyzés zárolásakor (megnyitás → ⚙ Egyéb → 🔒 Zárolás) kérem a PIN-t, és kapsz egy helyreállító kódot.</p>'}</div>
+    : '<p class="hint">Még nincs beállítva. Az első bejegyzés zárolásakor (hosszú nyomás → 🔒 Zárolás) kérem a PIN-t, és kapsz egy helyreállító kódot.</p>'}</div>
     <div class="sec"><h3>💾 Mentés</h3>
       <p class="hint">A mentések helye: ${esc(P.bak)}<br>(Ezt a mappát állítsd be az Autosyncben azonnali feltöltésre. Az élő adatbázis mappáját ne szinkronizáld.)</p>
       <div class="fld"><label>Megtartott mentések száma</label><div class="hrow"><input type="number" min="1" max="100" data-f="backup_keep" value="${esc(S.backup_keep)}"><button data-save="backup_keep">✔ Alkalmaz</button></div></div>
@@ -1332,7 +1631,7 @@ async function openSettings() {
         if (k === 'lead') await setS({ def_lead: Math.max(0, num(f('lv').value, 0)) * UNIT_MIN[f('lu').value] });
         else if (k === 'renot') await setS({ def_renotify: Math.max(0, num(f('rv').value, 0)) * UNIT_MIN[f('ru').value] });
         else {
-          const lim = { red_hours: [0, 100000], tab_h: [28, 120], img_cols: [1, 6], hold_sec: [0.3, 5], lock_min: [0, 1440] }[k] || [1, 1000];
+          const lim = { red_hours: [0, 100000], tab_h: [28, 120], img_h: [30, 90], hold_sec: [0.3, 5], lock_min: [0, 1440] }[k] || [1, 1000];
           await setS({ [k]: String(Math.min(lim[1], Math.max(lim[0], num(f(k).value, lim[0])))) });
           f(k).value = S[k];
         }
@@ -1357,7 +1656,7 @@ async function openSettings() {
           case 'ren': await editPage(p); break;
           case 'del': {
             const cnt = await qVal('SELECT COUNT(*) FROM items WHERE page_id = ? AND parent_id IS NULL', [pid]);
-            if (!confirm(`Törlöd a(z) „${p.name}” oldalt${cnt ? ` és a rajta lévő ${cnt} bejegyzést (sorokkal, képekkel együtt)` : ''}? Ez nem vonható vissza.`)) return;
+            if (!confirm(`Törlöd a(z) „${p.name}” oldalt${cnt ? ` és a rajta lévő ${cnt} elemet (az alattuk lévőkkel, képekkel együtt)` : ''}? Ez nem vonható vissza.`)) return;
             if (num(await qVal('SELECT COUNT(*) FROM items WHERE page_id = ? AND lk = 1', [pid]), 0) && !(await unlockFlow())) return;
             for (const it of await pageItems(pid)) await deleteItemFully(it);
             await run('DELETE FROM items WHERE page_id = ?', [pid]);
@@ -1398,7 +1697,7 @@ function editPage(p) {
       <div class="fld"><label>Ikon</label><div class="hrow"><input data-f="icon" value="${esc(p ? p.icon : '')}" maxlength="8" style="width:80px;font-size:22px;text-align:center"><span class="hint">Válassz lent, vagy írd be a billentyűzet emoji gombjával</span></div></div>
       <div class="iconpick">${ICONS.map(ic => `<button data-ic="${esc(ic)}">${esc(ic)}</button>`).join('')}</div>
       <div class="fld" style="margin-top:12px"><label>Név</label><input data-f="name" value="${esc(p ? p.name : '')}"></div>
-      <div class="lbl">Szín (keret és betű)</div><div data-sw></div>
+      <div class="lbl">Szín (keret és betű) – az oldal minden gombja és eleme ezt kapja („🎨 Oldal” módban)</div><div data-sw></div>
       <div class="lbl" style="margin-top:12px">Minta</div><div style="display:flex;justify-content:center"><button class="pgi" data-prev style="min-width:50%"></button></div>`,
     { footer: '<button class="pri" data-act="ok">Mentés</button>', onClose: () => resolve() });
     const prev = () => {
@@ -1500,53 +1799,57 @@ async function handleShared(d) {
   const urls = extractUrls(d.text);
   let rest = String(d.text || '');
   urls.forEach(u => { rest = rest.replace(u, ''); });
-  rest = rest.trim();
+  rest = rest.replace(/[ \t]{2,}/g, ' ').replace(/ +\n/g, '\n').trim();
   const files = d.files || [];
-  const guessTitle = (d.subject || rest.split('\n')[0].slice(0, 80) || (urls[0] ? urls[0].replace(/^https?:\/\/(www\.)?/, '').slice(0, 60) : '') || (files.length ? 'Kép' : '')).trim();
-  const avail = pages;
+  const guessTitle = (d.subject || rest.split('\n')[0].slice(0, 80) || (urls[0] ? shortUrl(urls[0]).slice(0, 60) : '') || (files.length ? 'Kép' : '')).trim();
+  const cur = pages[curIdx - 1];
   const m = modal('📥 Megosztás érkezett', `
     <p class="hint">${urls.length ? `🔗 ${urls.length} link · ` : ''}${rest ? '📝 szöveg · ' : ''}${files.length ? `🖼 ${files.length} kép` : ''}</p>
     ${urls.map(u => `<div class="link"><span style="flex:1;overflow-wrap:anywhere">${esc(u)}</span></div>`).join('')}
-    <div class="fld"><label>Oldal</label><select data-f="page">${avail.map(p => `<option value="${p.id}"${pages[curIdx - 1] && pages[curIdx - 1].id === p.id ? ' selected' : ''}>${esc(pageLabel(p))}</option>`).join('')}</select></div>
-    <div class="fld"><label><input type="radio" name="sh" value="new" checked> Új bejegyzés</label>
-      <input data-f="title" value="${esc(guessTitle)}" placeholder="Cím"></div>
-    <div class="fld"><label><input type="radio" name="sh" value="old"> Meglévőhöz</label><select data-f="item"></select></div>
-    <div class="fld"><label><input type="radio" name="sh" value="row"> Új sorként a fenti bejegyzés alá</label></div>`,
+    <div class="fld"><label>Oldal</label><select data-f="page">${pages.map(p => `<option value="${p.id}"${cur && cur.id === p.id ? ' selected' : ''}>${esc(pageLabel(p))}</option>`).join('')}</select></div>
+    <div class="fld"><label><input type="radio" name="sh" value="page" checked> Közvetlenül az oldalra (külön elemekként, felülre)</label></div>
+    <div class="fld"><label><input type="radio" name="sh" value="new"> Új bejegyzés alá</label>
+      <input data-f="title" value="${esc(guessTitle)}" placeholder="A bejegyzés címe"></div>
+    <div class="fld"><label><input type="radio" name="sh" value="old"> Meglévő bejegyzés alá</label><select data-f="item"></select></div>`,
   { footer: '<button class="pri" data-act="save">Mentés</button>', onClose: async () => { for (const p of files) { try { await N.deleteFile({ path: p }); } catch { /* nem végzetes */ } } } });
   const f = k => mq(m, `[data-f=${k}]`);
   const fillItems = async () => {
-    const items = (await pageItems(Number(f('page').value))).filter(it => !it.done);
-    f('item').innerHTML = items.map(it => `<option value="${it.id}">${it.kind ? KINDS[it.kind].icon + ' ' : ''}${esc(it.title || '(üres)')}</option>`).join('') || '<option value="">(nincs bejegyzés)</option>';
+    const items = (await pageItems(Number(f('page').value))).filter(it => !it.done && isEntry(it));
+    f('item').innerHTML = items.map(it => `<option value="${it.id}">📄 ${esc(it.title || '(üres)')}${it.lk ? ' 🔒' : ''}</option>`).join('') || '<option value="">(nincs bejegyzés)</option>';
   };
   f('page').onchange = fillItems;
   f('item').onfocus = () => { m.el.querySelector('input[value=old]').checked = true; };
+  f('title').onfocus = () => { m.el.querySelector('input[value=new]').checked = true; };
   await fillItems();
   mq(m, '[data-act=save]').onclick = async () => {
     try {
       const pid = Number(f('page').value);
       const mode = m.el.querySelector('input[name=sh]:checked').value;
-      let it;
-      if (mode !== 'new' && f('item').value) {
-        const target = await getItem(Number(f('item').value));
+      let parent = null;
+      if (mode === 'old') {
+        if (!f('item').value) { toast('Ezen az oldalon nincs bejegyzés'); return; }
+        parent = Number(f('item').value);
+        const target = await getItem(parent);
         if (target && target.lk && !(await unlockFlow())) return;
+      } else if (mode === 'new') {
+        parent = await newEntry(pid, f('title').value.trim() || guessTitle);
       }
-      if (mode === 'old' && f('item').value) it = await getItem(Number(f('item').value));
-      else if (mode === 'row' && f('item').value) {
-        it = await newItem(pid, f('title').value.trim() || guessTitle, { parent: Number(f('item').value) });
-        expanded.add(Number(f('item').value));
-      } else it = await newItem(pid, f('title').value.trim());
-      urls.forEach(u => { if (!it.links.some(l => l.url === u)) it.links.push({ url: u, name: '' }); });
-      if (rest && rest !== it.title) it.note = it.note ? `${it.note}\n\n${rest}` : rest;
-      await saveItem(it);
+      const pos = parent ? 'end' : 'top';
+      const datas = [];
+      if (rest && !(mode === 'new' && rest === f('title').value.trim())) datas.push({ kind: 'note', note: rest });
+      urls.forEach(u => datas.push({ kind: 'link', link: { url: u, name: '' } }));
       if (files.length) {
-        toast('🖼 Képek mentése…');
+        toast('🖼 Képek mentése…', 4000);
+        const lk = parent ? !!num(await qVal('SELECT lk FROM items WHERE id = ?', [parent]), 0) : false;
         const blobs = [];
         for (const p of files) blobs.push(new Blob([await readBytes(p)]));
-        await addImages(it, blobs);
+        (await saveImageFiles(blobs, lk)).forEach(n => datas.push({ kind: 'img', image: n }));
       }
+      await addEls(pid, parent, datas, pos);
+      if (parent) expanded.add(parent);
       await m.close();
       await renderAll();
-      const idx = pages.findIndex(p => p.id === it.page_id);
+      const idx = pages.findIndex(p => p.id === pid);
       if (idx >= 0) goTo(idx + 1);
       toast('✔ Mentve');
     } catch (er) { toast('❌ ' + errText(er), 4000); }
@@ -1556,7 +1859,7 @@ async function handleShared(d) {
 // ── értesítésből érkező műveletek ─────────────────────────────────────────────
 let pendingAction = null;
 let pickingFile = false;        // kamera/galéria választó nyitva: ne zárjunk le, ne csukjuk be a részleteket
-let suppressClick = 0;
+let suppressClick = null;
 let lastAct = Date.now();       // utolsó érintés / gépelés (időzárhoz)
 let lockedOnPause = false;
 let lastResync = 0;
@@ -1564,7 +1867,7 @@ async function onNotifAction(actionId, itemId) {
   if (!dbOpen) { pendingAction = [actionId, itemId]; return; }
   try {
     if (actionId === 'done') { await markDoneById(itemId); toast('✔ Kipipálva'); }
-    else await openDetail(itemId);
+    else await openMenu(itemId);
   } catch (e) { toast('❌ ' + errText(e)); }
 }
 
@@ -1594,6 +1897,7 @@ async function start() {
   await autoBackup();
   if (pendingAction) { const [a, id] = pendingAction; pendingAction = null; await onNotifAction(a, id); }
   if (S.mig_unlock === '1') toast('🔒 Frissítés: az oldalak zárolása megszűnt. Add meg egyszer a PIN-t (felül a 🔒 gomb), és a régi zárt oldal tartalma nyitott lesz.', 7000);
+  else if (S.mig2_locked === '1') toast('🔒 Frissítés (v2.0): a zárt bejegyzések tartalmát az első PIN-megadáskor rendezem át az új felépítésre.', 6000);
   try { await handleShared(await N.getShared()); } catch (e) { console.warn(e); }
   return true;
 }
@@ -1604,7 +1908,7 @@ $('btn-settings').onclick = () => { if (dbOpen) openSettings(); };
 N.addListener('shared', d => { if (dbOpen) handleShared(d); });
 
 const lockMin = () => Math.max(0, num(S.lock_min, 10));
-/** A zárt oldalak visszazárása: a nyitott ablakok bezárulnak, a tartalom eltűnik. */
+/** A zárt bejegyzések visszazárása: a nyitott ablakok bezárulnak, a tartalom eltűnik. */
 async function lockNow(msg = '') {
   if (!SEC.isUnlocked()) return;
   SEC.lockSession();
@@ -1621,13 +1925,13 @@ function updateLockBtn() {
   b.title = SEC.isUnlocked() ? 'Zárás most' : 'Feloldás';
 }
 $('btn-lock').onclick = async () => {
-  if (SEC.isUnlocked()) await lockNow('🔒 Zárt oldalak lezárva');
+  if (SEC.isUnlocked()) await lockNow('🔒 Zárt bejegyzések lezárva');
   else { await unlockFlow(); lastAct = Date.now(); updateLockBtn(); }
 };
 for (const ev of ['pointerdown', 'keydown', 'input']) document.addEventListener(ev, () => { lastAct = Date.now(); }, true);
 setInterval(() => {
   const lm = lockMin();
-  if (lm > 0 && !pickingFile && SEC.isUnlocked() && Date.now() - lastAct > lm * 60e3) lockNow('🔒 Időzár: a zárt oldalak visszazárva').catch(() => {});
+  if (lm > 0 && !pickingFile && SEC.isUnlocked() && Date.now() - lastAct > lm * 60e3) lockNow('🔒 Időzár: a zárt bejegyzések visszazárva').catch(() => {});
 }, 5000);
 
 App.addListener('pause', () => {

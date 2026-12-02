@@ -1,36 +1,76 @@
-# Norbi-Jegyzet (Android, v1.4)
+# Norbi-Jegyzet (Android, v2.0)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
 ## Oldalak
-- **⏰ Visszaszámláló** (mindig az első): a legközelebbi **5** időzített bejegyzés (a szám a ⚙️ Beállításokban állítható), vegyesen, időrendben, bármelyik oldalról. Mindegyiknél látszik, melyik oldalról jött.
+- **⏰ Visszaszámláló** (mindig az első): a legközelebbi **5** időzített bejegyzés vagy sor (a szám a ⚙️ Beállításokban állítható), vegyesen, időrendben, bármelyik oldalról. Mindegyiknél látszik, melyik oldalról jött, és a bejegyzés színét kapja.
   - **Koppints a nagy visszaszámlálóra** a nézet váltásához: vegyes („5 nap 7 óra”) → másodperc (pörög) → perc → óra → nap → vegyes. Az app megjegyzi a választást.
   - Színek: 🔴 **piros**, ha kevés az idő (alapból 24 óránál kevesebb, állítható) · ⚪ **szürke**, ha lejárt · 🟢 **zöld**, ha kész.
-- **✅ Tenni, 🛒 Venni, 🗂 Adataim, 🎂 Szülinap** – induláskor ezek vannak. ⚙️ → 📑 Oldalak: új oldal, átnevezés (ikon + név), sorrend (▲▼), törlés.
-- Az oldalak között **jobbra-balra húzással**, vagy a **felül középen lévő gombbal** lehet váltani: rányomva lenyílik az összes oldal, soronként hárommal. A gombok magassága ⚙️ → 🖥 Megjelenés alatt állítható.
-- Oldal ikonja és színei: ⚙️ → 📑 Oldalak → ✏ – ikon a beépített ikontábláról (vagy a billentyűzet emoji gombjával), **szín** a palettáról vagy hexa kóddal (a keret és a betű ugyanazt kapja). A színek a felső gombon, a lenyíló rácsban és az oldal címénél látszanak.
+  - A címre koppintva a bejegyzés menüje nyílik meg.
+- **✅ Tenni, 🛒 Venni, 🗂 Adataim, 🎂 Szülinap** – induláskor ezek vannak. ⚙️ → 📑 Oldalak: új oldal, átnevezés (ikon + név), szín, sorrend (▲▼), törlés.
+- Az oldalak között **jobbra-balra húzással**, vagy a **felül középen lévő gombbal** lehet váltani (ezen látszik az oldal neve): rányomva lenyílik az összes oldal, soronként hárommal. A gombok magassága ⚙️ → 🖥 Megjelenés alatt állítható.
 - Az **⏰ oldalon a vissza gomb** megkérdezi, hogy kilépsz-e.
 
-## Bejegyzések és sorok
-Három szint van: 📁 **Oldal** → 📄 **Bejegyzés** → ▫️ **Sor**. Sor alá már nem tehető újabb sor.
-- **Gyors felvétel:** az oldal tetején lévő „Új bejegyzés…” mező (Enter).
-- **＋ gomb:** választható, mit hozol létre: 📝 Bejegyzés · 🖼 Képgyűjtemény · 🔗 Linkgyűjtemény · ☑ Lista. A típus csak azt dönti el, mi nyílik meg először – később bármi hozzáadható.
-- **Rányomva** megnyílik a részletes ablak. Csak azok a részek látszanak, amelyekben van valami; a többit lent a **＋ Hozzáadás** sorral nyithatod meg (⏰ Időzítés · 📝 Jegyzet · 🔗 Linkek · 🖼 Képek · ▫️ Sorok · 🎨 Színek). Minden módosítás azonnal mentődik.
-  - **Linkek:** több is lehet, adhatsz nekik rövid nevet (✏); rányomva a böngészőben nyílik.
-  - **Képek:** 📷 Kamera vagy 🖼 Galéria, kicsinyítve (max. 2048 px) a `Norbi/Jegyzet/Kepek` mappába. Képgyűjteménynél rácsban (alapból 3 egymás mellett, ⚙️-ban állítható). Képre koppintva teljes képernyő, ott ‹ › gombokkal vagy húzással lapozhatsz; koppintás vagy vissza gomb bezárja.
-  - **🎨 Színek:** a részletek ablak tetején, a ✕ mellett lévő 🎨 gombbal. Egy szín a keretre és a betűre: 13 szín × 3 árnyalat, plusz fehér, ∅ = alap, vagy saját **hexa kód** (pl. `#3fa7d6`, `3fa7d6`, `f0a`) a ✔ Alkalmaz gombbal. Bejegyzésre és sorra is. A ⏰ oldalon a kártya minden szövege (visszaszámláló, cím, dátum) ezt a színt kapja.
-  - Lent: hely, **⇄ Áthelyezés**, törlés.
-  - Ha egy új bejegyzést vagy sort teljesen üresen hagysz, bezáráskor nem marad meg.
-- **Koppintás a bejegyzésre:** lenyitja / visszacsukja a sorait (ha még nincs sora, megjelenik az „Új sor…” mező). **Hosszan nyomva** (alapból 2 mp, ⚙️ → 🖥 Megjelenés) megnyílik a bejegyzés; közben egy kék csík tölti ki az alját.
-- **Sorok:** a listában a bejegyzés alatt „▸ N sor” látszik. Lenyitva a sorok kipipálhatók, és alul új sor írható (Enter = új sor a szövegen belül, a ＋ menti). A sor végén a **⋮** megnyitja a sor saját részleteit (időzítő, jegyzet, link, kép, szín). Az időzített sor a ⏰ oldalon „Bejegyzés › Sor” formában jelenik meg.
-- **↕ Rendezés: KI/BE** kapcsoló: bekapcsolva ▲▼ gombokkal vagy a ☰ fogantyú húzásával rendezheted a bejegyzéseket és a sorokat is; a **⇄** gombbal áthelyezhetsz. Ilyenkor az oldal nem lapoz el véletlenül.
+### Az oldal felső sora (a színes vonal fölött)
+Görgetéskor is fent marad.
+- **⬆** – az oldal tetejére ugrik (csak akkor látszik, ha már legörgettél).
+- **🎨 Oldal / 🎲 Véletlen** – milyen színt kapjanak az oldal elemei:
+  - **🎨 Oldal** (alap): minden elem az oldal színét kapja.
+  - **🎲 Véletlen**: minden elem saját színt kap, amikor létrejön (átkapcsoláskor a meglévők is). A színek élénkek és jól olvashatók (sötét, fakó nincs), egy oldalon belül nincs két egyforma, és utána megmaradnak.
+  - A bejegyzés alatti elemek a bejegyzés színét kapják.
+- **↕ Rendezés: KI/BE** – lásd lent.
+- Az oldal színét kapja minden kezelőelem is: a vonal, az „Új bejegyzés…” mező, a gombok és a jobb alsó ＋ gomb. Egy bejegyzésen belül az „Új sor…” mező és gombjai a bejegyzés színét kapják.
+
+## Elemek
+Az oldalon közvetlenül, a vonal alatt **bármilyen sorrendben** állhatnak:
+- 📄 **Bejegyzés** – cím, ✓ pipa, ⏰ időzítés; alá további elemek tehetők (ez az **almenü**, pl. Adataim → Okmányok, Bankkártyák, Szoftverek).
+- 📝 **Jegyzet** – szövegdoboz (a listában legfeljebb 10 sor látszik, rányomva a teljes szöveg szerkeszthető).
+- 🔗 **Link** – rányomva a böngészőben nyílik; adhatsz neki rövid nevet.
+- 🖼 **Kép** – rányomva teljes képernyő, ott ‹ › gombokkal vagy húzással lapozhatsz.
+
+Egy **bejegyzés alatt** ugyanezek lehetnek, szintén bármilyen sorrendben: ▫️ **sor** (kipipálható, időzíthető), 📝 jegyzet, 🔗 link, 🖼 kép. Egy almenü-szint van: sor alá, illetve bejegyzés alatti bejegyzés alá már nem tehető semmi.
+
+**Pipa és időzítés** csak a bejegyzésen és a soron van.
+
+### Képek a listában
+- **Egyetlen kép** (pl. link után, jegyzet után): teljes szélességben, egymás alatt.
+- **Kettő vagy több egymás utáni kép:** egy sávba kerül, amit **jobbra-balra lapozhatsz**. A sarokban számláló (pl. „2 / 7”), a következő kép széle kilóg jobbra. A sávon a húzás csak a képeket lapozza, oldalt nem vált.
+- A képek magassága ⚙️ → 🖥 Megjelenés alatt állítható (a képernyő %-ában).
+- 📷 Kamera vagy 🖼 Galéria (több kép egyszerre is); kicsinyítve (max. 2048 px) a `Norbi/Jegyzet/Kepek` mappába kerülnek.
+
+### Új elem felvétele
+- **Az oldal tetején:** „Új bejegyzés…” mező, mellette 📄 📝 🔗 🖼.
+  - 📄 (vagy Enter): a beírt szövegből bejegyzés lesz.
+  - 📝: a beírt szövegből jegyzet lesz; üres mezőnél megnyílik a jegyzetszerkesztő.
+  - 🔗: ha linket írtál vagy illesztettél be, abból link lesz; különben megnyílik a link-ablak (a beírt szöveg lesz a neve).
+  - 🖼: 📷 Kamera vagy 🖼 Galéria.
+  - Az új elem az oldal tetejére kerül.
+- **Egy bejegyzésen belül** (lenyitva, alul): „Új sor…” mező, mellette ＋ (sor) 📝 🔗 🖼 – ugyanígy, a bejegyzés végére.
+- **A jobb alsó ＋ gomb:** választás: 📄 Bejegyzés · 📝 Jegyzet · 🔗 Link · 🖼 Kép.
+- **Pontosan egy elem alá:** hosszú nyomás az elemen → ⤵️ **Beszúrás alá**.
+
+### Koppintás és hosszú nyomás
+- **Rövid koppintás:**
+  - 📄 bejegyzés: lenyitja / visszacsukja az alatta lévőket. A címe alatt látszik, mi van benne, pl. „▸ 3 sor · 📝 · 🔗2 · 🖼5”.
+  - ▫️ sor: a menü nyílik meg.
+  - 📝 jegyzet: szerkesztő (bezáráskor ment; ha üresen hagyod, a jegyzet törlődik).
+  - 🔗 link: böngésző.
+  - 🖼 kép: teljes képernyő.
+- **Hosszú nyomás** bármelyik elemen (alapból 2 mp, ⚙️ → 🖥 Megjelenés): közben egy csík tölti ki az alját, utána feljön a **menü**:
+  - felül a **cím** (bejegyzésnél, sornál rányomva átírható, bezáráskor ment),
+  - ⏰ **Időzítés** (bejegyzés, sor),
+  - 📝 / ✏ **Szerkesztés**, 🌐 **Megnyitás**, 🔍 **Teljes képernyő** (jegyzet, link, kép),
+  - ➕ **Hozzáadás a bejegyzésbe** (sor, jegyzet, link, kép a végére),
+  - ⤵️ **Beszúrás alá** (új elem közvetlenül ez alá),
+  - ⇄ **Áthelyezés**, 🔒 **Zárolás** (bejegyzés), 🗑 **Törlés**,
+  - legalul, hogy hol van (oldal › bejegyzés).
+- **↕ Rendezés: BE:** minden elem ▲▼ gombokkal vagy a ☰ fogantyú húzásával mozgatható (a bejegyzés a tartalmával együtt), a **⇄** gombbal áthelyezhető. Ilyenkor a képek kis bélyegképként, egyenként látszanak, és az oldal nem lapoz el véletlenül.
 
 ## Áthelyezés (⇄)
-- Először az oldalt választod, utána: **📄 Önálló bejegyzésként ide**, vagy **sorként** egy ottani bejegyzés alá.
-- A bejegyzés a soraival, képeivel, időzítőivel együtt költözik. Sorokkal rendelkező bejegyzés nem tehető sorként egy másik alá.
-- Zárt bejegyzés alá sorként költözéskor az app automatikusan titkosít, onnan kifelé (sorként nyitott bejegyzés alá) visszafejt (ehhez PIN kell). Önálló bejegyzésként a sor megtartja a zárolást.
-  - Ha egy új bejegyzést teljesen üresen hagysz, bezáráskor nem marad meg.
-- **↕ Rendezés: KI/BE** kapcsoló az oldal tetején: bekapcsolva ▲▼ gombokkal vagy a ☰ fogantyú húzásával rendezheted a bejegyzéseket. Ilyenkor az oldal nem lapoz el véletlenül.
+- Először az oldalt választod, utána: **📁 Közvetlenül az oldalra**, vagy **egy ottani bejegyzés alá**.
+- A bejegyzés a tartalmával, képeivel, időzítőivel együtt költözik. Olyan bejegyzés, amely alatt vannak elemek, nem tehető egy másik bejegyzés alá (egy almenü-szint van).
+- Bejegyzés alá kerülve a bejegyzésből sor lesz, oldalra kerülve a sorból bejegyzés.
+- Zárt bejegyzés alá költözéskor az app automatikusan titkosít, onnan kifelé visszafejt (ehhez PIN kell).
 
 ## Időzítés és értesítés
 - **Időpont** (dátum + óra), **előre jelzés** (ennyivel előtte szól, alapból 1 nap), **újrajelzés** (ennyi időnként újra szól, amíg ki nem pipálod, alapból 2 óra; 0 = nincs), **ismétlődés** (naponta, hetente, havonta, évente, minden N. napon).
@@ -40,18 +80,18 @@ Három szint van: 📁 **Oldal** → 📄 **Bejegyzés** → ▫️ **Sor**. Sor
 - Havi ismétlődésnél a hónap napja megmarad (jan. 31. → febr. 28. → márc. 31.), évesnél a febr. 29. nem létező években febr. 28.
 
 ## Kipipálás
-(Bejegyzésre és sorra ugyanígy működik.)
+(Bejegyzésre és sorra ugyanígy működik; jegyzeten, linken, képen nincs pipa.)
 - **Időzítés nélküli** vagy **egyszeri** bejegyzés: áthúzva lekerül a „Kész” részbe (zöld pipa). Onnan a „🗑 készek törlése” gombbal törölhetők. Újra rányomva a pipára visszaállítható.
 - **Ismétlődő** (havi számla, Claude-előfizetés, szülinap): nincs áthúzva, a „Kész ebben a körben” részbe kerül, és a címe alatt zölden látszik a **következő időpont**. Amikor eljön a következő előre jelzés ideje, magától visszakerül fel az aktívak közé. Ha véletlenül pipáltad ki, a pipára nyomva visszavonható.
 
 ## Zárolás (PIN + titkosítás) – bejegyzésenként
-- **Bejegyzést zárolhatsz** (nem oldalt): megnyitás → ⚙ Egyéb → **🔒 Zárolás**. Ugyanitt a **🔓 Zárolás megszüntetése**. A zárt bejegyzés címe mellett 🔒 látszik.
-- Zárt bejegyzésnél PIN nélkül **csak a cím** látszik, illetve az **időzített sorok címe** (a ⏰ oldalon és az értesítésben is, hogy lásd, mi jár le). A jegyzet, a linkek, a képek és a többi sor csak PIN-nel nyílik meg (koppintás vagy hosszú nyomás → PIN). **A címekbe ezért ne írj titkos adatot** (pl. „Bankkártya lejár” jó, a kártyaszám ne).
+- **Bejegyzést zárolhatsz** (nem oldalt): hosszú nyomás → **🔒 Zárolás**. Ugyanitt a **🔓 Zárolás megszüntetése**. A zárt bejegyzés címe mellett 🔒 látszik.
+- Zárt bejegyzésnél PIN nélkül **csak a cím** látszik, illetve az **időzített sorok címe** (a ⏰ oldalon és az értesítésben is, hogy lásd, mi jár le). Az alatta lévő elemek (sorok, jegyzetek, linkek, képek) csak PIN-nel nyílnak meg (koppintás → PIN). **A címekbe ezért ne írj titkos adatot** (pl. „Bankkártya lejár” jó, a kártyaszám ne).
 - Felül, a ⚙️ mellett a **🔓/🔒 gomb**: 🔓 = most nyitva (rányomva azonnal bezár), 🔒 = zárva (rányomva PIN-t kér). Csak akkor látszik, ha van zárt bejegyzés.
 - **Időzár:** alapból **10 perc** tétlenség után visszazár (akkor is, ha közben háttérben volt az app). ⚙️ → 🔒 Zárolás alatt állítható; **0** = azonnal, amikor kilépsz az appból.
 - Az első zároláskor megadod a **6 jegyű PIN-t** (kétszer), és kapsz egy **helyreállító kódot** (6×4 karakter). **Ezt tedd el a Cryptomatorba!** A Cryptomator-trezor legyen felhőbe szinkronizálva, ne csak a telefonon legyen meg.
-- A zárt bejegyzések tartalma (jegyzet, linkek, sorok) és képei **titkosítva** vannak az adatbázisban és a `Kepek` mappában (`.enc`). A kulcsot a telefon **biztonsági chipje** (Android Keystore) őrzi, a PIN ezt nyitja. Egy lemásolt adatbázis a telefonod nélkül nem fejthető vissza.
-- **v1.3 → v1.4 frissítés:** az oldalak zárolása megszűnt. A régi zárt oldal tartalma addig titkosítva marad, amíg egyszer meg nem adod a PIN-t (felül a 🔒 gomb) – utána nyitott lesz, és a titkos bejegyzéseket egyenként zárolhatod. Előtte az app mentést készít.
+- A zárt bejegyzések tartalma és képei **titkosítva** vannak az adatbázisban és a `Kepek` mappában (`.enc`). A kulcsot a telefon **biztonsági chipje** (Android Keystore) őrzi, a PIN ezt nyitja. Egy lemásolt adatbázis a telefonod nélkül nem fejthető vissza.
+- Zárt bejegyzés alá felvett új elem (sor, jegyzet, link, kép) automatikusan titkosítva kerül be.
 - Kép választása közben (kamera, galéria) nem zár vissza.
 - 5 hibás PIN után egyre hosszabb várakozás (30 mp, 1 perc, 2 perc… legfeljebb 1 óra).
 - **Új telefon, újratelepítés, vagy visszaállítás mentésből másik telefonon:** a chipben nincs meg a kulcs, ezért a PIN után az app kéri a **helyreállító kódot**, majd egy új PIN-t.
@@ -63,7 +103,15 @@ Három szint van: 📁 **Oldal** → 📄 **Bejegyzés** → ▫️ **Sor**. Sor
 - Mentések: `Norbi/Jegyzet/Mentes/jegyzet_ÉÉÉÉ-HH-NN_ÓÓPP.db` – naponta egyszer automatikusan, és a ⚙️ → 💾 **Mentés most** gombbal. Alapból az utolsó **7** marad meg (állítható). **Ezt a mappát állítsd be az Autosyncben azonnali feltöltésre.**
 - Visszaállítás: ⚙️ → ↩ **Visszaállítás mentésből** (előtte a mostani állapotról is készül egy mentés).
 - Az adatbázis sima SQLite-fájl, a PC-n Pythonból is megnyitható (a zárt bejegyzések tartalma ott is titkosított).
-- **v1.0 → v1.1 frissítés:** az első induláskor az app előbb mentést készít, majd kiegészíti az adatbázist (sorok, típus, színek). A meglévő bejegyzések változatlanok maradnak.
+
+## Frissítés v1.4 → v2.0
+- Az első induláskor az app **mentést készít**, majd átrendezi az adatokat az új felépítésre:
+  - a bejegyzések **jegyzete, linkjei, képei** külön elemekként a bejegyzés alá kerülnek (a sorok elé, ebben a sorrendben: jegyzet, linkek, képek);
+  - ha egy **sornak** volt jegyzete, linkje vagy képe, azok külön elemként **közvetlenül a sor alá** kerülnek, ugyanabba a bejegyzésbe;
+  - a régi Képgyűjtemény, Linkgyűjtemény és Lista bejegyzésekből sima bejegyzések lesznek, a tartalmuk alattuk marad;
+  - a kézzel beállított színek megmaradnak: 🎲 Véletlen módban ezek a bejegyzések színei, 🎨 Oldal módban az oldal színe látszik.
+- **Zárt bejegyzések:** ezek tartalmát az app csak a PIN-nel tudja átrendezni, ezért az **első PIN-megadáskor** (felül a 🔒 gomb, vagy egy zárt bejegyzésre koppintva) teszi meg. Addig a zárt bejegyzések a régi formában maradnak.
+- A színválasztó (🎨) kikerült a bejegyzésekből: a színt az oldal felső sorában lévő 🎨 Oldal / 🎲 Véletlen kapcsoló dönti el.
 
 ## Xiaomi beállítások (fontos az értesítésekhez!)
 Az app Android-beállításaiban (⚙️ → 🔔 Engedélyek → „Az app Android-beállításai”):
@@ -74,7 +122,12 @@ Az app Android-beállításaiban (⚙️ → 🔔 Engedélyek → „Az app Andr
 Különben a HyperOS/MIUI elnémíthatja vagy késleltetheti az értesítéseket.
 
 ## Megosztás
-A böngészőben vagy a galériában a **Megosztás → Norbi-Jegyzet** menüvel linket, szöveget vagy egy/több képet küldhetsz. Egy kis ablakban választod ki az oldalt, és hogy **új bejegyzés** legyen belőle, vagy egy **meglévőhöz** kerüljön. A linkek a 🔗 részbe, a szöveg a jegyzetbe, a képek a 🖼 részbe kerülnek.
+A böngészőben vagy a galériában a **Megosztás → Norbi-Jegyzet** menüvel linket, szöveget vagy egy/több képet küldhetsz. Egy kis ablakban választod ki az oldalt, és hogy hová kerüljön:
+- **Közvetlenül az oldalra** (alap) – külön elemekként, az oldal tetejére (pl. képek egyenesen a „Szép képek” oldalra);
+- **Új bejegyzés alá** – a megadott címmel új bejegyzés, a tartalom alatta;
+- **Meglévő bejegyzés alá** – a végére.
+
+A szövegből 📝 jegyzet, a linkekből 🔗 link, a képekből 🖼 kép lesz.
 
 ## Telepítés (GitHub)
 1. Új GitHub-tároló (pl. `norbi-jegyzet-app`). Töltsd fel a mappa tartalmát **egyetlen commitban**. A `.github/workflows/build-apk.yml` már a helyén van.
