@@ -1522,6 +1522,18 @@ function startDrag(list, row, ev, onDone) {
   handle.addEventListener('pointercancel', onUp);
 }
 
+/** Képsáv: számláló frissítése és a sáv magassága = az éppen látható kép magassága (a kép teljes szélességben, levágás nélkül). */
+function fitStrip(t) {
+  const n = t.children.length;
+  if (!n) return;
+  const w = t.firstElementChild.getBoundingClientRect().width + 8;
+  const i = t.scrollLeft + t.clientWidth >= t.scrollWidth - 4 ? n - 1 : Math.min(n - 1, Math.round(t.scrollLeft / Math.max(1, w)));
+  const c = t.parentElement.querySelector('.cnt');
+  if (c) c.textContent = `${i + 1} / ${n}`;
+  const h = t.children[i].offsetHeight;
+  if (h) t.style.height = `${h}px`;
+}
+
 /** A képek a koppintott kép listájában (a lenyitott bejegyzések képei nélkül) – a teljes képernyős lapozáshoz. */
 function siblingImgs(img) {
   const list = img.closest('.list');
@@ -1543,14 +1555,10 @@ function bindPager() {
   pager.addEventListener('scroll', e => {
     const t = e.target;
     if (t.classList && t.classList.contains('page')) t.classList.toggle('scrolled', t.scrollTop > 250);
-    else if (t.classList && t.classList.contains('sc')) {
-      const w = t.firstElementChild ? t.firstElementChild.getBoundingClientRect().width + 8 : t.clientWidth;
-      const n = t.children.length;
-      const i = Math.min(n, Math.round(t.scrollLeft / Math.max(1, w)) + 1);
-      const c = t.parentElement.querySelector('.cnt');
-      if (c) c.textContent = `${t.scrollLeft + t.clientWidth >= t.scrollWidth - 4 ? n : i} / ${n}`;
-    }
+    else if (t.classList && t.classList.contains('sc')) fitStrip(t);
   }, true);
+  // a képsáv magassága mindig az éppen látható képhez igazodik (a képek betöltése után is)
+  pager.addEventListener('load', e => { const sc = e.target.closest && e.target.closest('.sc'); if (sc) fitStrip(sc); }, true);
   $('pagebtn').addEventListener('click', () => { if ($('pgwrap')) closePageGrid(); else openPageGrid(); });
 
   // hosszú nyomás bármely elemen → menü; rövid koppintás → az elem saját művelete
@@ -1717,8 +1725,7 @@ async function openSettings() {
       <div class="fld"><label>Oldalválasztó gombok magassága (képpont)</label><div class="hrow"><input type="number" min="28" max="120" data-f="tab_h" value="${esc(S.tab_h)}"><button data-save="tab_h">✔ Alkalmaz</button></div></div>
       <div class="fld"><label>Menü megnyitása: ennyi másodpercig kell nyomva tartani</label><div class="hrow"><input type="number" min="0.3" max="5" step="0.1" data-f="hold_sec" value="${esc(S.hold_sec)}"><button data-save="hold_sec">✔ Alkalmaz</button></div>
         <p class="hint">Rövid koppintás: bejegyzésnél a tartalma lenyílik / visszacsukódik, sornál a menü jön, jegyzetnél a szerkesztő, linknél a böngésző, képnél a teljes képernyő.</p></div>
-      <div class="fld"><label>Képek magassága a listában (a képernyő %-ában)</label><div class="hrow"><input type="number" min="30" max="90" data-f="img_h" value="${esc(S.img_h)}"><button data-save="img_h">✔ Alkalmaz</button></div>
-        <p class="hint">Két vagy több egymás utáni kép jobbra-balra lapozható sávba kerül.</p></div></div>
+</div>
     <div class="sec"><h3>🔔 Alapértékek az időzítéshez</h3>
       <div class="fld"><label>Előre jelzés</label><div class="hrow"><input type="number" min="0" data-f="lv" value="${lv}"><select data-f="lu">${unitOpts(lu)}</select><button data-save="lead">✔ Alkalmaz</button></div></div>
       <div class="fld"><label>Újrajelzés, amíg ki nem pipálod (0 = nincs)</label><div class="hrow"><input type="number" min="0" data-f="rv" value="${rv}"><select data-f="ru">${unitOpts(ru)}</select><button data-save="renot">✔ Alkalmaz</button></div></div>

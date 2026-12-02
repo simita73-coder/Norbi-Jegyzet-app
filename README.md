@@ -36,7 +36,7 @@ Egy **bejegyzés alatt** ugyanezek lehetnek, szintén bármilyen sorrendben: ▫
 ### Képek a listában
 - **Egyetlen kép** (pl. link után, jegyzet után): teljes szélességben, egymás alatt.
 - **Kettő vagy több egymás utáni kép:** egy sávba kerül, amit **jobbra-balra lapozhatsz**. Minden kép pontosan olyan széles, mint a bejegyzések; hogy van még, azt a sarokban lévő számláló mutatja (pl. „2 / 7”). A sávon a húzás csak a képeket lapozza, oldalt nem vált.
-- A képek magassága ⚙️ → 🖥 Megjelenés alatt állítható (a képernyő %-ában).
+- A képek mindig a teljes szélességet kitöltik, a magasságuk a saját arányukból adódik (semmi nem vágódik le); a lapozható sáv magassága az éppen látható képhez igazodik.
 - 📷 Kamera vagy 🖼 Galéria (több kép egyszerre is); kicsinyítve (max. 2048 px) a `Norbi/Jegyzet/Kepek` mappába kerülnek.
 
 ### Új elem felvétele
