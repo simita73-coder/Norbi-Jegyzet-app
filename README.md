@@ -8,6 +8,7 @@ Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, 
   - Színek: 🔴 **piros**, ha kevés az idő (alapból 24 óránál kevesebb, állítható) · ⚪ **szürke**, ha lejárt · 🟢 **zöld**, ha kész.
   - A címre koppintva a bejegyzés menüje nyílik meg.
 - **✅ Tenni, 🛒 Venni, 🗂 Adataim, 🎂 Szülinap** – induláskor ezek vannak. ⚙️ → 📑 Oldalak: új oldal, átnevezés (ikon + név), szín, sorrend (▲▼), törlés.
+  - Színválasztáskor a **🎲 Véletlen, még nem használt szín** gomb olyan színt ad, amelyet egyik másik oldal sem használ (többször megnyomva mindig másikat). A palettán ✕ jelöli a más oldalak által már használt színeket.
 - Az oldalak között **jobbra-balra húzással**, vagy a **felül középen lévő gombbal** lehet váltani (ezen látszik az oldal neve): rányomva lenyílik az összes oldal, soronként hárommal. A gombok magassága ⚙️ → 🖥 Megjelenés alatt állítható.
 - Az **⏰ oldalon a vissza gomb** megkérdezi, hogy kilépsz-e.
 
@@ -44,7 +45,7 @@ Egy **bejegyzés alatt** ugyanezek lehetnek, szintén bármilyen sorrendben: ▫
   - 📝: a beírt szövegből jegyzet lesz; üres mezőnél megnyílik a jegyzetszerkesztő.
   - 🔗: ha linket írtál vagy illesztettél be, abból link lesz; különben megnyílik a link-ablak (a beírt szöveg lesz a neve).
   - 🖼: 📷 Kamera vagy 🖼 Galéria.
-  - Az új elem az oldal tetejére kerül.
+  - Az új elem a **meglévők után**, a lista végére kerül (az app odagörget, és egy pillanatra kiemeli).
 - **Egy bejegyzésen belül** (lenyitva, alul): „Új sor…” mező, mellette ＋ (sor) 📝 🔗 🖼 – ugyanígy, a bejegyzés végére.
 - **A jobb alsó ＋ gomb:** választás: 📄 Bejegyzés · 📝 Jegyzet · 🔗 Link · 🖼 Kép.
 - **Pontosan egy elem alá:** hosszú nyomás az elemen → ⤵️ **Beszúrás alá**.
@@ -62,12 +63,12 @@ Egy **bejegyzés alatt** ugyanezek lehetnek, szintén bármilyen sorrendben: ▫
   - 📝 / ✏ **Szerkesztés**, 🌐 **Megnyitás**, 🔍 **Teljes képernyő** (jegyzet, link, kép),
   - ➕ **Hozzáadás a bejegyzésbe** (sor, jegyzet, link, kép a végére),
   - ⤵️ **Beszúrás alá** (új elem közvetlenül ez alá),
-  - ⇄ **Áthelyezés**, 🔒 **Zárolás** (bejegyzés), 🗑 **Törlés**,
+  - ⇄ **Áthelyezés**, 🔒 **Zárolás** (az oldalon közvetlenül lévő elemeknél), 🗑 **Törlés** (így törölhető egy kép, link vagy jegyzet is),
   - legalul, hogy hol van (oldal › bejegyzés).
 - **↕ Rendezés: BE:** minden elem ▲▼ gombokkal vagy a ☰ fogantyú húzásával mozgatható (a bejegyzés a tartalmával együtt), a **⇄** gombbal áthelyezhető. Ilyenkor a képek kis bélyegképként, egyenként látszanak, és az oldal nem lapoz el véletlenül.
 
 ## Áthelyezés (⇄)
-- Először az oldalt választod, utána: **📁 Közvetlenül az oldalra**, vagy **egy ottani bejegyzés alá**.
+- Először az oldalt választod, utána: **📁 Közvetlenül az oldalra**, vagy **egy ottani bejegyzés alá**. Mindkét esetben a végére kerül.
 - A bejegyzés a tartalmával, képeivel, időzítőivel együtt költözik. Olyan bejegyzés, amely alatt vannak elemek, nem tehető egy másik bejegyzés alá (egy almenü-szint van).
 - Bejegyzés alá kerülve a bejegyzésből sor lesz, oldalra kerülve a sorból bejegyzés.
 - Zárt bejegyzés alá költözéskor az app automatikusan titkosít, onnan kifelé visszafejt (ehhez PIN kell).
@@ -84,8 +85,17 @@ Egy **bejegyzés alatt** ugyanezek lehetnek, szintén bármilyen sorrendben: ▫
 - **Időzítés nélküli** vagy **egyszeri** bejegyzés: áthúzva lekerül a „Kész” részbe (zöld pipa). Onnan a „🗑 készek törlése” gombbal törölhetők. Újra rányomva a pipára visszaállítható.
 - **Ismétlődő** (havi számla, Claude-előfizetés, szülinap): nincs áthúzva, a „Kész ebben a körben” részbe kerül, és a címe alatt zölden látszik a **következő időpont**. Amikor eljön a következő előre jelzés ideje, magától visszakerül fel az aktívak közé. Ha véletlenül pipáltad ki, a pipára nyomva visszavonható.
 
-## Zárolás (PIN + titkosítás) – bejegyzésenként
-- **Bejegyzést zárolhatsz** (nem oldalt): hosszú nyomás → **🔒 Zárolás**. Ugyanitt a **🔓 Zárolás megszüntetése**. A zárt bejegyzés címe mellett 🔒 látszik.
+## Zárolás (PIN + titkosítás) – elemenként
+- **Bármelyik elemet zárolhatod, ami közvetlenül az oldalon van** (nem az egész oldalt): hosszú nyomás → **🔒 Zárolás**. Ugyanitt a **🔓 Zárolás megszüntetése**.
+  - 📄 **Bejegyzés:** a címe látszik (mellette 🔒), minden, ami alatta van (sorok, jegyzetek, linkek, képek), titkosítva van.
+  - 🖼 **Kép:** PIN nélkül a helyén csak egy csíkos 🔒 „Zárt kép” mező látszik; rákoppintva PIN-t kér, utána megjelenik (a sarkában 🔒 jelzi, hogy zárt).
+  - 📝 **Jegyzet**, 🔗 **Link:** PIN nélkül csak „🔒 Zárt jegyzet” / „🔒 Zárt link” látszik.
+  - Egy bejegyzés alatti elem nem zárolható külön: az a bejegyzés zárolását követi (ha sok titkos képed van, tedd őket egy zárt bejegyzés alá).
+- **Az egész oldal is zárolható:** ⚙️ → 📑 Oldalak → ✏ → **🔒 Az egész oldal zárolása (PIN)** → Mentés.
+  - PIN nélkül az oldal neve látszik a lapválasztóban (🔒 jellel), de rányitva csak egy nagy lakat és egy **🔓 Feloldás** gomb.
+  - Az oldalon minden szöveg és kép titkosítva van; az oldalra kerülő új elemek (felvétel, megosztás, áthelyezés) is.
+  - Az időzített bejegyzések címe a ⏰ oldalon és az értesítésben PIN nélkül is látszik (hogy ne maradj le semmiről) – a címbe ezért ne írj titkosat.
+  - Az oldal zárolásának megszüntetése után az egyenként zárolt elemek zárva maradnak.
 - Zárt bejegyzésnél PIN nélkül **csak a cím** látszik, illetve az **időzített sorok címe** (a ⏰ oldalon és az értesítésben is, hogy lásd, mi jár le). Az alatta lévő elemek (sorok, jegyzetek, linkek, képek) csak PIN-nel nyílnak meg (koppintás → PIN). **A címekbe ezért ne írj titkos adatot** (pl. „Bankkártya lejár” jó, a kártyaszám ne).
 - Felül, a ⚙️ mellett a **🔓/🔒 gomb**: 🔓 = most nyitva (rányomva azonnal bezár), 🔒 = zárva (rányomva PIN-t kér). Csak akkor látszik, ha van zárt bejegyzés.
 - **Időzár:** alapból **10 perc** tétlenség után visszazár (akkor is, ha közben háttérben volt az app). ⚙️ → 🔒 Zárolás alatt állítható; **0** = azonnal, amikor kilépsz az appból.
@@ -123,7 +133,7 @@ Különben a HyperOS/MIUI elnémíthatja vagy késleltetheti az értesítéseket
 
 ## Megosztás
 A böngészőben vagy a galériában a **Megosztás → Norbi-Jegyzet** menüvel linket, szöveget vagy egy/több képet küldhetsz. Egy kis ablakban választod ki az oldalt, és hogy hová kerüljön:
-- **Közvetlenül az oldalra** (alap) – külön elemekként, az oldal tetejére (pl. képek egyenesen a „Szép képek” oldalra);
+- **Közvetlenül az oldalra** (alap) – külön elemekként, a lista végére (pl. képek egyenesen a „Szép képek” oldalra);
 - **Új bejegyzés alá** – a megadott címmel új bejegyzés, a tartalom alatta;
 - **Meglévő bejegyzés alá** – a végére.
 

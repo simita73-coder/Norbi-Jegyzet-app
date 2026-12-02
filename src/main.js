@@ -15,12 +15,13 @@ const VERSION = '2.0';
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
 let S = {};                    // beállítások (settings tábla)
-let pages = [];                // [{id,name,icon,sort,fg,bd,cmode}]
+let pages = [];                // [{id,name,icon,sort,fg,bd,cmode,plk}]
 const sortMode = new Set();    // mely oldalakon van bekapcsolva a rendezés
 const expanded = new Set();    // mely bejegyzések vannak lenyitva
 let anyLocked = false;         // van-e zárt bejegyzés (a felső 🔒 gombhoz)
 let curIdx = 0;                // aktuális oldal (0 = ⏰)
 let dbOpen = false;
+let revealId = null;            // az újonnan felvett elem: odagörgetünk hozzá
 const modalStack = [];         // nyitott modálok (Android vissza gombhoz)
 const blobUrls = new Set();
 
@@ -52,7 +53,7 @@ const ICONS = ('✅ 📝 🛒 🗂 🎂 ⏰ 📅 📞 📱 💻 🖥 💳 💰 �
   .split(' ').filter(Boolean);
 
 const ICOLS = 'id, page_id, title, note, links, images, enc, due_at, lead_min, renotify_min, recur, recur_n, anchor_day, ' +
-  'done, done_at, parked_until, sort, created, updated, parent_id, kind, shown, fg, bd, lk';
+  'done, done_at, parked_until, sort, created, updated, parent_id, kind, shown, fg, bd, lk, olk';
 
 // ── apróságok ─────────────────────────────────────────────────────────────────
 function toast(msg, ms = 2200) {
@@ -68,6 +69,8 @@ const pageById = id => pages.find(p => p.id === id);
 const lead = it => (it.lead_min == null ? num(S.def_lead, 1440) : it.lead_min);
 const renot = it => (it.renotify_min == null ? num(S.def_renotify, 120) : it.renotify_min);
 const pageLabel = p => (p ? `${p.icon} ${p.name}`.trim() : '');
+/** Zárt oldal, amelyik most nincs feloldva: a tartalma helyett csak a lakat látszik. */
+const pageClosed = p => !!(p && p.plk) && !SEC.isUnlocked();
 const safeColor = c => (/^#[0-9a-f]{6}$/i.test(c || '') ? c : '');
 const isEntry = it => !it.kind;                   // bejegyzés vagy sor (pipa + időzítés)
 function applyCssVars() {
@@ -162,6 +165,13 @@ async function openDb() {
   for (const n of ['fg', 'bd', 'cmode']) if (!haveP.includes(n)) await exec(`ALTER TABLE pages ADD COLUMN ${n} TEXT DEFAULT ''`);
   // v1.4: zárolás bejegyzésenként (lk); a bejegyzés alatti elemek a bejegyzés zárolását követik
   if (!(await q('PRAGMA table_info(items)')).some(r => r[1] === 'lk')) await exec('ALTER TABLE items ADD COLUMN lk INTEGER DEFAULT 0');
+  // v2.1: oldalzár (pages.plk). Az elem tényleges titkosítása (lk) = a saját zárolása (olk) VAGY az oldal zárolása,
+  // így az oldal feloldása után az egyenként zárolt elemek zárva maradnak.
+  if (!(await q('PRAGMA table_info(items)')).some(r => r[1] === 'olk')) {
+    await exec('ALTER TABLE items ADD COLUMN olk INTEGER DEFAULT 0');
+    await exec('UPDATE items SET olk = lk');
+  }
+  if (!(await q('PRAGMA table_info(pages)')).some(r => r[1] === 'plk')) await exec('ALTER TABLE pages ADD COLUMN plk INTEGER DEFAULT 0');
   if (num(await qVal('SELECT COUNT(*) FROM pages WHERE locked = 1'), 0) > 0) {
     // a régi zárt oldalak tartalma titkosítva marad, amíg egyszer meg nem adod a PIN-t – utána nyitott lesz
     try { await doBackup(false); } catch (e) { console.warn('Frissítés előtti mentés:', e); }
@@ -193,19 +203,19 @@ async function setS(obj) {
   await batch(Object.entries(obj).map(([k, v]) => ({ sql: 'INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)', params: [k, String(v)] })));
 }
 async function loadPages() {
-  pages = (await q('SELECT id, name, icon, sort, fg, bd, cmode FROM pages ORDER BY sort, id'))
-    .map(r => ({ id: r[0], name: r[1], icon: r[2] || '', sort: r[3], fg: r[4] || '', bd: r[5] || '', cmode: r[6] || '' }));
+  pages = (await q('SELECT id, name, icon, sort, fg, bd, cmode, plk FROM pages ORDER BY sort, id'))
+    .map(r => ({ id: r[0], name: r[1], icon: r[2] || '', sort: r[3], fg: r[4] || '', bd: r[5] || '', cmode: r[6] || '', plk: !!r[7] }));
 }
 
 function rowToItem(r) {
   const [id, page_id, title, note, links, images, enc, due_at, lead_min, renotify_min, recur, recur_n, anchor_day,
-    done, done_at, parked_until, sort, created, updated, parent_id, kind, , fg, bd, lk] = r;
+    done, done_at, parked_until, sort, created, updated, parent_id, kind, , fg, bd, lk, olk] = r;
   let L = [], I = [];
   try { L = JSON.parse(links || '[]'); } catch { L = []; }
   try { I = JSON.parse(images || '[]'); } catch { I = []; }
   return { id, page_id, title: title || '', note: note || '', links: normLinks(L), images: Array.isArray(I) ? I : [], enc: enc || '', due: due_at || null,
     lead_min, renotify_min, recur: recur || '', recur_n: recur_n || 1, anchor_day, done: !!done, done_at, parked_until, sort: sort || 0,
-    created, updated, parent_id: parent_id || null, kind: kind || '', fg: fg || '', bd: bd || '', lk: !!lk };
+    created, updated, parent_id: parent_id || null, kind: kind || '', fg: fg || '', bd: bd || '', lk: !!lk, olk: !!olk };
 }
 const normLinks = L => (Array.isArray(L) ? L : []).map(l => (typeof l === 'string' ? { url: l, name: '' } : { url: l.url || '', name: l.name || '' })).filter(l => l.url);
 
@@ -215,7 +225,7 @@ const normLinks = L => (Array.isArray(L) ? L : []).map(l => (typeof l === 'strin
  */
 async function openItem(it) {
   if (!it.enc) return it;
-  if (!SEC.isUnlocked()) { it.hidden = true; if (!it.title) it.title = '🔒 Zárt bejegyzés'; return it; }
+  if (!SEC.isUnlocked()) { it.hidden = true; if (!it.title && !it.kind) it.title = '🔒 Zárt bejegyzés'; return it; }
   try {
     const d = await SEC.decryptJSON(it.enc);
     Object.assign(it, { title: d.title || it.title || '', note: d.note || '', links: normLinks(d.links || []), images: d.images || [] });
@@ -253,34 +263,38 @@ async function saveItem(it) {
   const now = Date.now();
   if (it.hidden) {                                   // nincs feloldva: csak a nem titkos mezők változhatnak
     await run(`UPDATE items SET page_id=?, due_at=?, lead_min=?, renotify_min=?, recur=?, recur_n=?, anchor_day=?, done=?, done_at=?,
-        parked_until=?, sort=?, updated=?, parent_id=?, fg=?, bd=? WHERE id=?`,
+        parked_until=?, sort=?, updated=?, parent_id=?, fg=?, bd=?, olk=? WHERE id=?`,
     [it.page_id, it.due, it.lead_min, it.renotify_min, it.recur, it.recur_n, it.anchor_day, it.done ? 1 : 0, it.done_at,
-      it.parked_until, it.sort, now, it.parent_id, safeColor(it.fg), safeColor(it.bd), it.id]);
+      it.parked_until, it.sort, now, it.parent_id, safeColor(it.fg), safeColor(it.bd), it.olk ? 1 : 0, it.id]);
     return;
   }
   let title = it.title, note = it.note, links = JSON.stringify(it.links || []), images = JSON.stringify(it.images || []), enc = '';
   if (it.lk) {
     enc = await SEC.encryptJSON({ title: it.title, note: it.note, links: it.links || [], images: it.images || [] });
-    title = it.parent_id ? (it.due ? it.title : '') : it.title;
+    // nyíltan csak a bejegyzés címe és az időzített sor címe marad; zárt jegyzetnél, linknél, képnél semmi
+    title = it.kind ? '' : it.parent_id ? (it.due ? it.title : '') : it.title;
     note = ''; links = '[]'; images = '[]';
   }
   await run(`UPDATE items SET page_id=?, title=?, note=?, links=?, images=?, enc=?, due_at=?, lead_min=?, renotify_min=?,
-      recur=?, recur_n=?, anchor_day=?, done=?, done_at=?, parked_until=?, sort=?, updated=?, parent_id=?, kind=?, fg=?, bd=?, lk=? WHERE id=?`,
+      recur=?, recur_n=?, anchor_day=?, done=?, done_at=?, parked_until=?, sort=?, updated=?, parent_id=?, kind=?, fg=?, bd=?, lk=?, olk=? WHERE id=?`,
   [it.page_id, title, note, links, images, enc, it.due, it.lead_min, it.renotify_min, it.recur, it.recur_n, it.anchor_day,
     it.done ? 1 : 0, it.done_at, it.parked_until, it.sort, now, it.parent_id, it.kind || '',
-    safeColor(it.fg), safeColor(it.bd), it.lk ? 1 : 0, it.id]);
+    safeColor(it.fg), safeColor(it.bd), it.lk ? 1 : 0, it.olk ? 1 : 0, it.id]);
 }
 
 /**
  * Egy elem létrehozása. d: {kind, title, note, link:{url,name}, image:'fájlnév'}.
  * A bejegyzés alatti elem a bejegyzés zárolását követi.
  */
-async function createEl(pid, parent, d, { lk = null } = {}) {
+async function createEl(pid, parent, d, { lk = null, olk = null } = {}) {
   const now = Date.now();
-  if (lk == null) lk = parent ? num(await qVal('SELECT lk FROM items WHERE id = ?', [parent]), 0) : 0;
-  if (lk && !SEC.isUnlocked()) throw new Error('Zárt bejegyzés – előbb oldd fel (🔒)');
-  const r = await run('INSERT INTO items (page_id, title, sort, created, updated, parent_id, kind, lk) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    [pid, '', 0, now, now, parent, d.kind || '', lk ? 1 : 0]);
+  // bejegyzés alatt: a bejegyzés zárolását követi; az oldalon: zárt oldalon titkosítva, saját zár nélkül
+  const pr = parent ? await q('SELECT lk, olk FROM items WHERE id = ?', [parent]) : [];
+  if (lk == null) lk = parent ? num(pr.length && pr[0][0], 0) : (pageById(pid) && pageById(pid).plk ? 1 : 0);
+  if (olk == null) olk = parent ? num(pr.length && pr[0][1], 0) : 0;
+  if (lk && !SEC.isUnlocked()) throw new Error('Zárt bejegyzés vagy oldal – előbb oldd fel (🔒)');
+  const r = await run('INSERT INTO items (page_id, title, sort, created, updated, parent_id, kind, lk, olk) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [pid, '', 0, now, now, parent, d.kind || '', lk ? 1 : 0, olk ? 1 : 0]);
   const it = await getItem(r.id);
   it.title = d.title || (d.link ? d.link.name : '') || '';
   it.note = d.note || '';
@@ -300,13 +314,14 @@ async function containerIds(pid, parent) {
 }
 
 /**
- * Elemek felvétele. pos: 'top' (az oldal tetejére), 'end' (a végére), vagy {after: id} (egy elem alá).
+ * Elemek felvétele. pos: 'end' (a végére – alap), 'top' (az elejére), vagy {after: id} (egy elem alá).
  * Visszatérés: az új azonosítók.
  */
-async function addEls(pid, parent, datas, pos = parent ? 'end' : 'top') {
+async function addEls(pid, parent, datas, pos = 'end') {
   if (!datas.length) return [];
   const ids = [];
   for (const d of datas) ids.push((await createEl(pid, parent, d)).id);
+  revealId = ids[0];                                   // megjelenítés után odagörget és felvillantja
   const rest = (await containerIds(pid, parent)).filter(id => !ids.includes(id));
   let order;
   const k = pos && pos.after ? rest.indexOf(pos.after) : -1;
@@ -334,7 +349,7 @@ async function explode(it) {
   if (!parts.length) return true;
   const parent = it.parent_id || it.id;
   const newIds = [];
-  for (const d of parts) newIds.push((await createEl(it.page_id, parent, d, { lk: it.lk })).id);
+  for (const d of parts) newIds.push((await createEl(it.page_id, parent, d, { lk: it.lk, olk: it.olk })).id);
   const sib = (await containerIds(it.page_id, parent)).filter(id => !newIds.includes(id));
   let order;
   if (!it.parent_id) order = [...newIds, ...sib];
@@ -436,9 +451,12 @@ const pgStyle = p => (p ? [safeColor(p.bd) ? `border-color:${p.bd};border-width:
 const colCls = c => (c ? ' col' : '');
 const colVar = c => (c ? ` style="--ic:${c}"` : '');
 /** Egyetlen színválasztó (keret és betű ugyanaz) az oldalakhoz: paletta + hexa kód mező. */
-const colorPicker = cur => {
-  const sw = c => `<button class="sw${(cur || '') === c ? ' on' : ''}" data-col="${c}" style="${c ? `background:${c}` : ''}">${c ? '' : '∅'}</button>`;
-  return `<div class="sws grid">${COLOR_ROWS.map(r => r.map(sw).join('')).join('')}</div>
+const colorPicker = (cur, used = []) => {
+  const u = new Set(used.map(c => String(c).toLowerCase()));
+  const sw = c => `<button class="sw${(cur || '') === c ? ' on' : ''}${c && u.has(c) ? ' used' : ''}" data-col="${c}" style="${c ? `background:${c}` : ''}">${c ? '' : '∅'}</button>`;
+  return `<div class="hrow" style="margin-bottom:8px"><button data-act="rndcol">🎲 Véletlen, még nem használt szín</button></div>
+    <div class="sws grid">${COLOR_ROWS.map(r => r.map(sw).join('')).join('')}</div>
+    ${u.size ? '<p class="hint" style="margin:6px 0 0">A ✕-szel jelölt színeket már egy másik oldal használja.</p>' : ''}
     <div class="sws" style="margin-top:6px">${sw('')}<span class="hint" style="align-self:center">alap</span>${sw('#ffffff')}<span class="hint" style="align-self:center">fehér</span></div>
     <div class="hrow" style="margin-top:8px"><input data-f="hex" placeholder="#3fa7d6" value="${esc(cur || '')}" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace">
       <span class="sw" style="${cur ? `background:${cur}` : ''};pointer-events:none"></span><button data-act="hex">✔ Alkalmaz</button></div>`;
@@ -472,35 +490,45 @@ function entryHtml(it, o) {
   const parked = isParked(it);
   return `<div class="row el${o.sub ? ' sub' : ''}${it.done ? ' done' : ''}${parked ? ' parked' : ''}${colCls(o.col)}" data-id="${it.id}"${it.lk ? ' data-lk="1"' : ''}${colVar(o.col)}>
     <button class="chk" data-act="chk">✓</button>
-    <div class="body" data-act="${o.sub ? 'menu' : 'tap'}" data-hold><div class="t">${esc(it.title || '(üres)')}${!o.sub && it.lk ? ' <span class="lkm">🔒</span>' : ''}</div>${dueLine(it)}${o.sub ? '' : expBtn(it, o.cc)}</div>
+    <div class="body" data-act="${o.sub ? 'menu' : 'tap'}" data-hold><div class="t">${esc(it.title || '(üres)')}${!o.sub && it.olk ? ' <span class="lkm">🔒</span>' : ''}</div>${dueLine(it)}${o.sub ? '' : expBtn(it, o.cc)}</div>
     ${o.sorting && !it.done ? mvHtml(o, !parked) : ''}
   </div>`;
 }
+const lkBadge = it => (it.olk && !it.parent_id ? ' <span class="lkm">🔒</span>' : '');
 function noteHtml(it, o) {
+  if (it.hidden) return `<div class="row el note lkd${colCls(o.col)}" data-id="${it.id}" data-lk="1"${colVar(o.col)}><div class="body" data-act="note" data-hold><div class="t">🔒 Zárt jegyzet</div></div>${mvHtml(o, true)}</div>`;
   return `<div class="row el note${o.sub ? ' sub' : ''}${colCls(o.col)}" data-id="${it.id}"${colVar(o.col)}>
-    <div class="body" data-act="note" data-hold><div class="nt">${esc(it.note || '(üres jegyzet)')}</div></div>${mvHtml(o, true)}</div>`;
+    <div class="body" data-act="note" data-hold><div class="nt">${lkBadge(it) ? '🔒 ' : ''}${esc(it.note || '(üres jegyzet)')}</div></div>${mvHtml(o, true)}</div>`;
 }
 const shortUrl = u => String(u || '').replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
 function linkHtml(it, o) {
+  if (it.hidden) return `<div class="row el lnk lkd${colCls(o.col)}" data-id="${it.id}" data-lk="1"${colVar(o.col)}><div class="body" data-act="url" data-hold><div class="t">🔒 Zárt link</div></div>${mvHtml(o, true)}</div>`;
   const l = it.links[0] || { url: '', name: '' };
   return `<div class="row el lnk${o.sub ? ' sub' : ''}${colCls(o.col)}" data-id="${it.id}"${colVar(o.col)}>
-    <div class="body" data-act="url" data-hold><div class="t">🔗 ${esc(l.name || shortUrl(l.url) || '(üres link)')}</div>${l.name ? `<div class="sub">${esc(shortUrl(l.url))}</div>` : ''}</div>${mvHtml(o, true)}</div>`;
+    <div class="body" data-act="url" data-hold><div class="t">🔗 ${esc(l.name || shortUrl(l.url) || '(üres link)')}${lkBadge(it)}</div>${l.name ? `<div class="sub">${esc(shortUrl(l.url))}</div>` : ''}</div>${mvHtml(o, true)}</div>`;
 }
 /** Kép forrása: nyílt kép közvetlenül, titkosított képnél üres, a betöltés után kerül a helyére (hydrateImgs). */
 const imgAttrs = name => (!name ? '' : name.endsWith('.enc') ? `data-enc="${esc(name)}" src=""` : `src="${esc(fileSrc(`${P.img}/${name}`))}"`);
+/** Zárt kép PIN nélkül: csak egy lakatos helyőrző látszik. */
+const lockedTile = () => '<div class="lktile" data-act="img" data-hold>🔒<small>Zárt kép – koppints a feloldáshoz</small></div>';
 function imgHtml(it, o) {
   const name = it.images[0] || '';
+  if (it.hidden) {
+    return o.sorting ? `<div class="row el imrow${colCls(o.col)}" data-id="${it.id}" data-lk="1"${colVar(o.col)}><div class="th lkth">🔒</div><div class="body"><div class="t">🔒 Zárt kép</div></div>${mvHtml(o, true)}</div>`
+      : `<div class="el imgel${colCls(o.col)}" data-id="${it.id}" data-lk="1"${colVar(o.col)}>${lockedTile()}</div>`;
+  }
   if (o.sorting) {          // rendezéskor kis bélyegkép egy sorban, hogy mozgatható legyen
     return `<div class="row el imrow${o.sub ? ' sub' : ''}${colCls(o.col)}" data-id="${it.id}"${colVar(o.col)}>
       <img class="th" loading="lazy" ${imgAttrs(name)} alt=""><div class="body"><div class="t">🖼 Kép</div></div>${mvHtml(o, true)}</div>`;
   }
-  return `<div class="el imgel${colCls(o.col)}" data-id="${it.id}"${colVar(o.col)}><img data-act="img" data-hold loading="lazy" ${imgAttrs(name)} alt=""></div>`;
+  return `<div class="el imgel${colCls(o.col)}" data-id="${it.id}"${it.lk ? ' data-lk="1"' : ''}${colVar(o.col)}><img data-act="img" data-hold loading="lazy" ${imgAttrs(name)} alt="">${lkBadge(it) ? '<span class="imlk">🔒</span>' : ''}</div>`;
 }
 /** Két vagy több egymás utáni kép: jobbra-balra lapozható sáv. */
 function stripHtml(list, colOf) {
   return `<div class="strip"><div class="sc">${list.map(it => {
     const c = colOf(it);
-    return `<div class="slide el${colCls(c)}" data-id="${it.id}"${colVar(c)}><img data-act="img" data-hold loading="lazy" ${imgAttrs(it.images[0] || '')} alt=""></div>`;
+    if (it.hidden) return `<div class="slide el${colCls(c)}" data-id="${it.id}" data-lk="1"${colVar(c)}>${lockedTile()}</div>`;
+    return `<div class="slide el${colCls(c)}" data-id="${it.id}"${it.lk ? ' data-lk="1"' : ''}${colVar(c)}><img data-act="img" data-hold loading="lazy" ${imgAttrs(it.images[0] || '')} alt="">${lkBadge(it) ? '<span class="imlk">🔒</span>' : ''}</div>`;
   }).join('')}</div><div class="cnt">1 / ${list.length}</div></div>`;
 }
 
@@ -553,6 +581,13 @@ async function subsHtml(parent, sorting, col) {
 }
 
 async function renderPage(sec, p) {
+  if (pageClosed(p)) {                     // zárt oldal PIN nélkül: csak a lakat
+    sec.classList.remove('sorting', 'pc', 'scrolled');
+    sec.style.cssText = '';
+    sec.innerHTML = `<div class="pglock"><div class="big">🔒</div><div>Ez az oldal zárolva van</div>
+      <button class="pri" data-act="unlock">🔓 Feloldás</button></div>`;
+    return;
+  }
   const sorting = sortMode.has(p.id);
   if (p.cmode === 'rnd') await assignColors(p.id);
   const items = await pageItems(p.id);
@@ -577,6 +612,12 @@ async function renderPage(sec, p) {
   sec.scrollTop = keepTop;
   sec.classList.toggle('scrolled', sec.scrollTop > 250);
   hydrateImgs(sec);
+  const nw = revealId != null && sec.querySelector(`[data-id="${revealId}"]`);
+  if (nw) {
+    revealId = null;
+    nw.classList.add('flash');
+    setTimeout(() => nw.scrollIntoView({ block: 'center', inline: 'start', behavior: 'smooth' }), 60);
+  }
 }
 
 /** A titkosított képek betöltése (visszafejtés) a megjelenítés után. */
@@ -617,7 +658,7 @@ async function renderHome(sec) {
 const allTabs = () => [{ icon: '⏰', name: 'Visszaszámláló' }, ...pages];
 function renderPageBtn() {
   const t = allTabs()[curIdx] || allTabs()[0];
-  $('pagebtn').innerHTML = `${esc(t.icon)} ${esc(t.name)} <span class="car">▾</span>`;
+  $('pagebtn').innerHTML = `${esc(t.icon)} ${esc(t.name)}${t.plk ? ' 🔒' : ''} <span class="car">▾</span>`;
   $('pagebtn').style.cssText = pgStyle(t);
 }
 function openPageGrid(onPick = null, title = '') {
@@ -629,7 +670,7 @@ function openPageGrid(onPick = null, title = '') {
   const tabs = onPick ? pages : allTabs();
   wrap.innerHTML = `<div class="pgrid" style="top:${top}px">${title ? `<div class="pgt">${esc(title)}</div>` : ''}${tabs.map((p, i) => {
     const idx = onPick ? i + 1 : i;
-    return `<button class="pgi${!onPick && idx === curIdx ? ' on' : ''}" data-idx="${idx}" style="${pgStyle(p)}">${esc(p.icon)} ${esc(p.name)}</button>`;
+    return `<button class="pgi${!onPick && idx === curIdx ? ' on' : ''}" data-idx="${idx}" style="${pgStyle(p)}">${esc(p.icon)} ${esc(p.name)}${p.plk ? ' 🔒' : ''}</button>`;
   }).join('')}</div>`;
   const m = { el: wrap, close: () => { closePageGrid(); if (onPick) onPick(null); } };
   wrap.onclick = e => {
@@ -663,7 +704,7 @@ async function renderAll() {
     await renderPage(s, pages[i]);
   }
   if (curIdx >= want) curIdx = 0;
-  anyLocked = num(await qVal('SELECT COUNT(*) FROM items WHERE lk = 1'), 0) > 0;
+  anyLocked = pages.some(p => p.plk) || num(await qVal('SELECT COUNT(*) FROM items WHERE lk = 1'), 0) > 0;
   renderPageBtn();
   updateLockBtn();
   updateFab();
@@ -684,7 +725,7 @@ function goTo(idx, smooth = true) {
 function updateFab() {
   const p = pages[curIdx - 1];
   const fab = $('fab');
-  fab.style.display = curIdx === 0 ? 'none' : '';
+  fab.style.display = curIdx === 0 || pageClosed(p) ? 'none' : '';
   const c = pageColor(p);
   fab.style.background = c || '';
   fab.style.borderColor = c || '';
@@ -716,6 +757,11 @@ function modal(title, bodyHtml, { full = false, footer = '', onClose = null } = 
     <div class="mb">${bodyHtml}</div>${footer ? `<div class="mf">${footer}</div>` : ''}</div>`;
   document.body.appendChild(ov);
   const m = { el: ov, close: null };
+  // A hosszú nyomás felengedésekor a telefon egy „koppintást” is küldhet oda, ahol az ujj volt. Ez ne zárja be az ablakot
+  // és ne nyomjon meg benne semmit: csak az az érintés számít, amelyik az ablak megnyitása után itt kezdődött.
+  let armed = false, downOnOv = false;
+  ov.addEventListener('pointerdown', e => { armed = true; downOnOv = e.target === ov; }, true);
+  ov.addEventListener('click', e => { if (!armed) { e.stopPropagation(); e.preventDefault(); } }, true);
   m.close = async () => {
     const i = modalStack.indexOf(m);
     if (i < 0) return;
@@ -724,7 +770,7 @@ function modal(title, bodyHtml, { full = false, footer = '', onClose = null } = 
     if (onClose) await onClose();
   };
   ov.querySelector('[data-x]').onclick = () => m.close();
-  ov.addEventListener('click', e => { if (e.target === ov && !full) m.close(); });
+  ov.addEventListener('click', e => { if (e.target === ov && downOnOv && !full) m.close(); });
   modalStack.push(m);
   return m;
 }
@@ -835,15 +881,46 @@ async function setItemLocked(id, lock) {
   if (lock && !SEC.securityReady(S)) { if (!(await setupSecurityFlow())) return false; }
   if (!(await unlockFlow())) return false;
   const it = await getItem(id);
-  if (!lock && !confirm(`A(z) „${it.title}” bejegyzés tartalma titkosítás nélkül kerül vissza az adatbázisba. Folytatod?`)) return false;
+  const pg = pageById(it.page_id);
+  const pageLk = !!(pg && pg.plk);
+  const what = isEntry(it) ? `A(z) „${it.title}” bejegyzés tartalma` : `Ez a(z) ${EL[it.kind].name.toLowerCase()}`;
+  if (!lock && !pageLk && !confirm(`${what} titkosítás nélkül kerül vissza az adatbázisba. Folytatod?`)) return false;
   toast(lock ? '🔒 Titkosítás…' : '🔓 Visszafejtés…', 5000);
   for (const x of [it, ...(await rowsOf(id))]) {
-    x.images = await convertImages(x.images, lock);
-    x.lk = lock;
+    const want = lock || pageLk;                  // zárt oldalon minden titkosítva marad
+    if (want !== !!x.lk) x.images = await convertImages(x.images, want);
+    x.lk = want;
+    x.olk = lock;
     await saveItem(x);
   }
   await resyncAll();
-  toast(lock ? '🔒 A bejegyzés zárolva és titkosítva' : '🔓 A bejegyzés zárolása megszüntetve');
+  toast(lock ? '🔒 Zárolva és titkosítva' : pageLk ? '🔓 A saját zárolás megszűnt – az oldal zárolva marad' : '🔓 Zárolás megszüntetve', 3500);
+  return true;
+}
+
+/**
+ * Egy egész oldal zárolása / feloldása. Zároláskor minden elem titkosítva lesz; feloldáskor visszaáll a saját zárolásuk
+ * (az egyenként zárolt elemek zárva maradnak).
+ */
+async function setPageLocked(pid, lock) {
+  if (lock && !SEC.securityReady(S)) { if (!(await setupSecurityFlow())) return false; }
+  if (!(await unlockFlow())) return false;
+  const p = pageById(pid);
+  if (!lock && !confirm(`A(z) „${p.name}” oldal tartalma (az egyenként zárolt elemek kivételével) titkosítás nélkül kerül vissza. Folytatod?`)) return false;
+  toast(lock ? '🔒 Az oldal titkosítása…' : '🔓 Visszafejtés…', 8000);
+  const list = await openAll(await q(`SELECT ${ICOLS} FROM items WHERE page_id = ?`, [pid]));
+  for (const x of list) {
+    if (x.hidden) continue;
+    const want = lock || x.olk;
+    if (want === !!x.lk) continue;
+    x.images = await convertImages(x.images, want);
+    x.lk = want;
+    await saveItem(x);
+  }
+  await run('UPDATE pages SET plk = ? WHERE id = ?', [lock ? 1 : 0, pid]);
+  p.plk = lock;
+  await resyncAll();
+  toast(lock ? `🔒 „${p.name}” oldal zárolva` : `🔓 „${p.name}” oldal zárolása megszüntetve`, 3000);
   return true;
 }
 
@@ -856,6 +933,7 @@ async function finishMigration() {
       if (x.hidden) continue;
       x.images = await convertImages(x.images, false);
       x.lk = false;
+      x.olk = false;
       await saveItem(x);
     }
     await setS({ mig_unlock: '0' });
@@ -955,27 +1033,37 @@ async function deleteItemFully(it) {
 
 // ── áthelyezés ────────────────────────────────────────────────────────────────
 /**
- * Elem áthelyezése. targetParent = null → az oldalra (felülre); egyébként a megadott bejegyzés alá (a végére).
+ * Elem áthelyezése. targetParent = null → az oldalra; egyébként a megadott bejegyzés alá. Mindkét esetben a végére.
  * A bejegyzés az alatta lévő elemekkel, képekkel, időzítőkkel együtt költözik.
  */
 async function moveItemTo(it, targetPid, targetParent) {
   if (targetParent && targetParent === it.id) throw new Error('Önmaga alá nem tehető');
   const kids = it.parent_id ? [] : await rowsOf(it.id);
   if (targetParent && kids.length) throw new Error('Ez alatt a bejegyzés alatt vannak elemek, ezért nem tehető egy másik bejegyzés alá (csak egy almenü-szint van)');
-  // bejegyzés alá költözve annak zárolását követi; az oldalra kerülve megtartja a sajátját (jegyzet, link, kép nem lehet zárt az oldalon)
-  const toLk = targetParent ? !!num(await qVal('SELECT lk FROM items WHERE id = ?', [targetParent]), 0) : (isEntry(it) ? !!it.lk : false);
-  if (toLk !== !!it.lk) {
-    if (!(await unlockFlow())) throw new Error('A zárt bejegyzéshez PIN kell');
-    if (it.hidden) it = await getItem(it.id);
-    it.images = await convertImages(it.images, toLk);
-    it.lk = toLk;
+  // bejegyzés alá költözve annak zárolását követi; az oldalra kerülve megtartja a sajátját (+ zárt oldalon titkosítva)
+  const tp = pageById(targetPid);
+  let toOlk, toLk;
+  if (targetParent) {
+    const r = await q('SELECT lk, olk FROM items WHERE id = ?', [targetParent]);
+    toLk = !!(r.length && r[0][0]); toOlk = !!(r.length && r[0][1]);
+  } else { toOlk = !!it.olk; toLk = toOlk || !!(tp && tp.plk); }
+  const all = [it, ...kids];
+  if (all.some(x => !!x.lk !== toLk) || it.hidden) {
+    if (!(await unlockFlow())) throw new Error('A zárt bejegyzéshez vagy oldalhoz PIN kell');
+    for (let i = 0; i < all.length; i++) if (all[i].hidden) all[i] = await getItem(all[i].id);
+    it = all[0];
   }
-  for (const x of [it, ...kids]) x.page_id = targetPid;
+  for (const x of all) {
+    if (!!x.lk !== toLk) x.images = await convertImages(x.images, toLk);
+    x.lk = toLk;
+    if (x !== it || targetParent) x.olk = toOlk;
+  }
+  for (const x of all) x.page_id = targetPid;
   it.parent_id = targetParent || null;
   it.done = isEntry(it) ? it.done : false;
-  for (const x of [it, ...kids]) await saveItem(x);
+  for (const x of all) await saveItem(x);
   const rest = (await containerIds(targetPid, targetParent)).filter(id => id !== it.id);
-  await persistOrderIds(targetParent ? [...rest, it.id] : [it.id, ...rest]);
+  await persistOrderIds([...rest, it.id]);                     // mindig a végére
   if (targetParent) expanded.add(targetParent);
   const pg = pageById(targetPid);
   if (!targetParent && pg && pg.cmode === 'rnd') await assignColors(targetPid);
@@ -1042,7 +1130,11 @@ async function openMenu(id, { onClosed = null } = {}) {
   if (entry && !it.parent_id) items.push(btn('addin', '➕', 'Hozzáadás a bejegyzésbe', 'sor, jegyzet, link vagy kép – a végére'));
   items.push(btn('ins', '⤵️', 'Beszúrás alá', 'új elem közvetlenül ez alá'));
   items.push(btn('move', '⇄', 'Áthelyezés', 'másik oldalra vagy bejegyzés alá'));
-  if (entry && !it.parent_id) items.push(btn('lock', it.lk ? '🔓' : '🔒', it.lk ? 'Zárolás megszüntetése' : 'Zárolás', it.lk ? '' : 'PIN-nel védett, titkosított tartalom'));
+  if (!it.parent_id) {
+    const sub = entry ? 'a bejegyzés és minden, ami alatta van – PIN-nel védve, titkosítva' : 'PIN nélkül csak egy 🔒 jel látszik a helyén – titkosítva';
+    const pl = p && p.plk ? ' (az egész oldal is zárolva van)' : '';
+    items.push(btn('lock', it.olk ? '🔓' : '🔒', it.olk ? 'Zárolás megszüntetése' : 'Zárolás', (it.olk ? '' : sub) + pl));
+  }
   items.push(btn('del', '🗑', 'Törlés'));
   const saveTitle = async () => {
     if (gone || !entry) return;
@@ -1091,7 +1183,7 @@ async function openMenu(id, { onClosed = null } = {}) {
           break;
         }
         case 'lock': {
-          if (await setItemLocked(it.id, !it.lk)) { gone = true; await m.close(); }
+          if (await setItemLocked(it.id, !it.olk)) { gone = true; await m.close(); }
           break;
         }
         case 'del': {
@@ -1343,7 +1435,7 @@ function viewImages(srcs, start) {
 // ── ＋ gomb (jobb alsó sarok) ─────────────────────────────────────────────────
 function newMenu() {
   const p = pages[curIdx - 1];
-  if (p) addChooser(p.id, null, 'top', false);
+  if (p) addChooser(p.id, null, 'end', false);
 }
 
 // ── rendezés (▲▼ és húzás) ────────────────────────────────────────────────────
@@ -1490,8 +1582,14 @@ function bindPager() {
           break;
         }
         case 'note': if (id) await openNoteEditor({ id }); break;
-        case 'url': { const it = await getItem(id); if (it) await openUrl(it); break; }
+        case 'url': {
+          if (row.dataset.lk && !SEC.isUnlocked() && !(await unlockFlow())) break;
+          const it = await getItem(id);
+          if (it) await openUrl(it);
+          break;
+        }
         case 'img': {
+          if (!t.matches('img')) { await unlockFlow(); break; }      // zárt kép helyőrzője: PIN, utána látszik
           const imgs = siblingImgs(t);
           viewImages(imgs.map(x => x.getAttribute('src')), Math.max(0, imgs.indexOf(t)));
           break;
@@ -1537,10 +1635,7 @@ function bindPager() {
           const txt = inp.value;
           if (k === 'entry' && !txt.trim()) { inp.focus(); break; }
           if (k !== 'img') inp.value = '';
-          if (await addOfKind(k, pid, null, 'top', k === 'img' ? '' : txt) && k === 'entry') {
-            const again = sec.querySelector('.quick input');
-            if (again) again.focus();
-          }
+          await addOfKind(k, pid, null, 'end', k === 'img' ? '' : txt);   // a végére kerül, és odagörget
           break;
         }
         case 'addrow': case 'addnote': case 'addlink': case 'addimg': {
@@ -1698,6 +1793,8 @@ function editPage(p) {
       <div class="iconpick">${ICONS.map(ic => `<button data-ic="${esc(ic)}">${esc(ic)}</button>`).join('')}</div>
       <div class="fld" style="margin-top:12px"><label>Név</label><input data-f="name" value="${esc(p ? p.name : '')}"></div>
       <div class="lbl">Szín (keret és betű) – az oldal minden gombja és eleme ezt kapja („🎨 Oldal” módban)</div><div data-sw></div>
+      ${p ? `<div class="fld" style="margin-top:12px"><label><input type="checkbox" data-f="plk"${p.plk ? ' checked' : ''}> 🔒 Az egész oldal zárolása (PIN)</label>
+        <p class="hint">PIN nélkül az oldal neve látszik a lapválasztóban (🔒 jellel), de a tartalma helyett csak egy lakat. Minden szöveg és kép titkosítva lesz. Az időzített bejegyzések címe a ⏰ oldalon és az értesítésben ilyenkor is látszik.</p></div>` : ''}
       <div class="lbl" style="margin-top:12px">Minta</div><div style="display:flex;justify-content:center"><button class="pgi" data-prev style="min-width:50%"></button></div>`,
     { footer: '<button class="pri" data-act="ok">Mentés</button>', onClose: () => resolve() });
     const prev = () => {
@@ -1705,12 +1802,21 @@ function editPage(p) {
       pv.textContent = `${mq(m, '[data-f=icon]').value} ${mq(m, '[data-f=name]').value || 'Oldal'}`;
       pv.style.cssText = pgStyle({ bd, fg }) + ';min-width:50%';
     };
-    const drawSw = () => { mq(m, '[data-sw]').innerHTML = colorPicker(bd || fg); prev(); };
+    // a többi oldal színei – ezek ✕-et kapnak, és a 🎲 gomb ezeket elkerüli
+    const used = pages.filter(x => !p || x.id !== p.id).map(pageColor).filter(Boolean);
+    const drawSw = () => { mq(m, '[data-sw]').innerHTML = colorPicker(bd || fg, used); prev(); };
     drawSw();
     m.el.addEventListener('input', e => { if (e.target.dataset.f !== 'hex') prev(); });
     m.el.addEventListener('click', e => {
       const ic = e.target.closest('[data-ic]');
       if (ic) { mq(m, '[data-f=icon]').value = ic.dataset.ic; prev(); return; }
+      if (e.target.closest('[data-act=rndcol]')) {
+        const taken = new Set([...used, bd].map(c => String(c || '').toLowerCase()));
+        const free = COLOR_ROWS.flat().filter(c => !taken.has(c));
+        const c = free.length ? free[Math.floor(Math.random() * free.length)] : randomColor([...used, bd].filter(Boolean));
+        bd = c; fg = c; drawSw();
+        return;
+      }
       const sw = e.target.closest('[data-col],[data-act=hex]');
       if (!sw) return;
       const raw = mq(m, '[data-f=hex]').value;
@@ -1723,7 +1829,11 @@ function editPage(p) {
       const icon = mq(m, '[data-f=icon]').value.trim();
       if (!name) { toast('Adj meg egy nevet'); return; }
       const now = Date.now();
-      if (p) await run('UPDATE pages SET name = ?, icon = ?, fg = ?, bd = ?, updated = ? WHERE id = ?', [name, icon, safeColor(fg), safeColor(bd), now, p.id]);
+      if (p) {
+        await run('UPDATE pages SET name = ?, icon = ?, fg = ?, bd = ?, updated = ? WHERE id = ?', [name, icon, safeColor(fg), safeColor(bd), now, p.id]);
+        const want = mq(m, '[data-f=plk]').checked;
+        if (want !== !!p.plk && !(await setPageLocked(p.id, want))) { mq(m, '[data-f=plk]').checked = !!p.plk; return; }
+      }
       else {
         const mx = num(await qVal('SELECT MAX(sort) FROM pages'), 0);
         await run('INSERT INTO pages (name, icon, sort, locked, created, updated, fg, bd) VALUES (?, ?, ?, 0, ?, ?, ?, ?)', [name, icon, mx + 1, now, now, safeColor(fg), safeColor(bd)]);
@@ -1807,7 +1917,7 @@ async function handleShared(d) {
     <p class="hint">${urls.length ? `🔗 ${urls.length} link · ` : ''}${rest ? '📝 szöveg · ' : ''}${files.length ? `🖼 ${files.length} kép` : ''}</p>
     ${urls.map(u => `<div class="link"><span style="flex:1;overflow-wrap:anywhere">${esc(u)}</span></div>`).join('')}
     <div class="fld"><label>Oldal</label><select data-f="page">${pages.map(p => `<option value="${p.id}"${cur && cur.id === p.id ? ' selected' : ''}>${esc(pageLabel(p))}</option>`).join('')}</select></div>
-    <div class="fld"><label><input type="radio" name="sh" value="page" checked> Közvetlenül az oldalra (külön elemekként, felülre)</label></div>
+    <div class="fld"><label><input type="radio" name="sh" value="page" checked> Közvetlenül az oldalra (külön elemekként, a végére)</label></div>
     <div class="fld"><label><input type="radio" name="sh" value="new"> Új bejegyzés alá</label>
       <input data-f="title" value="${esc(guessTitle)}" placeholder="A bejegyzés címe"></div>
     <div class="fld"><label><input type="radio" name="sh" value="old"> Meglévő bejegyzés alá</label><select data-f="item"></select></div>`,
@@ -1825,6 +1935,7 @@ async function handleShared(d) {
     try {
       const pid = Number(f('page').value);
       const mode = m.el.querySelector('input[name=sh]:checked').value;
+      if (pageClosed(pageById(pid)) && !(await unlockFlow())) return;     // zárt oldalra csak PIN-nel
       let parent = null;
       if (mode === 'old') {
         if (!f('item').value) { toast('Ezen az oldalon nincs bejegyzés'); return; }
@@ -1834,7 +1945,7 @@ async function handleShared(d) {
       } else if (mode === 'new') {
         parent = await newEntry(pid, f('title').value.trim() || guessTitle);
       }
-      const pos = parent ? 'end' : 'top';
+      const pos = 'end';
       const datas = [];
       if (rest && !(mode === 'new' && rest === f('title').value.trim())) datas.push({ kind: 'note', note: rest });
       urls.forEach(u => datas.push({ kind: 'link', link: { url: u, name: '' } }));
@@ -1925,13 +2036,13 @@ function updateLockBtn() {
   b.title = SEC.isUnlocked() ? 'Zárás most' : 'Feloldás';
 }
 $('btn-lock').onclick = async () => {
-  if (SEC.isUnlocked()) await lockNow('🔒 Zárt bejegyzések lezárva');
+  if (SEC.isUnlocked()) await lockNow('🔒 Zárt elemek lezárva');
   else { await unlockFlow(); lastAct = Date.now(); updateLockBtn(); }
 };
 for (const ev of ['pointerdown', 'keydown', 'input']) document.addEventListener(ev, () => { lastAct = Date.now(); }, true);
 setInterval(() => {
   const lm = lockMin();
-  if (lm > 0 && !pickingFile && SEC.isUnlocked() && Date.now() - lastAct > lm * 60e3) lockNow('🔒 Időzár: a zárt bejegyzések visszazárva').catch(() => {});
+  if (lm > 0 && !pickingFile && SEC.isUnlocked() && Date.now() - lastAct > lm * 60e3) lockNow('🔒 Időzár: a zárt elemek visszazárva').catch(() => {});
 }, 5000);
 
 App.addListener('pause', () => {

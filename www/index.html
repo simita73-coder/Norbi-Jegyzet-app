@@ -141,6 +141,18 @@ textarea{resize:vertical;min-height:120px}
 .sws.grid{display:grid;grid-template-columns:repeat(13,1fr);gap:4px}
 .sws.grid .sw{width:auto;height:auto;aspect-ratio:1;border-width:1px;border-radius:6px}
 .sws.grid .sw.on{outline-offset:1px}
+.sw.used{position:relative}
+.sw.used::after{content:"✕";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#000;text-shadow:0 0 2px #fff}
+.lktile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;height:calc(var(--img-h,45vh) * 0.5);min-height:120px;font-size:42px;background:repeating-linear-gradient(45deg,var(--bg2),var(--bg2) 12px,var(--bg3,#222a38) 12px,var(--bg3,#222a38) 24px)}
+.slide .lktile{height:var(--img-h,45vh)}
+.lktile small{font-size:13px;color:var(--txt2)}
+.lkth{display:flex;align-items:center;justify-content:center;font-size:24px}
+.imlk{position:absolute;left:8px;top:8px;background:#000b;border-radius:12px;padding:2px 7px;font-size:14px;pointer-events:none}
+.pglock{display:flex;flex-direction:column;align-items:center;gap:14px;margin-top:22vh;color:var(--txt2);font-size:17px}
+.pglock .big{font-size:72px}
+.pglock button{font-size:17px;padding:12px 26px}
+.el.flash{animation:flash 1.8s ease-out}
+@keyframes flash{0%,40%{box-shadow:0 0 0 4px var(--ic,var(--accent))}100%{box-shadow:0 0 0 0 transparent}}
 .crow.colored .cd,.crow.colored .ct,.crow.colored .cm,.crow.colored .pt2,.crow.colored .chip{color:inherit}
 .lkm{font-size:.85em}
 .addbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-top:1px solid var(--border);padding-top:12px;margin-top:8px}
