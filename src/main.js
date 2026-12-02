@@ -1262,10 +1262,9 @@ async function openTimer(id, { onClosed = null } = {}) {
   const [lv, lu] = splitMinutes(lead(it));
   const [rv, ru] = splitMinutes(renot(it));
   const base = it.due || (() => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); return d.getTime(); })();
-  let dirty = false;
+  let action = '';                          // 'save' = Kész, 'del' = időzítés törlése, '' = ✕ (nem ment)
   const m = modal(`⏰ Időzítés – ${esc(it.title || '(üres)')}`, `
-    <div class="fld"><label><input type="checkbox" data-f="timed"${it.due ? ' checked' : ''}> Időzített (értesítéssel)</label></div>
-    <div data-timed${it.due ? '' : ' style="display:none"'}>
+    <div>
       <div class="fld hrow"><input type="date" data-f="date" value="${toDateInput(base)}" style="width:auto"><input type="time" data-f="time" value="${toTimeInput(base)}" style="width:auto"></div>
       <div class="fld"><label>Előre jelzés (ennyivel előtte)</label><div class="hrow"><input type="number" min="0" data-f="lv" value="${lv}"><select data-f="lu">${unitOpts(lu)}</select>
         <label class="hint"><input type="checkbox" data-f="ldef"${it.lead_min == null ? ' checked' : ''}> alapérték (${fmtMinutes(num(S.def_lead, 1440))})</label></div></div>
@@ -1275,19 +1274,20 @@ async function openTimer(id, { onClosed = null } = {}) {
         <span data-ndays${it.recur === 'ndays' ? '' : ' style="display:none"'}>N = <input type="number" min="1" data-f="rn" value="${it.recur_n || 1}"></span></div></div>
       <div class="hint" data-prev></div>
     </div>`, {
-    footer: '<button class="pri" data-act="ok">Kész</button>',
+    footer: `${it.due ? '<button data-act="del">🗑 Időzítés törlése</button>' : ''}<button class="pri" data-act="ok">Kész</button>`,
     onClose: async () => {
-      if (dirty) {
-        read();
+      if (action === 'save') read();
+      if (action === 'del') { it.due = null; it.parked_until = null; }
+      if (action) {
         await saveItem(it);
-        if (it.done) await cancelItem(it.id); else await rescheduleItem(await notifInfo(it));
+        if (it.done || !it.due) await cancelItem(it.id); else await rescheduleItem(await notifInfo(it));
+        toast(action === 'del' ? '⏰ Időzítés törölve' : `⏰ Időzítve: ${fmtDateTime(it.due)}`, 2500);
       }
       if (onClosed) await onClosed(); else await renderAll();
     },
   });
   const f = k => mq(m, `[data-f=${k}]`);
   const read = () => {
-    if (!f('timed').checked) { it.due = null; it.parked_until = null; return; }
     const due = fromInputs(f('date').value, f('time').value);
     if (due && due !== it.due) { it.due = due; it.parked_until = null; it.anchor_day = new Date(due).getDate(); }
     it.lead_min = f('ldef').checked ? null : Math.max(0, num(f('lv').value, 0)) * UNIT_MIN[f('lu').value];
@@ -1296,23 +1296,26 @@ async function openTimer(id, { onClosed = null } = {}) {
     it.recur_n = Math.max(1, num(f('rn').value, 1));
     if (it.done && it.due && it.due > Date.now()) { it.done = false; it.done_at = null; }
   };
-  const preview = () => {
+  const preview = () => {                   // előnézet a beírt értékekből (mentés nélkül)
     const el = mq(m, '[data-prev]');
-    if (!it.due) { el.textContent = ''; return; }
-    const first = it.due - lead(it) * 60e3;
-    el.innerHTML = `Esedékes: <b>${esc(fmtDateTime(it.due))}</b> (${esc(countdownText(it.due, 'mix'))})<br>Első értesítés: ${esc(fmtDateTime(first))}` +
-      (renot(it) ? `, utána ${fmtEvery(renot(it))}, amíg ki nem pipálod` : '');
+    const due = fromInputs(f('date').value, f('time').value);
+    if (!due) { el.textContent = ''; return; }
+    const ld = f('ldef').checked ? num(S.def_lead, 1440) : Math.max(0, num(f('lv').value, 0)) * UNIT_MIN[f('lu').value];
+    const rn = f('rdef').checked ? num(S.def_renotify, 120) : Math.max(0, num(f('rv').value, 0)) * UNIT_MIN[f('ru').value];
+    el.innerHTML = `Esedékes: <b>${esc(fmtDateTime(due))}</b> (${esc(countdownText(due, 'mix'))})<br>Első értesítés: ${esc(fmtDateTime(due - ld * 60e3))}` +
+      (rn ? `, utána ${fmtEvery(rn)}, amíg ki nem pipálod` : '');
   };
   m.el.addEventListener('input', e => {
     const k = e.target.dataset.f;
     if (!k) return;
     if (k === 'lv' || k === 'lu') f('ldef').checked = false;
     if (k === 'rv' || k === 'ru') f('rdef').checked = false;
-    if (k === 'timed') mq(m, '[data-timed]').style.display = f('timed').checked ? '' : 'none';
     if (k === 'recur') mq(m, '[data-ndays]').style.display = f('recur').value === 'ndays' ? '' : 'none';
-    dirty = true; read(); preview();
+    preview();
   });
-  mq(m, '[data-act=ok]').onclick = () => m.close();
+  mq(m, '[data-act=ok]').onclick = () => { action = 'save'; m.close(); };
+  const del = mq(m, '[data-act=del]');
+  if (del) del.onclick = () => { action = 'del'; m.close(); };
   preview();
 }
 
@@ -1410,24 +1413,51 @@ async function onImageFiles(e) {
 $('camfile').onchange = onImageFiles;
 $('galfile').onchange = onImageFiles;
 
+/**
+ * Teljes képernyős nézet: a kép ujjal húzható (követi az ujjat), elengedve a következőre / előzőre ugrik.
+ * Bezárni csak a jobb felső ✕ (vagy az Android vissza gomb) zárja. A mögötte lévő elemek semmilyen érintést nem kapnak.
+ */
 function viewImages(srcs, start) {
-  let i = start;
+  let i = Math.max(0, Math.min(start, srcs.length - 1));
+  const n = srcs.length;
   const v = document.createElement('div');
   v.className = 'viewer';
-  const draw = () => {
-    v.innerHTML = `<img src="${esc(srcs[i])}" alt="">${srcs.length > 1 ? `<button class="vnav l" data-d="-1">‹</button><button class="vnav r" data-d="1">›</button><div class="vcnt">${i + 1} / ${srcs.length}</div>` : ''}`;
+  v.innerHTML = `<div class="vtrack">${srcs.map(s => `<div class="vslide"><img src="${esc(s)}" alt="" draggable="false"></div>`).join('')}</div>
+    <button class="vx" title="Bezárás">✕</button>${n > 1 ? `<div class="vcnt"></div>` : ''}`;
+  const track = v.querySelector('.vtrack');
+  const cnt = v.querySelector('.vcnt');
+  const place = (dx = 0, anim = true) => {
+    track.style.transition = anim ? 'transform .25s ease-out' : 'none';
+    track.style.transform = `translateX(calc(${-i * 100}% + ${dx}px))`;
+    if (cnt) cnt.textContent = `${i + 1} / ${n}`;
   };
   const m = { el: v, close: () => { v.remove(); const k = modalStack.indexOf(m); if (k >= 0) modalStack.splice(k, 1); } };
-  let x0 = null;
-  v.addEventListener('pointerdown', e => { x0 = e.clientX; });
-  v.addEventListener('pointerup', e => {
-    const b = e.target.closest('[data-d]');
-    if (b) { i = (i + Number(b.dataset.d) + srcs.length) % srcs.length; draw(); x0 = null; return; }
-    if (x0 != null && Math.abs(e.clientX - x0) > 50 && srcs.length > 1) { i = (i + (e.clientX < x0 ? 1 : -1) + srcs.length) % srcs.length; draw(); }
-    else if (x0 != null) m.close();
-    x0 = null;
+  let drag = null;
+  v.addEventListener('pointerdown', e => {
+    if (e.target.closest('.vx')) return;
+    drag = { x: e.clientX, t: Date.now(), id: e.pointerId };
+    try { v.setPointerCapture(e.pointerId); } catch { /* nem végzetes */ }
   });
-  draw();
+  v.addEventListener('pointermove', e => {
+    if (!drag) return;
+    let dx = e.clientX - drag.x;
+    if ((i === 0 && dx > 0) || (i === n - 1 && dx < 0)) dx /= 3;     // a szélén csak rugózik
+    place(dx, false);
+  });
+  const end = e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    const fast = Math.abs(dx) > 30 && Date.now() - drag.t < 300;
+    if ((Math.abs(dx) > v.clientWidth * 0.2 || fast) && n > 1) i = Math.max(0, Math.min(n - 1, i + (dx < 0 ? 1 : -1)));
+    drag = null;
+    place(0, true);
+  };
+  v.addEventListener('pointerup', end);
+  v.addEventListener('pointercancel', end);
+  // semmilyen koppintás ne jusson át a mögötte lévő gombokra
+  for (const ev of ['click', 'contextmenu']) v.addEventListener(ev, e => { e.stopPropagation(); if (ev === 'contextmenu') e.preventDefault(); });
+  v.querySelector('.vx').addEventListener('click', e => { e.stopPropagation(); m.close(); });
+  place(0, false);
   modalStack.push(m);
   document.body.appendChild(v);
 }

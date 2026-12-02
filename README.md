@@ -27,7 +27,7 @@ Az oldalon közvetlenül, a vonal alatt **bármilyen sorrendben** állhatnak:
 - 📄 **Bejegyzés** – cím, ✓ pipa, ⏰ időzítés; alá további elemek tehetők (ez az **almenü**, pl. Adataim → Okmányok, Bankkártyák, Szoftverek).
 - 📝 **Jegyzet** – szövegdoboz (a listában legfeljebb 10 sor látszik, rányomva a teljes szöveg szerkeszthető).
 - 🔗 **Link** – rányomva a böngészőben nyílik; adhatsz neki rövid nevet.
-- 🖼 **Kép** – rányomva teljes képernyő, ott ‹ › gombokkal vagy húzással lapozhatsz.
+- 🖼 **Kép** – rányomva teljes képernyő: ujjal húzva lapozhatsz (a kép követi az ujjad), bezárni a jobb felső **✕** gombbal (vagy a vissza gombbal) lehet. A mögötte lévő gombokra nem hat semmilyen érintés.
 
 Egy **bejegyzés alatt** ugyanezek lehetnek, szintén bármilyen sorrendben: ▫️ **sor** (kipipálható, időzíthető), 📝 jegyzet, 🔗 link, 🖼 kép. Egy almenü-szint van: sor alá, illetve bejegyzés alatti bejegyzés alá már nem tehető semmi.
 
@@ -35,7 +35,7 @@ Egy **bejegyzés alatt** ugyanezek lehetnek, szintén bármilyen sorrendben: ▫
 
 ### Képek a listában
 - **Egyetlen kép** (pl. link után, jegyzet után): teljes szélességben, egymás alatt.
-- **Kettő vagy több egymás utáni kép:** egy sávba kerül, amit **jobbra-balra lapozhatsz**. A sarokban számláló (pl. „2 / 7”), a következő kép széle kilóg jobbra. A sávon a húzás csak a képeket lapozza, oldalt nem vált.
+- **Kettő vagy több egymás utáni kép:** egy sávba kerül, amit **jobbra-balra lapozhatsz**. Minden kép pontosan olyan széles, mint a bejegyzések; hogy van még, azt a sarokban lévő számláló mutatja (pl. „2 / 7”). A sávon a húzás csak a képeket lapozza, oldalt nem vált.
 - A képek magassága ⚙️ → 🖥 Megjelenés alatt állítható (a képernyő %-ában).
 - 📷 Kamera vagy 🖼 Galéria (több kép egyszerre is); kicsinyítve (max. 2048 px) a `Norbi/Jegyzet/Kepek` mappába kerülnek.
 
@@ -74,6 +74,7 @@ Egy **bejegyzés alatt** ugyanezek lehetnek, szintén bármilyen sorrendben: ▫
 - Zárt bejegyzés alá költözéskor az app automatikusan titkosít, onnan kifelé visszafejt (ehhez PIN kell).
 
 ## Időzítés és értesítés
+- Hosszú nyomás → **⏰ Időzítés**: rögtön látszik a dátum és az óra (új időzítésnél holnap 9:00). **Kész** = mentés, **✕** = bezárás mentés nélkül, **🗑 Időzítés törlése** = az időzítés megszüntetése (csak ha már van).
 - **Időpont** (dátum + óra), **előre jelzés** (ennyivel előtte szól, alapból 1 nap), **újrajelzés** (ennyi időnként újra szól, amíg ki nem pipálod, alapból 2 óra; 0 = nincs), **ismétlődés** (naponta, hetente, havonta, évente, minden N. napon).
 - Az alapértékek a ⚙️ Beállításokban állíthatók; a bejegyzésnél az „alapérték” pipával követi őket, vagy egyedi értéket kaphat.
 - Ha nincs újrajelzés, de van előre jelzés, akkor az esedékesség pillanatában is szól még egyszer.
