@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions } from './notif.js';
 
-const VERSION = '2.0';
+const VERSION = '2.6';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -28,6 +28,7 @@ const blobUrls = new Set();
 const DEFAULTS = {
   cd_count: '5', red_hours: '24', def_lead: '1440', def_renotify: '120', backup_keep: '7',
   cd_mode: 'mix', last_backup: '0', tab_h: '46', img_h: '45', hold_sec: '2', lock_min: '10',
+  theme: 'night', bg_day: '#f5f3ee', bg_night: '#101219',
 };
 const DEFAULT_PAGES = [['✅', 'Tenni'], ['🛒', 'Venni'], ['🗂', 'Adataim'], ['🎂', 'Szülinap']];
 
@@ -77,6 +78,7 @@ function applyCssVars() {
   document.documentElement.style.setProperty('--tab-h', Math.max(28, num(S.tab_h, 46)) + 'px');
   document.documentElement.style.setProperty('--hold', Math.max(0.3, num(S.hold_sec, 2)) + 's');
   document.documentElement.style.setProperty('--img-h', Math.max(30, Math.min(90, num(S.img_h, 45))) + 'vh');
+  applyTheme();
 }
 
 // ── színek ────────────────────────────────────────────────────────────────────
@@ -113,9 +115,45 @@ function randomColor(used) {
   }
   return best || '#5b8def';
 }
-const pageColor = p => (p ? safeColor(p.bd) || safeColor(p.fg) : '');
+const pageColorRaw = p => (p ? safeColor(p.bd) || safeColor(p.fg) : '');
+/** Az oldal színe a megjelenítéshez (nappal sötétebb árnyalat). */
+const pageColor = p => tc(pageColorRaw(p));
 /** Egy oldalszintű elem színe: „Oldal színe” módban az oldalé, „Véletlen” módban a sajátja. A bejegyzés alatti elemek a bejegyzés színét kapják. */
-const effColor = (it, p) => (p && p.cmode === 'rnd' ? safeColor(it.bd) || pageColor(p) : pageColor(p));
+const effColor = (it, p) => tc(p && p.cmode === 'rnd' ? safeColor(it.bd) || pageColorRaw(p) : pageColorRaw(p));
+
+// ── nappali / éjszakai mód ────────────────────────────────────────────────────
+let lightMode = false;
+const mixHex = (a, b, t) => {
+  const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const x = p(a), y = p(b);
+  return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('');
+};
+const lum = h => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255); return 0.299 * r + 0.587 * g + 0.114 * b; };
+/** Nappal (világos háttéren) a színek sötétebb árnyalatot kapnak, hogy a kereten és a gombokon jól látsszanak. A tárolt szín nem változik. */
+function tc(c) {
+  if (!c || !lightMode) return c;
+  const x = hexToHsl(c);
+  if (!x) return c;
+  return hslToHex(x.h, Math.min(100, x.s * 100), Math.min(x.l * 100, 38));
+}
+/** A háttérből számolja a többi színt: világos háttéren fekete betű, sötéten világos. */
+function applyTheme() {
+  const day = S.theme === 'day';
+  const bg = normHex(day ? S.bg_day : S.bg_night) || (day ? '#f5f3ee' : '#101219');
+  lightMode = lum(bg) > 0.5;
+  const W = '#ffffff', K = '#000000';
+  const v = lightMode
+    ? { bg, bg2: mixHex(bg, W, 0.65), bg3: mixHex(bg, K, 0.05), bg4: mixHex(bg, K, 0.1), border: mixHex(bg, K, 0.16), border2: mixHex(bg, K, 0.26),
+      txt: '#000000', txt2: '#2b2b2b', txt3: '#5a5a5a', accent: '#2f6fe0', accent2: mixHex(bg, '#2f6fe0', 0.2) }
+    : { bg, bg2: mixHex(bg, W, 0.04), bg3: mixHex(bg, W, 0.075), bg4: mixHex(bg, W, 0.12), border: mixHex(bg, W, 0.13), border2: mixHex(bg, W, 0.2),
+      txt: '#e9ecf2', txt2: '#9aa1ae', txt3: '#6d7482', accent: '#5b8def', accent2: mixHex(bg, '#5b8def', 0.22) };
+  const r = document.documentElement;
+  for (const [k, val] of Object.entries(v)) r.style.setProperty('--' + k, val);
+  r.classList.toggle('light', lightMode);
+  r.style.colorScheme = lightMode ? 'light' : 'dark';
+  const b = $('btn-theme');
+  if (b) { b.textContent = day ? '🌙' : '☀️'; b.title = day ? 'Éjszakai mód' : 'Nappali mód'; }
+}
 /** Olvasható betűszín egy színes háttérhez. */
 function inkFor(hex) {
   const x = hexToHsl(hex);
@@ -447,7 +485,7 @@ function cdHtml(it, big = false) {
   return `<span class="cd ${cls}${big ? ' cdbig' : ''}" data-due="${it.due}">${esc(countdownText(it.due, S.cd_mode, now))}</span>`;
 }
 const recText = it => (it.recur ? ` · ↻ ${it.recur === 'ndays' ? `${it.recur_n} naponta` : RECUR_LABEL[it.recur]}` : '');
-const pgStyle = p => (p ? [safeColor(p.bd) ? `border-color:${p.bd};border-width:2px` : '', safeColor(p.fg) ? `color:${p.fg}` : ''].filter(Boolean).join(';') : '');
+const pgStyle = p => (p ? [safeColor(p.bd) ? `border-color:${tc(p.bd)};border-width:2px` : '', safeColor(p.fg) ? `color:${tc(p.fg)}` : ''].filter(Boolean).join(';') : '');
 const colCls = c => (c ? ' col' : '');
 const colVar = c => (c ? ` style="--ic:${c}"` : '');
 /** Egyetlen színválasztó (keret és betű ugyanaz) az oldalakhoz: paletta + hexa kód mező. */
@@ -605,7 +643,7 @@ async function renderPage(sec, p) {
       <span class="seg"><button data-act="cmode" data-m=""${rnd ? '' : ' class="on"'}>🎨 Oldal</button><button data-act="cmode" data-m="rnd"${rnd ? ' class="on"' : ''}>🎲 Véletlen</button></span>
       <span class="fill"></span>
       <span class="switch${sorting ? ' on' : ''}" data-act="sort">↕ Rendezés: ${sorting ? 'BE' : 'KI'}</span></div>
-    <div class="quick"><input placeholder="Új bejegyzés…" enterkeyhint="done"><button data-act="quick" title="Bejegyzés">📄</button><button data-act="qnote" title="Jegyzet">📝</button><button data-act="qlink" title="Link">🔗</button><button data-act="qimg" title="Kép">🖼</button></div>
+    <div class="quick"><textarea rows="1" placeholder="Új bejegyzés…"></textarea><button data-act="quick" title="Bejegyzés">📄</button><button data-act="qnote" title="Jegyzet">📝</button><button data-act="qlink" title="Link">🔗</button><button data-act="qimg" title="Kép">🖼</button></div>
     <div class="list" data-list="items">${(await elsHtml(active, o)) || '<div class="empty">Még üres. Írj fent egy bejegyzést, vagy adj hozzá jegyzetet 📝, linket 🔗, képet 🖼.</div>'}</div>
     ${parked.length ? `<div class="sep">Kész ebben a körben (ismétlődő)</div><div class="list">${await elsHtml(parked, o)}</div>` : ''}
     ${done.length ? `<div class="sep">Kész <button class="ghost" data-act="cleardone" style="font-size:12px;padding:2px 6px;color:var(--txt3)">🗑 készek törlése</button></div><div class="list">${await elsHtml(done, o)}</div>` : ''}`;
@@ -1117,8 +1155,7 @@ async function openMenu(id, { onClosed = null } = {}) {
   let after = null;                         // a menü bezárása után futó lépés (pl. időzítés ablak)
   let gone = false;
   const head = entry
-    ? (isRow ? `<textarea data-f="title" rows="2" class="ttl" placeholder="Sor szövege">${esc(it.title)}</textarea>`
-      : `<input data-f="title" class="ttl" value="${esc(it.title)}" placeholder="Cím">`)
+    ? `<textarea data-f="title" rows="2" class="ttl" placeholder="${isRow ? 'Sor szövege' : 'Cím'}">${esc(it.title)}</textarea>`
     : `<span>${elLabel(it)}</span>`;
   const where = `📁 ${esc(pageLabel(p))}${parent ? ` › 📄 ${esc(parent.title || '(üres)')}` : ''}${it.lk ? ' · 🔒 zárt' : ''}`;
   const btn = (act, ic, label, sub = '') => `<button class="mi" data-act="${act}"><span class="mii">${ic}</span><span class="mil">${label}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
@@ -1139,7 +1176,7 @@ async function openMenu(id, { onClosed = null } = {}) {
   const saveTitle = async () => {
     if (gone || !entry) return;
     const f = mq(m, '[data-f=title]');
-    const v = f ? (isRow ? f.value.replace(/\s+$/, '') : f.value.trim()) : t0;
+    const v = f ? f.value.replace(/^\s*\n/, '').replace(/\s+$/, '') : t0;
     if (v === t0) return;
     it.title = v; t0 = v;
     await saveItem(it);
@@ -1227,9 +1264,9 @@ async function addOfKind(k, pid, parent, pos, text = '') {
   const lk = parent ? !!num(await qVal('SELECT lk FROM items WHERE id = ?', [parent]), 0) : false;
   if (lk && !SEC.isUnlocked() && !(await unlockFlow())) return false;
   if (k === 'entry') {
-    const t = text || await askText(parent ? '▫️ Új sor' : '📄 Új bejegyzés', { placeholder: parent ? 'Sor szövege' : 'Cím', multi: !!parent });
+    const t = text || await askText(parent ? '▫️ Új sor' : '📄 Új bejegyzés', { placeholder: parent ? 'Sor szövege' : 'Cím', multi: true });
     if (!t || !t.trim()) return false;
-    await newEntry(pid, parent ? t.replace(/\s+$/, '') : t.trim(), parent, pos);
+    await newEntry(pid, t.replace(/^\s*\n/, '').replace(/\s+$/, ''), parent, pos);
     if (parent) expanded.add(parent);
     await rerenderPageById(pid);
     return true;
@@ -1668,9 +1705,9 @@ function bindPager() {
           break;
         }
         case 'quick': case 'qnote': case 'qlink': case 'qimg': {
-          const inp = sec.querySelector('.quick input');
+          const inp = sec.querySelector('.quick textarea');
           const k = { quick: 'entry', qnote: 'note', qlink: 'link', qimg: 'img' }[t.dataset.act];
-          const txt = inp.value;
+          const txt = inp.value.replace(/\s+$/, '');
           if (k === 'entry' && !txt.trim()) { inp.focus(); break; }
           if (k !== 'img') inp.value = '';
           await addOfKind(k, pid, null, 'end', k === 'img' ? '' : txt);   // a végére kerül, és odagörget
@@ -1703,12 +1740,106 @@ function bindPager() {
       }
     } catch (er) { toast('❌ ' + errText(er), 4000); }
   });
-  pager.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && e.target.closest('.quick')) { e.preventDefault(); e.target.closest('.quick').querySelector('[data-act=quick]').click(); }
+  // a beviteli mezők (Új bejegyzés…, Új sor…) gépelés közben a tartalomhoz nőnek; az Enter új sort kezd
+  pager.addEventListener('input', e => {
+    const ta = e.target;
+    if (!ta.matches || !ta.matches('.quick textarea, .addrow textarea')) return;
+    ta.style.height = 'auto';
+    ta.style.height = `${Math.min(ta.scrollHeight + 2, 200)}px`;
   });
 }
 
 $('fab').onclick = () => newMenu();
+
+// ── 🔍 keresés ────────────────────────────────────────────────────────────────
+/** Kisbetűs, ékezet nélküli alak – karakterenként, hogy a találat helye visszakereshető legyen. */
+const normCh = ch => { const n = ch.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); return n.length === 1 ? n : ch; };
+function prepText(text) {
+  const chars = [...text];
+  const nch = chars.map(normCh);
+  const offs = [];
+  let o = 0;
+  for (const c of nch) { offs.push(o); o += c.length; }
+  return { chars, offs, norm: nch.join('') };
+}
+/** Részlet a találat körül, kiemeléssel. */
+function snippet(d, k, qlen) {
+  let ci = 0;
+  while (ci + 1 < d.offs.length && d.offs[ci + 1] <= k) ci++;
+  let cj = ci;
+  while (cj < d.offs.length && d.offs[cj] < k + qlen) cj++;
+  const a = Math.max(0, ci - 30), b = Math.min(d.chars.length, cj + 60);
+  const s = t => esc(t.join('')).replace(/\n/g, ' ⏎ ');
+  return `${a > 0 ? '…' : ''}${s(d.chars.slice(a, ci))}<mark>${s(d.chars.slice(ci, cj))}</mark>${s(d.chars.slice(cj, b))}${b < d.chars.length ? '…' : ''}`;
+}
+
+async function openSearch() {
+  // PIN nélkül csak abban keres, ami látszik: zárt oldal és zárt tartalom kimarad (a zárt bejegyzés címe látszik, abban keres)
+  const all = await openAll(await q(`SELECT ${ICOLS} FROM items ORDER BY sort, id`));
+  const byId = new Map(all.map(x => [x.id, x]));
+  const pIdx = new Map(pages.map((p, i) => [p.id, i]));
+  const idx = [];
+  for (const it of all) {
+    const p = pageById(it.page_id);
+    if (!p || pageClosed(p)) continue;
+    const par = it.parent_id ? byId.get(it.parent_id) : null;
+    if (it.parent_id && (!par || par.hidden || it.hidden)) continue;
+    if (it.hidden && !isEntry(it)) continue;
+    const parts = [];
+    if (isEntry(it)) parts.push(it.title);
+    if (!it.hidden && it.kind === 'note') parts.push(it.note);
+    if (!it.hidden && it.kind === 'link') for (const l of it.links) parts.push(l.name, l.url);
+    const text = parts.filter(Boolean).join('  ·  ');
+    if (!text.trim()) continue;
+    idx.push({ it, p, par, d: prepText(text), order: [pIdx.get(p.id), par ? par.sort : it.sort, par ? it.sort : -1] });
+  }
+  idx.sort((a, b) => a.order[0] - b.order[0] || a.order[1] - b.order[1] || a.order[2] - b.order[2]);
+
+  const m = modal('🔍 Keresés', `<input data-f="q" placeholder="Keresés (legalább 3 betű)…" enterkeyhint="search" autocomplete="off">
+    <div class="sres" data-res><p class="hint">Írj legalább 3 karaktert. Az ékezet és a kis-/nagybetű nem számít.${SEC.isUnlocked() ? '' : ' A zárt tartalomban csak feloldás után keres.'}</p></div>`, { full: true });
+  const inp = mq(m, '[data-f=q]');
+  const res = mq(m, '[data-res]');
+  const icon = it => (isEntry(it) ? (it.parent_id ? '▫️' : '📄') : EL[it.kind].icon);
+  let found = [];
+  const draw = () => {
+    const qs = inp.value.trim();
+    if ([...qs].length < 3) { res.innerHTML = '<p class="hint">Írj legalább 3 karaktert.</p>'; found = []; return; }
+    const qn = [...qs].map(normCh).join('');
+    found = [];
+    for (const x of idx) {
+      const k = x.d.norm.indexOf(qn);
+      if (k >= 0) found.push({ x, k });
+    }
+    const shown = found.slice(0, 100);
+    res.innerHTML = `<p class="hint">${found.length ? `${found.length} találat${found.length > shown.length ? ` (az első ${shown.length})` : ''}` : 'Nincs találat.'}</p>` +
+      shown.map(({ x, k }, i) => `<button class="sr" data-i="${i}"><span class="sri">${icon(x.it)}</span><span class="srb">
+        <span class="srt">${snippet(x.d, k, qn.length)}</span>
+        <small>${esc(pageLabel(x.p))}${x.par ? ` › ${esc(x.par.title || '(üres)')}` : ''}${x.it.done ? ' · kész' : ''}</small></span></button>`).join('');
+  };
+  let tmr = null;
+  inp.addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(draw, 120); });
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
+  res.addEventListener('click', async e => {
+    const b = e.target.closest('.sr');
+    if (!b) return;
+    const { x } = found[Number(b.dataset.i)];
+    await m.close();
+    const i = pages.findIndex(p => p.id === x.p.id);
+    if (i < 0) return;
+    if (x.par) expanded.add(x.par.id);
+    revealId = x.it.id;                         // odagörget és felvillantja
+    goTo(i + 1, false);
+    await renderPage($('pager').children[i + 1], pages[i]);
+  });
+  setTimeout(() => inp.focus(), 150);
+}
+$('btn-search').onclick = () => { if (dbOpen) openSearch(); };
+$('btn-theme').onclick = async () => {
+  if (!dbOpen) return;
+  await setS({ theme: S.theme === 'day' ? 'night' : 'day' });
+  applyTheme();
+  await renderAll();
+};
 
 // ── beállítások ───────────────────────────────────────────────────────────────
 async function openSettings() {
@@ -1725,6 +1856,9 @@ async function openSettings() {
       <div class="fld"><label>Oldalválasztó gombok magassága (képpont)</label><div class="hrow"><input type="number" min="28" max="120" data-f="tab_h" value="${esc(S.tab_h)}"><button data-save="tab_h">✔ Alkalmaz</button></div></div>
       <div class="fld"><label>Menü megnyitása: ennyi másodpercig kell nyomva tartani</label><div class="hrow"><input type="number" min="0.3" max="5" step="0.1" data-f="hold_sec" value="${esc(S.hold_sec)}"><button data-save="hold_sec">✔ Alkalmaz</button></div>
         <p class="hint">Rövid koppintás: bejegyzésnél a tartalma lenyílik / visszacsukódik, sornál a menü jön, jegyzetnél a szerkesztő, linknél a böngésző, képnél a teljes képernyő.</p></div>
+      <div class="fld"><label>☀️ Nappali háttér (hexa kód)</label><div class="hrow"><input data-f="bg_day" value="${esc(S.bg_day)}" placeholder="#f5f3ee" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.bg_day) || '#f5f3ee')};pointer-events:none"></span><button data-savehex="bg_day">✔ Alkalmaz</button></div></div>
+      <div class="fld"><label>🌙 Éjszakai háttér (hexa kód)</label><div class="hrow"><input data-f="bg_night" value="${esc(S.bg_night)}" placeholder="#101219" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.bg_night) || '#101219')};pointer-events:none"></span><button data-savehex="bg_night">✔ Alkalmaz</button></div>
+        <p class="hint">Váltás a két mód között: felül a ☀️ / 🌙 gomb. A betűk és a bejegyzések háttere a háttérhez igazodik (világos háttéren a betű fekete).</p></div>
 </div>
     <div class="sec"><h3>🔔 Alapértékek az időzítéshez</h3>
       <div class="fld"><label>Előre jelzés</label><div class="hrow"><input type="number" min="0" data-f="lv" value="${lv}"><select data-f="lu">${unitOpts(lu)}</select><button data-save="lead">✔ Alkalmaz</button></div></div>
@@ -1755,9 +1889,21 @@ async function openSettings() {
   };
   drawPages();
   m.el.addEventListener('click', async e => {
-    const t = e.target.closest('[data-save],[data-act],[data-pa]');
+    const t = e.target.closest('[data-save],[data-act],[data-pa],[data-savehex]');
     if (!t) return;
     try {
+      if (t.dataset.savehex) {
+        const k = t.dataset.savehex;
+        const v = normHex(f(k).value);
+        if (!v) { toast('Érvénytelen hexa kód (pl. #f5f3ee)'); return; }
+        await setS({ [k]: v });
+        f(k).value = v;
+        t.previousElementSibling.style.background = v;
+        applyTheme();
+        await renderAll();
+        toast('✔ Mentve');
+        return;
+      }
       if (t.dataset.save) {
         const k = t.dataset.save;
         if (k === 'lead') await setS({ def_lead: Math.max(0, num(f('lv').value, 0)) * UNIT_MIN[f('lu').value] });
@@ -1840,7 +1986,7 @@ function editPage(p) {
       pv.style.cssText = pgStyle({ bd, fg }) + ';min-width:50%';
     };
     // a többi oldal színei – ezek ✕-et kapnak, és a 🎲 gomb ezeket elkerüli
-    const used = pages.filter(x => !p || x.id !== p.id).map(pageColor).filter(Boolean);
+    const used = pages.filter(x => !p || x.id !== p.id).map(pageColorRaw).filter(Boolean);
     const drawSw = () => { mq(m, '[data-sw]').innerHTML = colorPicker(bd || fg, used); prev(); };
     drawSw();
     m.el.addEventListener('input', e => { if (e.target.dataset.f !== 'hex') prev(); });
