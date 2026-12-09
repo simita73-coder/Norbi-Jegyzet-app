@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v2.6)
+# Norbi-Jegyzet (Android, v2.7)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -6,6 +6,7 @@ Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, 
 - **🔍 Keresés:** feljön egy keresőmező; **3 karaktertől** gépelés közben jelennek meg a találatok minden oldalról (bejegyzés- és sorcímek, jegyzetek, linkek neve és címe). Az ékezet és a kis-/nagybetű nem számít („kartya” = „Kártya”). Minden találatnál látszik a típusa és hogy hol van; rákoppintva az app odaugrik, lenyitja a bejegyzést és felvillantja az elemet. PIN nélkül a zárt tartalomban és a zárt oldalakon nem keres (a zárt bejegyzés címében igen, mert az látszik).
 - **☀️ / 🌙 Nappali / éjszakai mód:** vált a világos és a sötét kinézet között (megjegyzi). Nappal minden szöveg fekete, a színek (oldalszín, véletlen színek) a kereteken és a gombokon sötétebb árnyalatban látszanak. A két háttérszín ⚙️ → 🖥 Megjelenés alatt hexa kóddal állítható; a kártyák és a betűk színe ehhez igazodik.
 - **🔓 / 🔒** – lásd Zárolás; **⚙️** – Beállítások.
+- **Keretek vastagsága:** ⚙️ → 🖥 Megjelenés: Vékony / Közepes (alap) / Vastag – minden keretre egyformán; a fejléc alatti színes vonal nem változik.
 
 ## Oldalak
 - **⏰ Visszaszámláló** (mindig az első): a legközelebbi **5** időzített bejegyzés vagy sor (a szám a ⚙️ Beállításokban állítható), vegyesen, időrendben, bármelyik oldalról. Mindegyiknél látszik, melyik oldalról jött, és a bejegyzés színét kapja.
@@ -64,13 +65,15 @@ Egy **bejegyzés alatt** ugyanezek lehetnek, szintén bármilyen sorrendben: ▫
   - 🖼 kép: teljes képernyő.
 - **Hosszú nyomás** bármelyik elemen (alapból 2 mp, ⚙️ → 🖥 Megjelenés): közben egy csík tölti ki az alját, utána feljön a **menü**:
   - felül a **cím** (bejegyzésnél, sornál rányomva átírható, bezáráskor ment),
+  - ✅ **Kész** (bejegyzés, sor) – kész jelölés; ha már kész: ↩ **Visszavonás**. Ismétlődőnél alatta a következő időpont. (A bejegyzéseken nincs kör, így a szöveg a teljes szélességet kapja.)
+  - 🗑 **Törlés** (megerősítéssel; így törölhető egy kép, link vagy jegyzet is),
   - ⏰ **Időzítés** (bejegyzés, sor),
   - 📝 / ✏ **Szerkesztés**, 🌐 **Megnyitás**, 🔍 **Teljes képernyő** (jegyzet, link, kép),
   - ➕ **Hozzáadás a bejegyzésbe** (sor, jegyzet, link, kép a végére),
   - ⤵️ **Beszúrás alá** (új elem közvetlenül ez alá),
-  - ⇄ **Áthelyezés**, 🔒 **Zárolás** (az oldalon közvetlenül lévő elemeknél), 🗑 **Törlés** (így törölhető egy kép, link vagy jegyzet is),
+  - ⇄ **Áthelyezés**, 🔒 **Zárolás** (az oldalon közvetlenül lévő elemeknél),
   - legalul, hogy hol van (oldal › bejegyzés).
-- **↕ Rendezés: BE:** a gombok (▲ ☰ ▼ ⇄) minden elem fölött, jobbra igazítva egy sorban látszanak, így a szöveg megkapja a teljes szélességet. Minden elem ▲▼ gombokkal vagy a ☰ fogantyú húzásával mozgatható (a bejegyzés a tartalmával együtt), a **⇄** gombbal áthelyezhető. Ilyenkor a képek kis bélyegképként, egyenként látszanak, és az oldal nem lapoz el véletlenül.
+- **↕ Rendezés: BE:** nincs gomb az elemeken. Bármelyik elemet **0,2 másodpercig nyomva** megfogod (kiemelkedik, a telefon röviden rezzen), és **fel-le húzhatod**; ahol elengeded, oda kerül. A képernyő szélén magától görget. Ha 0,2 mp-en belül elmozdul az ujjad, az sima görgetés. A bejegyzés a tartalmával együtt mozog; egy lenyitott bejegyzésen belül az elemek ugyanígy rendezhetők. Rendezés közben nincs hosszú nyomás menü; koppintásra a bejegyzés lenyílik. Másik helyre tenni: hosszú nyomás → ⇄ Áthelyezés (rendezés kikapcsolva).
 
 ## Áthelyezés (⇄)
 - Először az oldalt választod, utána: **📁 Közvetlenül az oldalra**, vagy **egy ottani bejegyzés alá**. Mindkét esetben a végére kerül.

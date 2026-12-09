@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions } from './notif.js';
 
-const VERSION = '2.6';
+const VERSION = '2.7';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -28,8 +28,14 @@ const blobUrls = new Set();
 const DEFAULTS = {
   cd_count: '5', red_hours: '24', def_lead: '1440', def_renotify: '120', backup_keep: '7',
   cd_mode: 'mix', last_backup: '0', tab_h: '46', img_h: '45', hold_sec: '2', lock_min: '10',
-  theme: 'night', bg_day: '#f5f3ee', bg_night: '#101219',
+  theme: 'night', bg_day: '#f5f3ee', bg_night: '#101219', border_w: 'mid',
 };
+/**
+ * Keretek vastagsága: vékony = a régi vékony (1 px), vastag = a régi vastag (2 px), közepes = a kettő között.
+ * A Chrome a keretvastagságot egész képpontra kerekíti (1,5 → 1), ezért a közepes = 1 px keret + egy fél képpontos,
+ * ugyanolyan színű árnyék körülötte (--bwx).
+ */
+const BORDER_W = { thin: ['1px', '0px'], mid: ['1px', '0.5px'], thick: ['2px', '0px'] };
 const DEFAULT_PAGES = [['✅', 'Tenni'], ['🛒', 'Venni'], ['🗂', 'Adataim'], ['🎂', 'Szülinap']];
 
 // Elemtípusok: '' = 📄 bejegyzés (oldalon) / ▫️ sor (bejegyzés alatt) – csak ezeken van pipa és időzítés
@@ -78,6 +84,9 @@ function applyCssVars() {
   document.documentElement.style.setProperty('--tab-h', Math.max(28, num(S.tab_h, 46)) + 'px');
   document.documentElement.style.setProperty('--hold', Math.max(0.3, num(S.hold_sec, 2)) + 's');
   document.documentElement.style.setProperty('--img-h', Math.max(30, Math.min(90, num(S.img_h, 45))) + 'vh');
+  const [bw, bwx] = BORDER_W[S.border_w] || BORDER_W.mid;
+  document.documentElement.style.setProperty('--bw', bw);
+  document.documentElement.style.setProperty('--bwx', bwx);
   applyTheme();
 }
 
@@ -485,7 +494,7 @@ function cdHtml(it, big = false) {
   return `<span class="cd ${cls}${big ? ' cdbig' : ''}" data-due="${it.due}">${esc(countdownText(it.due, S.cd_mode, now))}</span>`;
 }
 const recText = it => (it.recur ? ` · ↻ ${it.recur === 'ndays' ? `${it.recur_n} naponta` : RECUR_LABEL[it.recur]}` : '');
-const pgStyle = p => (p ? [safeColor(p.bd) ? `border-color:${tc(p.bd)};border-width:2px` : '', safeColor(p.fg) ? `color:${tc(p.fg)}` : ''].filter(Boolean).join(';') : '');
+const pgStyle = p => (p ? [safeColor(p.bd) ? `border-color:${tc(p.bd)};--bcol:${tc(p.bd)}` : '', safeColor(p.fg) ? `color:${tc(p.fg)}` : ''].filter(Boolean).join(';') : '');
 const colCls = c => (c ? ' col' : '');
 const colVar = c => (c ? ` style="--ic:${c}"` : '');
 /** Egyetlen színválasztó (keret és betű ugyanaz) az oldalakhoz: paletta + hexa kód mező. */
@@ -518,16 +527,13 @@ function expBtn(it, c) {
   if (!parts.length && !open) return '';
   return `<button class="exp" data-act="exp">${open ? '▾' : '▸'} ${parts.join(' · ') || 'üres'}</button>`;
 }
-function mvHtml(o, canSort) {
-  if (!o.sorting) return '';
-  return `<div class="mv">${canSort ? '<button data-act="up">▲</button><span class="handle" data-act="drag">☰</span><button data-act="dn">▼</button>' : ''}<button data-act="move">⇄</button></div>`;
-}
+/** Rendezéskor nincs gomb: 0,2 mp nyomásra megfogható és húzható az elem (lásd bindPager). */
+const mvHtml = () => '';
 
 /** 📄 Bejegyzés vagy ▫️ sor. o: {sorting, cc (a bejegyzés alatti darabszámok), sub (sor), col} */
 function entryHtml(it, o) {
   const parked = isParked(it);
   return `<div class="row el${o.sub ? ' sub' : ''}${it.done ? ' done' : ''}${parked ? ' parked' : ''}${colCls(o.col)}" data-id="${it.id}"${it.lk ? ' data-lk="1"' : ''}${colVar(o.col)}>
-    <button class="chk" data-act="chk">✓</button>
     <div class="body" data-act="${o.sub ? 'menu' : 'tap'}" data-hold><div class="t">${esc(it.title || '(üres)')}${!o.sub && it.olk ? ' <span class="lkm">🔒</span>' : ''}</div>${dueLine(it)}${o.sub ? '' : expBtn(it, o.cc)}</div>
     ${o.sorting && !it.done ? mvHtml(o, !parked) : ''}
   </div>`;
@@ -682,7 +688,7 @@ async function renderHome(sec) {
     const parked = isParked(it);
     const pt = await parentTitle(it);
     const c = await homeColor(it);
-    html += `<div class="crow${c ? ' colored' : ''}" data-id="${it.id}" style="${c ? `border-color:${c};border-width:2px;color:${c}` : ''}">
+    html += `<div class="crow${c ? ' colored' : ''}" data-id="${it.id}" style="${c ? `border-color:${c};--bcol:${c};color:${c}` : ''}">
         <div data-act="cdmode">${cdHtml(it, true)}</div>
         <div class="ct" data-act="open">${pt ? `<span class="pt2">${esc(pt)} ›</span> ` : ''}${esc(it.title || '(üres)')}</div>
         <div class="cm" data-act="open"><span>${esc(fmtDateTime(it.due))}</span>${p ? `<span class="chip">${esc(pageLabel(p))}</span>` : ''}${it.recur ? '<span class="chip">↻</span>' : ''}${parked ? '<span class="chip next">kész ebben a körben</span>' : ''}</div>
@@ -1160,6 +1166,13 @@ async function openMenu(id, { onClosed = null } = {}) {
   const where = `📁 ${esc(pageLabel(p))}${parent ? ` › 📄 ${esc(parent.title || '(üres)')}` : ''}${it.lk ? ' · 🔒 zárt' : ''}`;
   const btn = (act, ic, label, sub = '') => `<button class="mi" data-act="${act}"><span class="mii">${ic}</span><span class="mil">${label}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
   const items = [];
+  if (entry) {
+    if (it.done) items.push(btn('done', '↩', 'Visszavonás', 'a kész jelölés visszavonása'));
+    else if (isParked(it)) items.push(btn('done', '↩', 'Visszavonás', 'kész ebben a körben – visszaállítja az előző időpontot'));
+    else if (it.recur && it.due) items.push(btn('done', '✅', 'Kész', `következő: ${esc(fmtDateTime(nextDue(it.due, it.recur, it.recur_n, Date.now(), it.anchor_day)))}`));
+    else items.push(btn('done', '✅', 'Kész'));
+  }
+  items.push(btn('del', '🗑', 'Törlés'));
   if (entry) items.push(btn('time', '⏰', 'Időzítés', it.due ? `${esc(fmtDateTime(it.due))}${recText(it)}` : 'nincs'));
   if (it.kind === 'note') items.push(btn('note', '📝', 'Jegyzet szerkesztése'));
   if (it.kind === 'link') items.push(btn('url', '🌐', 'Megnyitás a böngészőben', esc(shortUrl((it.links[0] || {}).url))), btn('link', '✏', 'Link szerkesztése'));
@@ -1172,7 +1185,6 @@ async function openMenu(id, { onClosed = null } = {}) {
     const pl = p && p.plk ? ' (az egész oldal is zárolva van)' : '';
     items.push(btn('lock', it.olk ? '🔓' : '🔒', it.olk ? 'Zárolás megszüntetése' : 'Zárolás', (it.olk ? '' : sub) + pl));
   }
-  items.push(btn('del', '🗑', 'Törlés'));
   const saveTitle = async () => {
     if (gone || !entry) return;
     const f = mq(m, '[data-f=title]');
@@ -1196,6 +1208,12 @@ async function openMenu(id, { onClosed = null } = {}) {
     try {
       if (b.dataset.act !== 'del') await saveTitle();
       switch (b.dataset.act) {
+        case 'done': {
+          await toggleDone(it);
+          gone = true;
+          await m.close();
+          break;
+        }
         case 'time': after = () => openTimer(it.id, { onClosed }); await m.close(); break;
         case 'note': after = () => openNoteEditor({ id: it.id }); await m.close(); break;
         case 'link': after = () => openLinkEditor({ id: it.id }); await m.close(); break;
@@ -1603,7 +1621,7 @@ function bindPager() {
   const endHold = () => { if (hold) { clearTimeout(hold.t); hold.box.classList.remove('holding'); hold = null; } };
   pager.addEventListener('pointerdown', e => {
     const b = e.target.closest('[data-hold]');
-    if (!b || e.target.closest('.exp')) return;
+    if (!b || e.target.closest('.exp') || e.target.closest('.page.sorting')) return;   // rendezés közben nincs menü, csak húzás
     const el = b.closest('[data-id]');
     if (!el) return;
     endHold();
@@ -1623,13 +1641,92 @@ function bindPager() {
   pager.addEventListener('scroll', endHold, true);
   pager.addEventListener('contextmenu', e => { if (e.target.closest('[data-hold]')) e.preventDefault(); });
 
+  // ── rendezés húzással: 0,2 mp nyomás után az elem megfogható és fel-le húzható ──
+  let sd = null;
+  const SORT_HOLD = 200;
+  const sdEnd = async apply => {
+    const d = sd;
+    sd = null;
+    if (!d) return;
+    clearTimeout(d.t);
+    cancelAnimationFrame(d.raf);
+    if (!d.grabbed) return;
+    d.units.forEach(u => { u.style.transform = ''; u.style.transition = ''; });
+    d.unit.classList.remove('drag');
+    suppressClick = { t: Date.now(), el: d.unit };
+    if (apply && d.to !== d.from) {
+      const ids = listIds(d.list);
+      const [x] = ids.splice(d.from, 1);
+      ids.splice(d.to, 0, x);
+      await persistOrderIds(ids);
+      await renderPage(d.sec, pageById(Number(d.sec.dataset.pid)));
+    }
+  };
+  const sdMove = () => {
+    const d = sd;
+    const dy = d.y - d.y0 + (d.sec.scrollTop - d.s0);
+    d.unit.style.transform = `translateY(${dy}px)`;
+    const c = d.tops[d.from].top + d.tops[d.from].h / 2 + dy;
+    let to = d.from;
+    for (let i = d.from + 1; i < d.units.length; i++) if (c > d.tops[i].top + d.tops[i].h / 2) to = i;
+    for (let i = d.from - 1; i >= 0; i--) if (c < d.tops[i].top + d.tops[i].h / 2) to = i;
+    d.to = to;
+    d.units.forEach((u, i) => {
+      if (i === d.from) return;
+      let s = 0;
+      if (d.from < to && i > d.from && i <= to) s = -d.H;
+      if (d.from > to && i >= to && i < d.from) s = d.H;
+      u.style.transform = s ? `translateY(${s}px)` : '';
+    });
+  };
+  const sdScroll = () => {                 // a képernyő szélén magától görget
+    const d = sd;
+    if (!d || !d.grabbed) return;
+    const r = d.sec.getBoundingClientRect();
+    const edge = 70;
+    let v = 0;
+    if (d.y < r.top + edge) v = -Math.ceil((r.top + edge - d.y) / 6);
+    else if (d.y > r.bottom - edge) v = Math.ceil((d.y - (r.bottom - edge)) / 6);
+    if (v) { d.sec.scrollTop += v; sdMove(); }
+    d.raf = requestAnimationFrame(sdScroll);
+  };
   pager.addEventListener('pointerdown', e => {
-    const h = e.target.closest('[data-act=drag]');
-    if (!h) return;
-    e.preventDefault();
-    const sec = h.closest('.page');
-    startDrag(h.closest('[data-list]'), h.closest('.el'), e, () => renderPage(sec, pageById(Number(sec.dataset.pid))));
+    const sec = e.target.closest('.page.sorting');
+    if (!sec || e.target.closest('.exp,button,textarea,input,.ph,.quick,.addrow')) return;
+    const el = e.target.closest('.el');
+    if (!el) return;
+    const unit = el.parentElement.classList.contains('blk') ? el.parentElement : el;
+    const list = unit.parentElement;
+    if (!list || !list.matches('[data-list]')) return;       // a kész elemek nem rendezhetők
+    sdEnd(false);
+    sd = { sec, unit, list, x0: e.clientX, y0: e.clientY, y: e.clientY, grabbed: false };
+    sd.t = setTimeout(() => {
+      const d = sd;
+      if (!d) return;
+      d.grabbed = true;
+      d.units = [...list.children].filter(c => c.matches('.blk,.el'));
+      d.from = d.to = d.units.indexOf(unit);
+      d.s0 = sec.scrollTop;
+      d.tops = d.units.map(u => { const r = u.getBoundingClientRect(); return { top: r.top + sec.scrollTop, h: r.height }; });
+      const gap = d.units.length > 1 ? d.tops[1].top - d.tops[0].top - d.tops[0].h : 8;
+      d.H = d.tops[d.from].h + gap;
+      d.units.forEach(u => { if (u !== unit) u.style.transition = 'transform .15s'; });
+      unit.classList.add('drag');
+      try { if (navigator.vibrate) navigator.vibrate(15); } catch { /* nem végzetes */ }
+      d.raf = requestAnimationFrame(sdScroll);
+    }, SORT_HOLD);
   });
+  pager.addEventListener('pointermove', e => {
+    if (!sd) return;
+    sd.y = e.clientY;
+    if (!sd.grabbed) { if (Math.hypot(e.clientX - sd.x0, e.clientY - sd.y0) > 8) sdEnd(false); return; }   // görgetés
+    sdMove();
+  });
+  pager.addEventListener('pointerup', () => sdEnd(true));
+  pager.addEventListener('pointercancel', () => sdEnd(true));
+  // húzás közben a lap ne görögjön az ujjal együtt
+  pager.addEventListener('touchmove', e => { if (sd && sd.grabbed) e.preventDefault(); }, { passive: false });
+  pager.addEventListener('contextmenu', e => { if (sd) e.preventDefault(); });
 
   pager.addEventListener('click', async e => {
     if (suppressClick) {                     // a hosszú nyomás utáni „click” ugyanazon az elemen ne fusson le
@@ -1856,6 +1953,9 @@ async function openSettings() {
       <div class="fld"><label>Oldalválasztó gombok magassága (képpont)</label><div class="hrow"><input type="number" min="28" max="120" data-f="tab_h" value="${esc(S.tab_h)}"><button data-save="tab_h">✔ Alkalmaz</button></div></div>
       <div class="fld"><label>Menü megnyitása: ennyi másodpercig kell nyomva tartani</label><div class="hrow"><input type="number" min="0.3" max="5" step="0.1" data-f="hold_sec" value="${esc(S.hold_sec)}"><button data-save="hold_sec">✔ Alkalmaz</button></div>
         <p class="hint">Rövid koppintás: bejegyzésnél a tartalma lenyílik / visszacsukódik, sornál a menü jön, jegyzetnél a szerkesztő, linknél a böngésző, képnél a teljes képernyő.</p></div>
+      <div class="fld"><label>Keretek vastagsága</label><div class="hrow">${[['thin', 'Vékony'], ['mid', 'Közepes'], ['thick', 'Vastag']].map(([k, l]) =>
+    `<button data-bw="${k}"${(S.border_w || 'mid') === k ? ' class="pri"' : ''}>${l}</button>`).join('')}</div>
+        <p class="hint">Minden keretre vonatkozik (bejegyzések, gombok, mezők); a fejléc alatti színes vonal nem változik.</p></div>
       <div class="fld"><label>☀️ Nappali háttér (hexa kód)</label><div class="hrow"><input data-f="bg_day" value="${esc(S.bg_day)}" placeholder="#f5f3ee" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.bg_day) || '#f5f3ee')};pointer-events:none"></span><button data-savehex="bg_day">✔ Alkalmaz</button></div></div>
       <div class="fld"><label>🌙 Éjszakai háttér (hexa kód)</label><div class="hrow"><input data-f="bg_night" value="${esc(S.bg_night)}" placeholder="#101219" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.bg_night) || '#101219')};pointer-events:none"></span><button data-savehex="bg_night">✔ Alkalmaz</button></div>
         <p class="hint">Váltás a két mód között: felül a ☀️ / 🌙 gomb. A betűk és a bejegyzések háttere a háttérhez igazodik (világos háttéren a betű fekete).</p></div>
@@ -1889,9 +1989,15 @@ async function openSettings() {
   };
   drawPages();
   m.el.addEventListener('click', async e => {
-    const t = e.target.closest('[data-save],[data-act],[data-pa],[data-savehex]');
+    const t = e.target.closest('[data-save],[data-act],[data-pa],[data-savehex],[data-bw]');
     if (!t) return;
     try {
+      if (t.dataset.bw) {
+        await setS({ border_w: t.dataset.bw });
+        applyCssVars();
+        m.el.querySelectorAll('[data-bw]').forEach(b => b.classList.toggle('pri', b === t));
+        return;
+      }
       if (t.dataset.savehex) {
         const k = t.dataset.savehex;
         const v = normHex(f(k).value);
