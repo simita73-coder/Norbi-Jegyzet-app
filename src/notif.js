@@ -7,13 +7,19 @@
 // így a sorozat mindig friss (a telefon újraindítása után a plugin magától visszaállítja a beütemezetteket).
 
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { N } from './native.js';
 import { fmtDateTime, countdownText } from './util.js';
 
 export const CHANNEL = 'jegyzet_ertesites';
+// Hangfelvételes bejegyzés: a szöveges értesítés csengőhang nélküli csatornán jön, a felvételt a natív VoiceService
+// játssza le ugyanazokban az időpontokban (ébresztő hangerőn, lenémított telefonon is).
+let VOICE_CHANNEL = 'jegyzet_hangos';
+const VOICE_PER_ITEM = 12;   // hangos időpontok bejegyzésenként előre
+const VOICE_TOTAL = 120;
 export const ACTION_TYPE = 'JEGYZET';
 const SLOTS = 50;            // azonosító-sáv bejegyzésenként
 const PER_ITEM = 24;         // legfeljebb ennyi jelzés bejegyzésenként előre beütemezve
-const TOTAL_MAX = 400;       // az Android ~500 időzítőt enged egy appnak
+const TOTAL_MAX = 360;       // az Android ~500 időzítőt enged egy appnak (a hangos időpontoknak is kell hely)
 const HORIZON = 120 * 86400e3;   // ennél távolabbi első jelzést még nem ütemezünk (indításkor úgyis frissül)
 
 let ready = false;
@@ -26,6 +32,7 @@ export async function initNotifications(onAction) {
       id: CHANNEL, name: 'Emlékeztetők', description: 'A Norbi-Jegyzet időzített értesítései',
       importance: 5, visibility: 1, vibration: true, lights: true,
     });
+    try { VOICE_CHANNEL = (await N.voiceChannel()).id || VOICE_CHANNEL; } catch (e) { console.warn('Hangcsatorna:', e); }
     await LocalNotifications.registerActionTypes({
       types: [{ id: ACTION_TYPE, actions: [{ id: 'done', title: '✔ Kész' }, { id: 'open', title: 'Megnyitás' }] }],
     });
@@ -81,7 +88,7 @@ function buildOne(it, at, k) {
   const n = {
     id: it.id * SLOTS + k, title, body,
     schedule: { at: new Date(at), allowWhileIdle: true },
-    channelId: CHANNEL, actionTypeId: ACTION_TYPE, extra: { itemId: it.id },
+    channelId: it.voicePath ? VOICE_CHANNEL : CHANNEL, actionTypeId: ACTION_TYPE, extra: { itemId: it.id },
     autoCancel: true,
   };
   if (!locked && it.note) n.largeBody = body + '\n\n' + String(it.note).slice(0, 400);
@@ -94,8 +101,17 @@ async function cancelIds(ids) {
   }
 }
 
+/** Hangos időpontok beütemezése (a natív részben). */
+async function scheduleVoice(it, times) {
+  if (!it.voicePath || !times.length) return;
+  try { await N.voiceSchedule({ id: it.id, times: times.slice(0, VOICE_PER_ITEM), path: it.voicePath, title: it.title || '' }); } catch (e) { console.warn('Hang ütemezése:', e); }
+}
+/** A most szóló hangfelvétel leállítása. */
+export async function stopVoice() { try { await N.voiceStop(); } catch { /* nem szólt */ } }
+
 /** Egy bejegyzés sorozatának törlése (pl. kipipáláskor, törléskor). */
 export async function cancelItem(itemId) {
+  try { await N.voiceCancel({ id: itemId }); } catch { /* nincs hang */ }
   if (!ready) return;
   try {
     const ids = [];
@@ -113,6 +129,7 @@ export async function rescheduleItem(it) {
   try {
     await LocalNotifications.schedule({ notifications: times.map((t, k) => buildOne(it, t, k)) });
   } catch (e) { console.warn('Ütemezési hiba:', e); }
+  await scheduleVoice(it, times);
 }
 
 /** Minden értesítés újraütemezése (indításkor, visszatéréskor). items: az időzített, nem kész bejegyzések. */
@@ -129,6 +146,14 @@ export async function rescheduleAll(items) {
   const list = all.slice(0, TOTAL_MAX).map(x => buildOne(x.it, x.t, x.k));
   for (let i = 0; i < list.length; i += 100) {
     try { await LocalNotifications.schedule({ notifications: list.slice(i, i + 100) }); } catch (e) { console.warn('Ütemezési hiba:', e); }
+  }
+  try { await N.voiceCancelAll(); } catch { /* nincs hang */ }
+  let vcount = 0;
+  for (const it of items.filter(x => x.voicePath)) {
+    if (vcount >= VOICE_TOTAL) break;
+    const ts = fireTimes(it, now).slice(0, Math.min(VOICE_PER_ITEM, VOICE_TOTAL - vcount));
+    vcount += ts.length;
+    await scheduleVoice(it, ts);
   }
   return list.length;
 }

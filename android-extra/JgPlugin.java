@@ -691,6 +691,69 @@ public class JgPlugin extends Plugin {
         }
     }
 
+    // ------------------------------------------------------------------ Hangos emlékeztető (VoiceAlarm / VoiceService)
+
+    /** Bejegyzés hangos időpontjai: id, times (ms tömb), path (a Hangok mappában), title. */
+    @PluginMethod
+    public void voiceSchedule(PluginCall call) {
+        try {
+            Integer id = call.getInt("id");
+            JSArray ts = call.getArray("times");
+            String path = call.getString("path", "");
+            if (id == null || ts == null || !VoiceAlarm.allowedPath(path)) {
+                call.reject("Hibás adat vagy nem létező hangfájl: " + path);
+                return;
+            }
+            long[] times = new long[ts.length()];
+            for (int i = 0; i < times.length; i++) {
+                times[i] = ts.getLong(i);
+            }
+            VoiceAlarm.schedule(getContext(), id, times, path, call.getString("title", ""));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(msg(e));
+        }
+    }
+
+    @PluginMethod
+    public void voiceCancel(PluginCall call) {
+        Integer id = call.getInt("id");
+        if (id != null) {
+            VoiceAlarm.cancel(getContext(), id);
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void voiceCancelAll(PluginCall call) {
+        VoiceAlarm.cancelAll(getContext());
+        call.resolve();
+    }
+
+    /** A most szóló felvétel leállítása (pl. kipipáláskor). */
+    @PluginMethod
+    public void voiceStop(PluginCall call) {
+        try {
+            getContext().stopService(new Intent(getContext(), VoiceService.class));
+        } catch (Exception e) {
+            // nem futott
+        }
+        call.resolve();
+    }
+
+    /** A hangos bejegyzések szöveges értesítésének csatornája (csengőhang nélkül). */
+    @PluginMethod
+    public void voiceChannel(PluginCall call) {
+        try {
+            VoiceAlarm.ensureQuietChannel(getContext());
+            JSObject r = new JSObject();
+            r.put("id", VoiceAlarm.QUIET_CHANNEL);
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject(msg(e));
+        }
+    }
+
     // ------------------------------------------------------------------ Android Keystore (biztonsági chip)
 
     private SecretKey ksKey(boolean create) throws Exception {

@@ -8,9 +8,9 @@ import {
   CD_MODES, CD_LABEL, countdownText, urgencyClass, fmtMinutes, fmtEvery, splitMinutes, UNIT_MIN, uid, extractUrls, HOUR,
 } from './util.js';
 import * as SEC from './crypto.js';
-import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions } from './notif.js';
+import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '2.7';
+const VERSION = '2.8';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -60,7 +60,34 @@ const ICONS = ('✅ 📝 🛒 🗂 🎂 ⏰ 📅 📞 📱 💻 🖥 💳 💰 �
   .split(' ').filter(Boolean);
 
 const ICOLS = 'id, page_id, title, note, links, images, enc, due_at, lead_min, renotify_min, recur, recur_n, anchor_day, ' +
-  'done, done_at, parked_until, sort, created, updated, parent_id, kind, shown, fg, bd, lk, olk';
+  'done, done_at, parked_until, sort, created, updated, parent_id, kind, shown, fg, bd, lk, olk, voice';
+
+// ── hangfelvételek (Norbi/Jegyzet/Hangok) ──────────────────────────────────────
+const AUDIO_EXT = ['m4a', 'mp3', 'wav', 'ogg', 'oga', 'opus', 'aac', 'amr', '3gp', 'flac', 'webm', 'mp4'];
+/** Név-összevetéshez: kisbetű, ékezet nélkül, minden nem betű/szám szóköz („Gyógyszer-Nebivolol” = „gyogyszer nebivolol”). */
+const voiceKey = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+let voiceIdx = { files: new Set(), byKey: new Map() };
+/** A Hangok mappa tartalma: fájlnevek és cím szerinti kereső. */
+async function loadVoiceIdx() {
+  const files = new Set(), byKey = new Map();
+  try {
+    for (const f of (await N.listFiles({ dir: P.voice })).files || []) {
+      const m = /^(.*)\.([^.]+)$/.exec(f.name);
+      if (!m || !AUDIO_EXT.includes(m[2].toLowerCase())) continue;
+      files.add(f.name);
+      const k = voiceKey(m[1]);
+      if (k && !byKey.has(k)) byKey.set(k, f.name);
+    }
+  } catch (e) { console.warn('Hangok mappa:', e); }
+  voiceIdx = { files, byKey };
+  return voiceIdx;
+}
+/** A bejegyzés hangfájlja: a csatolt (it.voice), vagy ha nincs, a címmel azonos nevű. Visszatérés: fájlnév vagy ''. */
+function voiceOf(it) {
+  if (!isEntry(it)) return '';
+  if (it.voice && voiceIdx.files.has(it.voice)) return it.voice;
+  return voiceIdx.byKey.get(voiceKey(it.title)) || '';
+}
 
 // ── apróságok ─────────────────────────────────────────────────────────────────
 function toast(msg, ms = 2200) {
@@ -219,6 +246,8 @@ async function openDb() {
     await exec('UPDATE items SET olk = lk');
   }
   if (!(await q('PRAGMA table_info(pages)')).some(r => r[1] === 'plk')) await exec('ALTER TABLE pages ADD COLUMN plk INTEGER DEFAULT 0');
+  // v2.8: csatolt hangfelvétel (fájlnév a Hangok mappában)
+  if (!(await q('PRAGMA table_info(items)')).some(r => r[1] === 'voice')) await exec("ALTER TABLE items ADD COLUMN voice TEXT DEFAULT ''");
   if (num(await qVal('SELECT COUNT(*) FROM pages WHERE locked = 1'), 0) > 0) {
     // a régi zárt oldalak tartalma titkosítva marad, amíg egyszer meg nem adod a PIN-t – utána nyitott lesz
     try { await doBackup(false); } catch (e) { console.warn('Frissítés előtti mentés:', e); }
@@ -256,13 +285,13 @@ async function loadPages() {
 
 function rowToItem(r) {
   const [id, page_id, title, note, links, images, enc, due_at, lead_min, renotify_min, recur, recur_n, anchor_day,
-    done, done_at, parked_until, sort, created, updated, parent_id, kind, , fg, bd, lk, olk] = r;
+    done, done_at, parked_until, sort, created, updated, parent_id, kind, , fg, bd, lk, olk, voice] = r;
   let L = [], I = [];
   try { L = JSON.parse(links || '[]'); } catch { L = []; }
   try { I = JSON.parse(images || '[]'); } catch { I = []; }
   return { id, page_id, title: title || '', note: note || '', links: normLinks(L), images: Array.isArray(I) ? I : [], enc: enc || '', due: due_at || null,
     lead_min, renotify_min, recur: recur || '', recur_n: recur_n || 1, anchor_day, done: !!done, done_at, parked_until, sort: sort || 0,
-    created, updated, parent_id: parent_id || null, kind: kind || '', fg: fg || '', bd: bd || '', lk: !!lk, olk: !!olk };
+    created, updated, parent_id: parent_id || null, kind: kind || '', fg: fg || '', bd: bd || '', lk: !!lk, olk: !!olk, voice: voice || '' };
 }
 const normLinks = L => (Array.isArray(L) ? L : []).map(l => (typeof l === 'string' ? { url: l, name: '' } : { url: l.url || '', name: l.name || '' })).filter(l => l.url);
 
@@ -310,9 +339,9 @@ async function saveItem(it) {
   const now = Date.now();
   if (it.hidden) {                                   // nincs feloldva: csak a nem titkos mezők változhatnak
     await run(`UPDATE items SET page_id=?, due_at=?, lead_min=?, renotify_min=?, recur=?, recur_n=?, anchor_day=?, done=?, done_at=?,
-        parked_until=?, sort=?, updated=?, parent_id=?, fg=?, bd=?, olk=? WHERE id=?`,
+        parked_until=?, sort=?, updated=?, parent_id=?, fg=?, bd=?, olk=?, voice=? WHERE id=?`,
     [it.page_id, it.due, it.lead_min, it.renotify_min, it.recur, it.recur_n, it.anchor_day, it.done ? 1 : 0, it.done_at,
-      it.parked_until, it.sort, now, it.parent_id, safeColor(it.fg), safeColor(it.bd), it.olk ? 1 : 0, it.id]);
+      it.parked_until, it.sort, now, it.parent_id, safeColor(it.fg), safeColor(it.bd), it.olk ? 1 : 0, it.voice || '', it.id]);
     return;
   }
   let title = it.title, note = it.note, links = JSON.stringify(it.links || []), images = JSON.stringify(it.images || []), enc = '';
@@ -323,10 +352,10 @@ async function saveItem(it) {
     note = ''; links = '[]'; images = '[]';
   }
   await run(`UPDATE items SET page_id=?, title=?, note=?, links=?, images=?, enc=?, due_at=?, lead_min=?, renotify_min=?,
-      recur=?, recur_n=?, anchor_day=?, done=?, done_at=?, parked_until=?, sort=?, updated=?, parent_id=?, kind=?, fg=?, bd=?, lk=?, olk=? WHERE id=?`,
+      recur=?, recur_n=?, anchor_day=?, done=?, done_at=?, parked_until=?, sort=?, updated=?, parent_id=?, kind=?, fg=?, bd=?, lk=?, olk=?, voice=? WHERE id=?`,
   [it.page_id, title, note, links, images, enc, it.due, it.lead_min, it.renotify_min, it.recur, it.recur_n, it.anchor_day,
     it.done ? 1 : 0, it.done_at, it.parked_until, it.sort, now, it.parent_id, it.kind || '',
-    safeColor(it.fg), safeColor(it.bd), it.lk ? 1 : 0, it.olk ? 1 : 0, it.id]);
+    safeColor(it.fg), safeColor(it.bd), it.lk ? 1 : 0, it.olk ? 1 : 0, it.voice || '', it.id]);
 }
 
 /**
@@ -434,10 +463,12 @@ async function parentTitle(it) {
 async function notifInfo(it) {
   const p = pageById(it.page_id);
   const pt = await parentTitle(it);
+  const v = voiceOf(it);
   return { id: it.id, due: it.due, lead: lead(it), renotify: renot(it), done: it.done, title: pt ? `${pt} › ${it.title}` : it.title, note: '',
-    pageName: pageLabel(p), lockedHidden: false };
+    pageName: pageLabel(p), lockedHidden: false, voicePath: v ? `${P.voice}/${v}` : '' };
 }
 async function resyncAll() {
+  await loadVoiceIdx();
   const items = (await q(`SELECT ${ICOLS} FROM items WHERE due_at IS NOT NULL AND done = 0 AND kind = ''`)).map(rowToItem);   // zárt bejegyzés: csak a nyílt cím kell
   const pids = [...new Set(items.filter(i => i.parent_id).map(i => i.parent_id))];
   const titles = new Map();
@@ -448,8 +479,9 @@ async function resyncAll() {
   return rescheduleAll(items.map(it => {
     const p = pageById(it.page_id);
     const pt = titles.get(it.parent_id);
+    const v = voiceOf(it);
     return { id: it.id, due: it.due, lead: lead(it), renotify: renot(it), done: false, title: pt ? `${pt} › ${it.title}` : it.title,
-      note: '', pageName: pageLabel(p), lockedHidden: false };
+      note: '', pageName: pageLabel(p), lockedHidden: false, voicePath: v ? `${P.voice}/${v}` : '' };
   }));
 }
 
@@ -459,6 +491,7 @@ const isParked = (it, now = Date.now()) => !it.done && it.recur && it.parked_unt
 async function toggleDone(it) {
   if (!isEntry(it)) return;
   const now = Date.now();
+  const marking = !it.done && !isParked(it, now);   // kipipálás (nem visszavonás): a szóló hangfelvétel is álljon le
   if (it.done) {                                   // visszavonás
     it.done = false; it.done_at = null;
   } else if (isParked(it, now)) {                  // ismétlődő: az előző esedékesség visszaállítása
@@ -473,6 +506,7 @@ async function toggleDone(it) {
     it.done = true; it.done_at = now;
   }
   await saveItem(it);
+  if (marking) await stopVoice();
   if (it.done) await cancelItem(it.id); else await rescheduleItem(await notifInfo(it));
 }
 
@@ -510,10 +544,11 @@ const colorPicker = (cur, used = []) => {
 };
 
 function dueLine(it) {
-  if (!it.due) return '';
+  const vc = voiceOf(it) ? ' · 🔊' : '';
+  if (!it.due) return vc ? `<div class="sub">🔊 hangfelvétel</div>` : '';
   const parked = isParked(it);
-  return parked ? `<div class="sub">${cdHtml(it)}${recText(it)}</div>`
-    : `<div class="sub">${it.done ? '' : cdHtml(it) + ' · '}${esc(fmtDateTime(it.due, false))}${recText(it)}</div>`;
+  return parked ? `<div class="sub">${cdHtml(it)}${recText(it)}${vc}</div>`
+    : `<div class="sub">${it.done ? '' : cdHtml(it) + ' · '}${esc(fmtDateTime(it.due, false))}${recText(it)}${vc}</div>`;
 }
 
 /** A bejegyzés alatti tartalom összefoglalója a lenyitó gombon: „▸ 3 sor · 📝 · 🔗2 · 🖼5” */
@@ -737,6 +772,7 @@ function closePageGrid() {
 
 async function renderAll() {
   if (!dbOpen) return;
+  await loadVoiceIdx();
   const pager = $('pager');
   const want = pages.length + 1;
   while (pager.children.length < want) { const s = document.createElement('section'); s.className = 'page'; pager.appendChild(s); }
@@ -794,10 +830,12 @@ setInterval(() => {
 }, 1000);
 
 // ── modálok ───────────────────────────────────────────────────────────────────
-function modal(title, bodyHtml, { full = false, footer = '', onClose = null } = {}) {
+function modal(title, bodyHtml, { full = false, footer = '', onClose = null, ok = false } = {}) {
   const ov = document.createElement('div');
   ov.className = 'ov' + (full ? ' full' : '');
-  ov.innerHTML = `<div class="md"><div class="mh"><span class="mt">${title}</span><button class="ghost" data-x style="font-size:20px">✕</button></div>
+  // ok: az ablak magától ment – a bezáró gomb egy zöld ✓ (mentés és vissza), nem ✕
+  const xb = ok ? '<button class="okx" data-x title="Kész – vissza">✓</button>' : '<button class="ghost" data-x style="font-size:20px">✕</button>';
+  ov.innerHTML = `<div class="md"><div class="mh"><span class="mt">${title}</span>${xb}</div>
     <div class="mb">${bodyHtml}</div>${footer ? `<div class="mf">${footer}</div>` : ''}</div>`;
   document.body.appendChild(ov);
   const m = { el: ov, close: null };
@@ -1070,6 +1108,7 @@ async function deleteItemFully(it) {
   if (!it.parent_id) list.push(...(await rowsOf(it.id)));
   for (const x of list) {
     for (const name of x.images) { try { await N.deleteFile({ path: `${P.img}/${name}` }); } catch { /* nem végzetes */ } }
+    if (x.voice) { try { await N.deleteFile({ path: `${P.voice}/${x.voice}` }); } catch { /* nem végzetes */ } }   // a csatolt felvétel is
     await run('DELETE FROM items WHERE id = ?', [x.id]);
     await cancelItem(x.id);
   }
@@ -1173,6 +1212,11 @@ async function openMenu(id, { onClosed = null } = {}) {
     else items.push(btn('done', '✅', 'Kész'));
   }
   items.push(btn('del', '🗑', 'Törlés'));
+  if (entry) {
+    await loadVoiceIdx();
+    const v = voiceOf(it);
+    items.push(btn('voice', '🔊', 'Hang', v ? esc(v) : 'nincs – hangfelvétel csatolása'));
+  }
   if (entry) items.push(btn('time', '⏰', 'Időzítés', it.due ? `${esc(fmtDateTime(it.due))}${recText(it)}` : 'nincs'));
   if (it.kind === 'note') items.push(btn('note', '📝', 'Jegyzet szerkesztése'));
   if (it.kind === 'link') items.push(btn('url', '🌐', 'Megnyitás a böngészőben', esc(shortUrl((it.links[0] || {}).url))), btn('link', '✏', 'Link szerkesztése'));
@@ -1195,6 +1239,7 @@ async function openMenu(id, { onClosed = null } = {}) {
     if (it.due) await rescheduleItem(await notifInfo(it));
   };
   const m = modal(head, `<div class="menu">${items.join('')}</div><p class="hint" style="margin-top:10px">Hely: ${where}</p>`, {
+    ok: true,
     onClose: async () => {
       await saveTitle();
       if (after) await after();
@@ -1214,6 +1259,7 @@ async function openMenu(id, { onClosed = null } = {}) {
           await m.close();
           break;
         }
+        case 'voice': after = () => openVoice(it.id, { onClosed }); await m.close(); break;
         case 'time': after = () => openTimer(it.id, { onClosed }); await m.close(); break;
         case 'note': after = () => openNoteEditor({ id: it.id }); await m.close(); break;
         case 'link': after = () => openLinkEditor({ id: it.id }); await m.close(); break;
@@ -1374,6 +1420,98 @@ async function openTimer(id, { onClosed = null } = {}) {
   preview();
 }
 
+// ── 🔊 hangfelvétel ───────────────────────────────────────────────────────────
+const AUDIO_MIME = { 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/ogg': 'ogg',
+  'audio/opus': 'opus', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/amr': 'amr', 'audio/3gpp': '3gp', 'audio/flac': 'flac', 'audio/webm': 'webm' };
+/** Fájlnév a bejegyzés címéből (a tiltott karakterek nélkül). */
+const safeName = (t, id) => (String(t || '').replace(/[\\/:*?"<>|\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || `hang_${id}`);
+let voiceTarget = null;
+let voiceAudio = null;
+const stopPreview = () => { if (voiceAudio) { try { voiceAudio.pause(); } catch { /* már állt */ } voiceAudio = null; } };
+
+/** A bejegyzés hangfelvétele: meghallgatás, csere, eltávolítás – vagy csatolás, ha még nincs. */
+async function openVoice(id, { onClosed = null } = {}) {
+  let it = await getItem(id);
+  if (!it) return;
+  if (it.hidden) { if (!(await unlockFlow())) return; it = await getItem(id); }
+  await loadVoiceIdx();
+  const v = voiceOf(it);
+  const byName = v && v !== it.voice;          // nem csatolt, hanem a cím alapján talált fájl
+  const body = v
+    ? `<p>🔊 <b>${esc(v)}</b></p><p class="hint">${byName ? 'A Hangok mappában a bejegyzés címével azonos nevű fájl.' : 'Csatolt hangfelvétel.'}
+        Az időzítéskor (és minden újrajelzéskor) ez szól, az ébresztő hangerején – lenémított telefonon is.</p>
+      <div class="menu"><button class="mi" data-act="play"><span class="mii">▶</span><span class="mil">Meghallgatás</span></button>
+        <button class="mi" data-act="pick"><span class="mii">📎</span><span class="mil">Másik felvétel csatolása</span></button>
+        <button class="mi" data-act="rm"><span class="mii">🗑</span><span class="mil">Hang eltávolítása<small>a fájl is törlődik a Hangok mappából</small></span></button></div>`
+    : `<p class="hint">Időzítéskor a felvétel szól (az ébresztő hangerején, lenémított telefonon is), az értesítés mellett.</p>
+      <div class="menu"><button class="mi" data-act="pick"><span class="mii">📎</span><span class="mil">Hangfelvétel kiválasztása<small>pl. a hangrögzítő felvételei közül</small></span></button></div>
+      <p class="hint" style="margin-top:10px">Vagy tedd a telefon <b>Norbi/Jegyzet/Hangok</b> mappájába ugyanazzal a névvel, mint a bejegyzés címe
+        (pl. <b>${esc(safeName(it.title, it.id))}.m4a</b>) – az ékezet és a kis-/nagybetű nem számít.</p>`;
+  const m = modal(`🔊 Hang – ${esc(it.title || '(üres)')}`, body, {
+    ok: true,
+    onClose: async () => { stopPreview(); if (onClosed) await onClosed(); else await renderAll(); },
+  });
+  m.el.addEventListener('click', async e => {
+    const b = e.target.closest('[data-act]');
+    if (!b || !b.closest('.menu')) return;
+    try {
+      if (b.dataset.act === 'play') {
+        if (voiceAudio) { stopPreview(); b.querySelector('.mil').textContent = 'Meghallgatás'; return; }
+        voiceAudio = new Audio(fileSrc(`${P.voice}/${v}`));
+        voiceAudio.onended = () => { voiceAudio = null; b.querySelector('.mil').textContent = 'Meghallgatás'; };
+        await voiceAudio.play();
+        b.querySelector('.mil').textContent = '⏹ Leállítás';
+      } else if (b.dataset.act === 'pick') {
+        stopPreview();
+        voiceTarget = { id: it.id, onClosed };
+        await m.close();
+        pickingFile = true;
+        $('audfile').click();
+      } else if (b.dataset.act === 'rm') {
+        if (!confirm(`Törlöd a(z) „${v}” hangfelvételt?`)) return;
+        stopPreview();
+        try { await N.deleteFile({ path: `${P.voice}/${v}` }); } catch { /* már nincs */ }
+        if (it.voice) { it.voice = ''; await saveItem(it); }
+        await loadVoiceIdx();
+        await rescheduleItem(await notifInfo(it));
+        await m.close();
+        toast('🗑 Hangfelvétel eltávolítva');
+      }
+    } catch (er) { toast('❌ ' + errText(er), 4000); }
+  });
+}
+
+/** A kiválasztott hangfájl bemásolása a Hangok mappába, a bejegyzés címével azonos néven. */
+async function onAudioFile(e) {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = '';
+  const t = voiceTarget;
+  voiceTarget = null;
+  if (!f || !t) return;
+  try {
+    let it = await getItem(t.id);
+    if (!it) return;
+    if (it.hidden) { if (!(await unlockFlow())) return; it = await getItem(t.id); }
+    if (f.size > 40 * 1024 * 1024) { toast('❌ Túl nagy fájl (legfeljebb 40 MB)', 4000); return; }
+    const m = /\.([a-z0-9]{2,5})$/i.exec(f.name || '');
+    const ext = m && AUDIO_EXT.includes(m[1].toLowerCase()) ? m[1].toLowerCase() : (AUDIO_MIME[f.type] || 'm4a');
+    await loadVoiceIdx();
+    let name = `${safeName(it.title, it.id)}.${ext}`;
+    const taken = voiceIdx.files.has(name) && it.voice !== name;
+    if (taken) name = `${safeName(it.title, it.id)} (${it.id}).${ext}`;
+    toast('🔊 Mentés…', 4000);
+    await writeBytes(`${P.voice}/${name}`, new Uint8Array(await f.arrayBuffer()));
+    if (it.voice && it.voice !== name) { try { await N.deleteFile({ path: `${P.voice}/${it.voice}` }); } catch { /* már nincs */ } }
+    it.voice = name;
+    await saveItem(it);
+    await loadVoiceIdx();
+    await rescheduleItem(await notifInfo(it));
+    toast(`✔ Hangfelvétel csatolva: ${name}`, 3000);
+    await openVoice(it.id, { onClosed: t.onClosed });
+  } catch (er) { toast('❌ ' + errText(er), 4000); }
+}
+$('audfile').onchange = onAudioFile;
+
 // ── jegyzet, link ─────────────────────────────────────────────────────────────
 /** Jegyzet szerkesztése (o.id) vagy új jegyzet (o.pid, o.parent, o.pos). Bezáráskor ment; üresen hagyott jegyzet nem marad meg. */
 async function openNoteEditor(o) {
@@ -1382,6 +1520,7 @@ async function openNoteEditor(o) {
   const pid = it ? it.page_id : o.pid;
   const m = modal(it ? '📝 Jegyzet' : '📝 Új jegyzet', '<textarea data-f="note" class="notearea" placeholder="Jegyzet…"></textarea>', {
     full: true,
+    ok: true,
     onClose: async () => {
       const v = mq(m, '[data-f=note]').value;
       try {
@@ -2276,7 +2415,7 @@ async function start() {
   $('ver').textContent = ' v' + VERSION;
   const info = await N.info();
   const dir = `${info.root}/Norbi/Jegyzet`;
-  P = { dir, db: `${dir}/jegyzet.db`, img: `${dir}/Kepek`, bak: `${dir}/Mentes` };
+  P = { dir, db: `${dir}/jegyzet.db`, img: `${dir}/Kepek`, bak: `${dir}/Mentes`, voice: `${dir}/Hangok` };
   if (!info.granted) {
     $('perm').style.display = 'block';
     $('pbar').style.display = 'none';
@@ -2288,6 +2427,7 @@ async function start() {
   $('pbar').style.display = '';
   $('pager').style.display = '';
   await N.mkdirs({ path: P.img });
+  await N.mkdirs({ path: P.voice });
   await openDb();
   await renderAll();
   goTo(0, false);

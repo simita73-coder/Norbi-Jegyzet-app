@@ -29,6 +29,8 @@ perms = [
     "android.permission.RECEIVE_BOOT_COMPLETED",
     "android.permission.VIBRATE",
     "android.permission.WAKE_LOCK",
+    "android.permission.FOREGROUND_SERVICE",
+    "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
 ]
 add = "".join(f'    <uses-permission android:name="{p}" />\n' for p in perms if f'"{p}"' not in text)
 if add:
@@ -62,12 +64,26 @@ if "android.intent.action.SEND" not in text:
 if 'android:launchMode="singleTask"' not in text:
     text = text.replace('android:name=".MainActivity"', 'android:name=".MainActivity"\n            android:launchMode="singleTask"', 1)
 
+# Hangos emlékeztető: ébresztés-fogadó (újraindítás után is) és lejátszó szolgáltatás
+voice = """        <receiver android:name=".VoiceReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <service android:name=".VoiceService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+"""
+if ".VoiceReceiver" not in text:
+    if "</application>" not in text:
+        sys.exit("A manifestben nincs </application>.")
+    text = text.replace("</application>", voice + "    </application>", 1)
+
 manifest.write_text(text, encoding="utf-8")
 print("Manifest rendben.")
 
 pkg_dir = root / "app/src/main/java" / pathlib.Path(*app_id.split("."))
 pkg_dir.mkdir(parents=True, exist_ok=True)
-for name in ("JgPlugin.java", "MainActivity.java"):
+for name in ("JgPlugin.java", "MainActivity.java", "VoiceAlarm.java", "VoiceReceiver.java", "VoiceService.java"):
     src = pathlib.Path("android-extra") / name
     (pkg_dir / name).write_text(src.read_text(encoding="utf-8").replace("__PACKAGE__", app_id), encoding="utf-8")
     print("Bemásolva:", pkg_dir / name)

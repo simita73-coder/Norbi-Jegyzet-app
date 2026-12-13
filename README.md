@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v2.7)
+# Norbi-Jegyzet (Android, v2.8)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -64,7 +64,7 @@ Egy **bejegyzés alatt** ugyanezek lehetnek, szintén bármilyen sorrendben: ▫
   - 🔗 link: böngésző.
   - 🖼 kép: teljes képernyő.
 - **Hosszú nyomás** bármelyik elemen (alapból 2 mp, ⚙️ → 🖥 Megjelenés): közben egy csík tölti ki az alját, utána feljön a **menü**:
-  - felül a **cím** (bejegyzésnél, sornál rányomva átírható, bezáráskor ment),
+  - felül a **cím** (bejegyzésnél, sornál rányomva átírható); mellette a zöld **✓** gomb ment és visszavisz (a jegyzetszerkesztőben ugyanígy),
   - ✅ **Kész** (bejegyzés, sor) – kész jelölés; ha már kész: ↩ **Visszavonás**. Ismétlődőnél alatta a következő időpont. (A bejegyzéseken nincs kör, így a szöveg a teljes szélességet kapja.)
   - 🗑 **Törlés** (megerősítéssel; így törölhető egy kép, link vagy jegyzet is),
   - ⏰ **Időzítés** (bejegyzés, sor),
@@ -80,6 +80,13 @@ Egy **bejegyzés alatt** ugyanezek lehetnek, szintén bármilyen sorrendben: ▫
 - A bejegyzés a tartalmával, képeivel, időzítőivel együtt költözik. Olyan bejegyzés, amely alatt vannak elemek, nem tehető egy másik bejegyzés alá (egy almenü-szint van).
 - Bejegyzés alá kerülve a bejegyzésből sor lesz, oldalra kerülve a sorból bejegyzés.
 - Zárt bejegyzés alá költözéskor az app automatikusan titkosít, onnan kifelé visszafejt (ehhez PIN kell).
+
+## 🔊 Hangos emlékeztető
+- Egy bejegyzéshez vagy sorhoz **hangfelvétel** tartozhat: amikor az időzítés jelez (és minden újrajelzéskor), a felvétel **szól** – az **ébresztő hangerején**, így **lenémított telefonon is**. Közben egy „🔊 …” értesítés látszik **⏹ Leállítás** gombbal; a felvétel végén magától leáll. Kipipáláskor (az appban vagy az értesítés „Kész” gombjával) azonnal elhallgat.
+- **Csatolás:** hosszú nyomás → **🔊 Hang** → **📎 Hangfelvétel kiválasztása** (pl. a hangrögzítő felvételei közül). Az app bemásolja a telefon `Norbi/Jegyzet/Hangok` mappájába, a bejegyzés címével azonos néven. Ugyanitt: ▶ Meghallgatás, 📎 Másik felvétel, 🗑 Hang eltávolítása.
+- **Kézzel is mehet:** ha a `Norbi/Jegyzet/Hangok` mappában van egy hangfájl, amelynek a neve megegyezik a bejegyzés címével (pl. „Gyógyszer-Nebivolol” → `Gyógyszer-Nebivolol.m4a`), azt játssza le. Az ékezet, a kis-/nagybetű és az írásjelek nem számítanak; a kiterjesztés lehet m4a, mp3, wav, ogg, opus, aac, amr, 3gp, flac.
+- A hangos bejegyzések szöveges értesítése csengőhang nélkül, rezgéssel jön (a felvétel szól helyette). A listában a dátum mellett 🔊 jelzi, hogy van felvétel.
+- A telefon újraindítása után is megmaradnak a beütemezett hangok.
 
 ## Időzítés és értesítés
 - Hosszú nyomás → **⏰ Időzítés**: rögtön látszik a dátum és az óra (új időzítésnél holnap 9:00). **Kész** = mentés, **✕** = bezárás mentés nélkül, **🗑 Időzítés törlése** = az időzítés megszüntetése (csak ha már van).
