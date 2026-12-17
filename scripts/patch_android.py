@@ -46,12 +46,12 @@ share_filters = """            <intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="image/*" />
+                <data android:mimeType="*/*" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="image/*" />
+                <data android:mimeType="*/*" />
             </intent-filter>
 """
 if "android.intent.action.SEND" not in text:
@@ -80,6 +80,19 @@ if ".VoiceReceiver" not in text:
 
 manifest.write_text(text, encoding="utf-8")
 print("Manifest rendben.")
+
+# Mappás oldalak: a fájlok külső appal való megnyitásához a FileProvider-nek látnia kell a külső tárhelyet
+paths = root / "app/src/main/res/xml/file_paths.xml"
+if paths.is_file():
+    px = paths.read_text(encoding="utf-8")
+    if "<external-path" not in px:
+        px = px.replace("</paths>", '    <external-path name="kulso_tarhely" path="." />\n</paths>', 1)
+        paths.write_text(px, encoding="utf-8")
+else:
+    paths.parent.mkdir(parents=True, exist_ok=True)
+    paths.write_text('<?xml version="1.0" encoding="utf-8"?>\n<paths xmlns:android="http://schemas.android.com/apk/res/android">\n'
+                     '    <external-path name="kulso_tarhely" path="." />\n    <cache-path name="gyorsitotar" path="." />\n</paths>\n', encoding="utf-8")
+print("FileProvider útvonalak rendben.")
 
 pkg_dir = root / "app/src/main/java" / pathlib.Path(*app_id.split("."))
 pkg_dir.mkdir(parents=True, exist_ok=True)

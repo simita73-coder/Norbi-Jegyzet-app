@@ -149,7 +149,7 @@ mark{background:#f0c040;color:#000;border-radius:3px;padding:0 1px}
 .imgs.grid .imgw button{padding:2px 7px;font-size:12px}
 .vtrack{display:flex;width:100%;height:100%;will-change:transform}
 .vslide{flex:0 0 100%;width:100%;height:100%;display:flex;align-items:center;justify-content:center}
-.vslide img{max-width:100%;max-height:100%;user-select:none;-webkit-user-drag:none;pointer-events:none}
+.vslide img{width:100%;height:100%;object-fit:contain;transform-origin:0 0;user-select:none;-webkit-user-drag:none;pointer-events:none;will-change:transform}
 .vx{position:absolute;top:calc(12px + var(--safe-top,0px));right:12px;width:46px;height:46px;border-radius:23px;font-size:22px;padding:0;background:#000a;color:#fff;border:1px solid #fff5;z-index:2}
 .vcnt{position:absolute;bottom:calc(16px + var(--safe-bot));left:50%;transform:translateX(-50%);background:#0009;padding:4px 12px;border-radius:14px;font-size:14px}
 .newgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -251,6 +251,48 @@ textarea.ttl{resize:none}
 #toast{position:fixed;left:50%;bottom:calc(92px + var(--safe-bot));transform:translateX(-50%);background:#000d;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:100;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;text-align:center}
 #toast.show{opacity:1}
 #perm{display:none;padding:30px 20px;text-align:center}
+
+/* v2.9 mappás oldalak */
+.fpath{font-size:14px;color:var(--txt2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.fq button{flex:1;width:auto;padding:9px 6px;font-size:14px}
+.ftb{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
+.ftb .seg button{padding:5px 8px;font-size:12px}
+.page.pc .ftb .seg{border-color:var(--pc);--bcol:var(--pc)}
+.page.pc .ftb .seg button.on{background:var(--pc);color:var(--pcink)}
+.page.pc .ftb .seg button+button{border-left-color:var(--pc)}
+.page.pc .el.frow,.page.pc .el.drow,.page.pc .el.ftile{border-color:var(--pc);--bcol:var(--pc)}
+.drow{align-items:center}
+.drow .car{color:var(--txt2);font-size:16px;padding:0 2px}
+.drow .t{font-size:16px}
+.dlist{margin-bottom:8px}
+.fsub{margin-left:14px;border-left:2px solid var(--border2);padding:2px 0 2px 8px}
+.page.pc .fsub{border-left-color:var(--pc)}
+.frow{align-items:center;padding:8px 10px}
+.frow .t{font-size:15px;font-weight:500;white-space:normal}
+.fth{flex-shrink:0;width:48px;height:48px;border-radius:8px;background:var(--bg) center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-size:26px;position:relative;overflow:hidden}
+.fth.has{color:transparent;font-size:0}
+.fth.vid.has::after{content:"▶";position:absolute;inset:auto auto 3px 4px;font-size:12px;color:#fff;background:#0008;border-radius:8px;padding:1px 5px}
+.fgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
+.ftile{background:var(--bg2);border:var(--bw,1px) solid var(--border);border-radius:var(--r2);padding:4px;min-width:0;position:relative;box-shadow:0 0 0 var(--bwx,0px) var(--bcol,var(--border))}
+.fth.big{width:100%;height:auto;aspect-ratio:1;font-size:40px}
+.fth.big.vid.has::after{font-size:14px}
+.ftile .fn{font-size:12px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--txt)}
+.ftags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.ftag{font-size:12px;padding:1px 7px;border-radius:10px;background:var(--accent2);color:var(--txt)}
+.ftags.sm .ftag{font-size:10px;padding:0 5px}
+.tagpick{display:flex;flex-wrap:wrap;gap:8px}
+.tgb{padding:7px 12px;border-radius:18px;font-size:14px}
+.tgb.on{background:var(--accent2);border-color:var(--accent);color:var(--txt);font-weight:600}
+.fmhead{margin-bottom:12px}
+.fmhead .t{font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.ftree{display:flex;flex-direction:column;gap:6px}
+.fti{text-align:left;padding:10px 12px;white-space:pre}
+.fti.top{font-weight:600;margin-top:6px}
+.fti small{color:var(--txt3)}
+label.rad{display:block;margin:6px 0}
+.pdir{color:var(--txt3);font-weight:400}
+.shf{font-size:13px;color:var(--txt2);max-height:110px;overflow-y:auto;margin-bottom:8px;overflow-wrap:anywhere}
+.light .page.pc .el.frow .t,.light .page.pc .el.drow .t{color:#000}
 </style>
 </head>
 <body>

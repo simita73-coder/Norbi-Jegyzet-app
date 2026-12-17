@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '2.8';
+const VERSION = '2.9';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -255,6 +255,8 @@ async function openDb() {
     await exec('UPDATE pages SET locked = 0');
     await setS({ mig_unlock: '1' });
   }
+  // v2.9: mappás oldalak (pages.ptype = 'dir', pages.dir = a mappa neve), fájlok és mappabeállítások
+  await ensureFolderTables();
   await exec('CREATE INDEX IF NOT EXISTS idx_items_page ON items(page_id, done, sort)');
   await exec('CREATE INDEX IF NOT EXISTS idx_items_due ON items(due_at)');
   await exec('CREATE INDEX IF NOT EXISTS idx_items_parent ON items(parent_id)');
@@ -279,8 +281,8 @@ async function setS(obj) {
   await batch(Object.entries(obj).map(([k, v]) => ({ sql: 'INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)', params: [k, String(v)] })));
 }
 async function loadPages() {
-  pages = (await q('SELECT id, name, icon, sort, fg, bd, cmode, plk FROM pages ORDER BY sort, id'))
-    .map(r => ({ id: r[0], name: r[1], icon: r[2] || '', sort: r[3], fg: r[4] || '', bd: r[5] || '', cmode: r[6] || '', plk: !!r[7] }));
+  pages = (await q('SELECT id, name, icon, sort, fg, bd, cmode, plk, ptype, dir FROM pages ORDER BY sort, id'))
+    .map(r => ({ id: r[0], name: r[1], icon: r[2] || '', sort: r[3], fg: r[4] || '', bd: r[5] || '', cmode: r[6] || '', plk: !!r[7], ptype: r[8] || '', dir: r[9] || '' }));
 }
 
 function rowToItem(r) {
@@ -660,6 +662,8 @@ async function subsHtml(parent, sorting, col) {
 }
 
 async function renderPage(sec, p) {
+  if (isDirPage(p)) return renderDirPage(sec, p);
+  sec.classList.remove('dirpage');
   if (pageClosed(p)) {                     // zárt oldal PIN nélkül: csak a lakat
     sec.classList.remove('sorting', 'pc', 'scrolled');
     sec.style.cssText = '';
@@ -749,6 +753,7 @@ function openPageGrid(onPick = null, title = '') {
   const tabs = onPick ? pages : allTabs();
   wrap.innerHTML = `<div class="pgrid" style="top:${top}px">${title ? `<div class="pgt">${esc(title)}</div>` : ''}${tabs.map((p, i) => {
     const idx = onPick ? i + 1 : i;
+    if (onPick && isDirPage(p)) return '';          // elem áthelyezéséhez: mappás oldal nem lehet cél
     return `<button class="pgi${!onPick && idx === curIdx ? ' on' : ''}" data-idx="${idx}" style="${pgStyle(p)}">${esc(p.icon)} ${esc(p.name)}${p.plk ? ' 🔒' : ''}</button>`;
   }).join('')}</div>`;
   const m = { el: wrap, close: () => { closePageGrid(); if (onPick) onPick(null); } };
@@ -1611,6 +1616,11 @@ $('galfile').onchange = onImageFiles;
  * Teljes képernyős nézet: a kép ujjal húzható (követi az ujjat), elengedve a következőre / előzőre ugrik.
  * Bezárni csak a jobb felső ✕ (vagy az Android vissza gomb) zárja. A mögötte lévő elemek semmilyen érintést nem kapnak.
  */
+/**
+ * Teljes képernyős nézegető: lapozás húzással; két ujjal nagyítás (legfeljebb 5×, az ujjak körül), nagyítva egy ujjal
+ * mozgatás (ilyenkor nem lapoz); dupla koppintás: 1,7× a koppintás helyén, újabb dupla koppintás: vissza alapméretre.
+ * A következő / előző kép mindig alapméretben jön.
+ */
 function viewImages(srcs, start) {
   let i = Math.max(0, Math.min(start, srcs.length - 1));
   const n = srcs.length;
@@ -1620,36 +1630,137 @@ function viewImages(srcs, start) {
     <button class="vx" title="Bezárás">✕</button>${n > 1 ? `<div class="vcnt"></div>` : ''}`;
   const track = v.querySelector('.vtrack');
   const cnt = v.querySelector('.vcnt');
+  const MAXZ = 5, DTZ = 1.7;
+  let z = { s: 1, tx: 0, ty: 0 };
+  const slide = () => track.children[i];
+  const img = () => slide().querySelector('img');
   const place = (dx = 0, anim = true) => {
     track.style.transition = anim ? 'transform .25s ease-out' : 'none';
     track.style.transform = `translateX(calc(${-i * 100}% + ${dx}px))`;
     if (cnt) cnt.textContent = `${i + 1} / ${n}`;
   };
+  /** A kép tényleges (levágás nélküli) téglalapja a dián belül, alapméretben. */
+  const content = () => {
+    const r = slide().getBoundingClientRect();
+    const im = img();
+    const W = r.width, H = r.height;
+    const nw = im.naturalWidth || W, nh = im.naturalHeight || H;
+    const k = Math.min(W / nw, H / nh, 1e9);
+    const cw = nw * k, ch = nh * k;
+    return { r, W, H, cw, ch, ox: (W - cw) / 2, oy: (H - ch) / 2 };
+  };
+  const clamp = () => {
+    const c = content();
+    const fit = (t, size, off, view) => {
+      const sz = z.s * size;
+      if (sz <= view) return (view - sz) / 2 - z.s * off;
+      return Math.min(-z.s * off, Math.max(view - z.s * (off + size), t));
+    };
+    z.tx = fit(z.tx, c.cw, c.ox, c.W);
+    z.ty = fit(z.ty, c.ch, c.oy, c.H);
+  };
+  const applyZ = (anim = false) => {
+    const im = img();
+    im.style.transition = anim ? 'transform .2s ease-out' : 'none';
+    im.style.transform = z.s === 1 ? '' : `translate(${z.tx}px, ${z.ty}px) scale(${z.s})`;
+    v.classList.toggle('zoomed', z.s > 1);
+  };
+  const resetZ = (anim = false) => { z = { s: 1, tx: 0, ty: 0 }; applyZ(anim); };
+  const zoomAt = (s1, fx, fy, anim) => {         // fx, fy: a dián belüli pont, amely a helyén marad
+    const s0 = z.s;
+    s1 = Math.max(1, Math.min(MAXZ, s1));
+    z.tx = fx - (s1 / s0) * (fx - z.tx);
+    z.ty = fy - (s1 / s0) * (fy - z.ty);
+    z.s = s1;
+    if (s1 <= 1.001) z = { s: 1, tx: 0, ty: 0 }; else clamp();
+    applyZ(anim);
+  };
+  const goSlide = ni => {
+    if (ni !== i) { resetZ(false); i = ni; resetZ(false); }
+    place(0, true);
+  };
+
   const m = { el: v, close: () => { v.remove(); const k = modalStack.indexOf(m); if (k >= 0) modalStack.splice(k, 1); } };
-  let drag = null;
+  const pts = new Map();          // aktív ujjak: id → {x, y}
+  let g = null;                   // gesztus: {type: 'page'|'pan'|'pinch', …}
+  let lastTap = null;
+  let tapStart = null;
+  const local = (x, y) => { const r = slide().getBoundingClientRect(); return [x - r.left, y - r.top]; };
+  const pinchStart = () => {
+    const [a, b] = [...pts.values()];
+    const [mx, my] = local((a.x + b.x) / 2, (a.y + b.y) / 2);
+    if (g && g.type === 'page') place(0, true);
+    g = { type: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, s0: z.s, tx0: z.tx, ty0: z.ty, mx0: mx, my0: my };
+    tapStart = null;
+  };
+  const oneStart = (p, id) => {
+    g = z.s > 1 ? { type: 'pan', id, x: p.x, y: p.y, tx0: z.tx, ty0: z.ty } : { type: 'page', id, x: p.x, t: Date.now() };
+  };
   v.addEventListener('pointerdown', e => {
     if (e.target.closest('.vx')) return;
-    drag = { x: e.clientX, t: Date.now(), id: e.pointerId };
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { v.setPointerCapture(e.pointerId); } catch { /* nem végzetes */ }
+    if (pts.size === 2) pinchStart();
+    else if (pts.size === 1) { oneStart(pts.get(e.pointerId), e.pointerId); tapStart = { x: e.clientX, y: e.clientY, t: Date.now() }; }
   });
   v.addEventListener('pointermove', e => {
-    if (!drag) return;
-    let dx = e.clientX - drag.x;
-    if ((i === 0 && dx > 0) || (i === n - 1 && dx < 0)) dx /= 3;     // a szélén csak rugózik
-    place(dx, false);
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!g) return;
+    if (g.type === 'pinch' && pts.size >= 2) {
+      const [a, b] = [...pts.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      const s1 = Math.max(1, Math.min(MAXZ, g.s0 * d / g.d0));
+      const [mx, my] = local((a.x + b.x) / 2, (a.y + b.y) / 2);
+      // az ujjak közötti pont (indításkor) az ujjak mostani közepére kerül: nagyítás és mozgatás egyszerre
+      const px = (g.mx0 - g.tx0) / g.s0, py = (g.my0 - g.ty0) / g.s0;
+      z.s = s1;
+      z.tx = mx - s1 * px;
+      z.ty = my - s1 * py;
+      if (s1 <= 1.001) z = { s: 1, tx: 0, ty: 0 }; else clamp();
+      applyZ(false);
+    } else if (g.type === 'pan' && e.pointerId === g.id) {
+      z.tx = g.tx0 + (e.clientX - g.x);
+      z.ty = g.ty0 + (e.clientY - g.y);
+      clamp();
+      applyZ(false);
+    } else if (g.type === 'page' && e.pointerId === g.id) {
+      let dx = e.clientX - g.x;
+      if ((i === 0 && dx > 0) || (i === n - 1 && dx < 0)) dx /= 3;     // a szélén csak rugózik
+      place(dx, false);
+    }
+    if (tapStart && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) > 12) tapStart = null;
   });
   const end = e => {
-    if (!drag) return;
-    const dx = e.clientX - drag.x;
-    const fast = Math.abs(dx) > 30 && Date.now() - drag.t < 300;
-    if ((Math.abs(dx) > v.clientWidth * 0.2 || fast) && n > 1) i = Math.max(0, Math.min(n - 1, i + (dx < 0 ? 1 : -1)));
-    drag = null;
-    place(0, true);
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    if (g && g.type === 'page' && e.pointerId === g.id) {
+      const dx = e.clientX - g.x;
+      const fast = Math.abs(dx) > 30 && Date.now() - g.t < 300;
+      let ni = i;
+      if ((Math.abs(dx) > v.clientWidth * 0.2 || fast) && n > 1) ni = Math.max(0, Math.min(n - 1, i + (dx < 0 ? 1 : -1)));
+      goSlide(ni);
+      g = null;
+    } else if (g && g.type === 'pinch') {
+      if (z.s < 1.05) resetZ(true);
+      // egy ujj maradt: nagyítva azzal mozgat, alapméretben nem lapoz (csak új érintéssel)
+      if (pts.size === 1) { const [id, p] = [...pts.entries()][0]; g = z.s > 1 ? { type: 'pan', id, x: p.x, y: p.y, tx0: z.tx, ty0: z.ty } : null; } else g = null;
+    } else if (pts.size === 0) g = null;
+    // dupla koppintás
+    if (tapStart && pts.size === 0 && e.type === 'pointerup' && Date.now() - tapStart.t < 300) {
+      const now = Date.now();
+      if (lastTap && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) {
+        lastTap = null;
+        if (z.s > 1.01) resetZ(true);
+        else { const [fx, fy] = local(e.clientX, e.clientY); zoomAt(DTZ, fx, fy, true); }
+      } else lastTap = { t: now, x: e.clientX, y: e.clientY };
+    }
+    tapStart = null;
   };
   v.addEventListener('pointerup', end);
   v.addEventListener('pointercancel', end);
   // semmilyen koppintás ne jusson át a mögötte lévő gombokra
-  for (const ev of ['click', 'contextmenu']) v.addEventListener(ev, e => { e.stopPropagation(); if (ev === 'contextmenu') e.preventDefault(); });
+  for (const ev of ['click', 'contextmenu', 'dblclick']) v.addEventListener(ev, e => { e.stopPropagation(); if (ev !== 'click') e.preventDefault(); });
   v.querySelector('.vx').addEventListener('click', e => { e.stopPropagation(); m.close(); });
   place(0, false);
   modalStack.push(m);
@@ -1659,6 +1770,7 @@ function viewImages(srcs, start) {
 // ── ＋ gomb (jobb alsó sarok) ─────────────────────────────────────────────────
 function newMenu() {
   const p = pages[curIdx - 1];
+  if (isDirPage(p)) { dirNewMenu(p); return; }
   if (p) addChooser(p.id, null, 'end', false);
 }
 
@@ -1761,7 +1873,7 @@ function bindPager() {
   pager.addEventListener('pointerdown', e => {
     const b = e.target.closest('[data-hold]');
     if (!b || e.target.closest('.exp') || e.target.closest('.page.sorting')) return;   // rendezés közben nincs menü, csak húzás
-    const el = b.closest('[data-id]');
+    const el = b.closest('[data-id],[data-fid],[data-dir]');
     if (!el) return;
     endHold();
     const box = el;
@@ -1772,7 +1884,13 @@ function bindPager() {
       hold.fired = true;
       box.classList.remove('holding');
       suppressClick = { t: Date.now(), el: box };
-      try { await openMenu(Number(el.dataset.id)); } catch (er) { toast('❌ ' + errText(er), 4000); }
+      try {
+        const pg = el.closest('.page');
+        const fp = pg ? pageById(Number(pg.dataset.pid)) : null;
+        if (el.dataset.fid) await openFileMenu(fp, Number(el.dataset.fid));
+        else if (el.dataset.dir != null) await openDirMenu(fp, el.dataset.dir);
+        else await openMenu(Number(el.dataset.id));
+      } catch (er) { toast('❌ ' + errText(er), 4000); }
     }, Math.max(0.3, num(S.hold_sec, 2)) * 1000);
   });
   pager.addEventListener('pointermove', e => { if (hold && !hold.fired && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 12) endHold(); });
@@ -1794,10 +1912,13 @@ function bindPager() {
     d.unit.classList.remove('drag');
     suppressClick = { t: Date.now(), el: d.unit };
     if (apply && d.to !== d.from) {
-      const ids = listIds(d.list);
-      const [x] = ids.splice(d.from, 1);
-      ids.splice(d.to, 0, x);
-      await persistOrderIds(ids);
+      if (d.list.dataset.list === 'files' || d.list.dataset.list === 'dirs') await persistFolderOrder(d.sec, d.list, d.from, d.to);
+      else {
+        const ids = listIds(d.list);
+        const [x] = ids.splice(d.from, 1);
+        ids.splice(d.to, 0, x);
+        await persistOrderIds(ids);
+      }
       await renderPage(d.sec, pageById(Number(d.sec.dataset.pid)));
     }
   };
@@ -1831,7 +1952,7 @@ function bindPager() {
   };
   pager.addEventListener('pointerdown', e => {
     const sec = e.target.closest('.page.sorting');
-    if (!sec || e.target.closest('.exp,button,textarea,input,.ph,.quick,.addrow')) return;
+    if (!sec || e.target.closest('.exp,button,textarea,input,.ph,.quick,.addrow,.ftb')) return;
     const el = e.target.closest('.el');
     if (!el) return;
     const unit = el.parentElement.classList.contains('blk') ? el.parentElement : el;
@@ -1964,6 +2085,9 @@ function bindPager() {
           break;
         }
         case 'unlock': await unlockFlow(); break;
+        case 'fexp': case 'fopen': case 'fview': case 'fsort': case 'fnewdir': case 'faddfile':
+          await folderClick(t.dataset.act, t, sec, pageById(pid));
+          break;
         case 'cleardone': {
           const items = (await pageItems(pid)).filter(it => it.done);
           if (!items.length || !confirm(`Törlöd a(z) ${items.length} kész bejegyzést (az alattuk lévő elemekkel, képekkel együtt)?`)) break;
@@ -2029,13 +2153,23 @@ async function openSearch() {
     if (!text.trim()) continue;
     idx.push({ it, p, par, d: prepText(text), order: [pIdx.get(p.id), par ? par.sort : it.sort, par ? it.sort : -1] });
   }
+  // mappás oldalak: a fájlnevekben és a címkékben is keres
+  const frows = (await q('SELECT id, page_id, rel, tags FROM files')).sort((a, b) => coll(a[2], b[2]));
+  frows.forEach(([fid, fpid, rel, tags], k) => {
+    const p = pageById(fpid);
+    if (!isDirPage(p)) return;
+    const text = [relBase(rel), ...parseTags(tags).map(x => '#' + x)].join('  ·  ');
+    idx.push({ f: { id: fid, rel }, it: null, p, par: null, d: prepText(text), order: [pIdx.get(p.id), Number.MAX_SAFE_INTEGER, k] });
+  });
   idx.sort((a, b) => a.order[0] - b.order[0] || a.order[1] - b.order[1] || a.order[2] - b.order[2]);
 
   const m = modal('🔍 Keresés', `<input data-f="q" placeholder="Keresés (legalább 3 betű)…" enterkeyhint="search" autocomplete="off">
     <div class="sres" data-res><p class="hint">Írj legalább 3 karaktert. Az ékezet és a kis-/nagybetű nem számít.${SEC.isUnlocked() ? '' : ' A zárt tartalomban csak feloldás után keres.'}</p></div>`, { full: true });
   const inp = mq(m, '[data-f=q]');
   const res = mq(m, '[data-res]');
-  const icon = it => (isEntry(it) ? (it.parent_id ? '▫️' : '📄') : EL[it.kind].icon);
+  const icon = x => (x.f ? ficon(x.f.rel) : isEntry(x.it) ? (x.it.parent_id ? '▫️' : '📄') : EL[x.it.kind].icon);
+  const whereOf = x => (x.f ? `${esc(pageLabel(x.p))}${relParent(x.f.rel) ? ' › ' + relParent(x.f.rel).split('/').map(esc).join(' › ') : ''}`
+    : `${esc(pageLabel(x.p))}${x.par ? ` › ${esc(x.par.title || '(üres)')}` : ''}${x.it.done ? ' · kész' : ''}`);
   let found = [];
   const draw = () => {
     const qs = inp.value.trim();
@@ -2048,9 +2182,9 @@ async function openSearch() {
     }
     const shown = found.slice(0, 100);
     res.innerHTML = `<p class="hint">${found.length ? `${found.length} találat${found.length > shown.length ? ` (az első ${shown.length})` : ''}` : 'Nincs találat.'}</p>` +
-      shown.map(({ x, k }, i) => `<button class="sr" data-i="${i}"><span class="sri">${icon(x.it)}</span><span class="srb">
+      shown.map(({ x, k }, i) => `<button class="sr" data-i="${i}"><span class="sri">${icon(x)}</span><span class="srb">
         <span class="srt">${snippet(x.d, k, qn.length)}</span>
-        <small>${esc(pageLabel(x.p))}${x.par ? ` › ${esc(x.par.title || '(üres)')}` : ''}${x.it.done ? ' · kész' : ''}</small></span></button>`).join('');
+        <small>${whereOf(x)}</small></span></button>`).join('');
   };
   let tmr = null;
   inp.addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(draw, 120); });
@@ -2062,8 +2196,14 @@ async function openSearch() {
     await m.close();
     const i = pages.findIndex(p => p.id === x.p.id);
     if (i < 0) return;
-    if (x.par) expanded.add(x.par.id);
-    revealId = x.it.id;                         // odagörget és felvillantja
+    if (x.f) {                                  // fájl: a mappái lenyílnak
+      const parts = relParent(x.f.rel).split('/').filter(Boolean);
+      for (let j = 1; j <= parts.length; j++) fexp.add(`${x.p.id}|${parts.slice(0, j).join('/')}`);
+      revealFid = x.f.id;
+    } else {
+      if (x.par) expanded.add(x.par.id);
+      revealId = x.it.id;                       // odagörget és felvillantja
+    }
     goTo(i + 1, false);
     await renderPage($('pager').children[i + 1], pages[i]);
   });
@@ -2076,6 +2216,603 @@ $('btn-theme').onclick = async () => {
   applyTheme();
   await renderAll();
 };
+
+// ── 📁 mappás oldalak ─────────────────────────────────────────────────────────
+// Az oldal egy valódi mappa a Norbi/Jegyzet mappában (pl. Norbi/Jegyzet/Videók); alatta almappák két szintig.
+// A fájlok neve, egyéni sorrendje és címkéi az adatbázisban (files tábla, a mappán belüli útvonal szerint),
+// a mappánkénti nézet (lista / bélyegkép) és rendezés (név / méret / egyéni) az fdirs táblában.
+// A fájlkezelővel bemásolt vagy létrehozott fájlokat és mappákat a következő megjelenítéskor magától felveszi.
+const isDirPage = p => !!p && p.ptype === 'dir';
+const RESERVED_DIRS = ['kepek', 'mentes', 'hangok'];
+const MAX_DEPTH = 2;                 // oldal (0) → almappa (1) → annak almappája (2), mélyebbre nem
+const fexp = new Set();              // lenyitott mappák: `${pid}|${rel}`
+let revealFid = null;                // keresésből: erre a fájlra görget
+const IMG_EXT = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'heic', 'heif', 'avif'];
+const VID_EXT = ['mp4', 'mkv', 'avi', 'mov', '3gp', 'webm', 'm4v', 'wmv', 'flv', 'mpg', 'mpeg', 'ts', 'mts', 'vob'];
+const AUD_EXT = ['mp3', 'm4a', 'wav', 'ogg', 'oga', 'opus', 'aac', 'amr', 'flac', 'wma'];
+const extOf = n => { const m = /\.([^./]+)$/.exec(n || ''); return m ? m[1].toLowerCase() : ''; };
+function ftype(name) {
+  const e = extOf(name);
+  if (IMG_EXT.includes(e)) return 'img';
+  if (VID_EXT.includes(e)) return 'vid';
+  if (AUD_EXT.includes(e)) return 'aud';
+  return 'doc';
+}
+function ficon(name) {
+  const e = extOf(name);
+  const t = ftype(name);
+  if (t === 'img') return '🖼';
+  if (t === 'vid') return '🎬';
+  if (t === 'aud') return '🎵';
+  if (e === 'pdf') return '📕';
+  if (['doc', 'docx', 'odt', 'rtf'].includes(e)) return '📘';
+  if (['xls', 'xlsx', 'ods', 'csv'].includes(e)) return '📗';
+  if (['ppt', 'pptx', 'odp'].includes(e)) return '📙';
+  if (['zip', 'rar', '7z', 'gz', 'tar'].includes(e)) return '🗜';
+  if (e === 'apk') return '🤖';
+  if (['txt', 'md', 'log'].includes(e)) return '📃';
+  return '📄';
+}
+const relJoin = (a, b) => (a ? `${a}/${b}` : b);
+const relParent = r => (r.includes('/') ? r.slice(0, r.lastIndexOf('/')) : '');
+const relBase = r => r.slice(r.lastIndexOf('/') + 1);
+const relDepth = r => (r ? r.split('/').length : 0);
+const pageDir = p => `${P.dir}/${p.dir}`;
+const absOf = (p, rel) => (rel ? `${pageDir(p)}/${rel}` : pageDir(p));
+const likeEsc = s => s.replace(/[\\%_]/g, m => '\\' + m);
+const safeFsName = s => String(s || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/[. ]+$/, '').trim();
+/** Fájl megjelenítése a WebView-ban: az útvonal részei kódolva (szóköz, ékezet, # a névben). */
+const fileSrcEnc = path => fileSrc(path.split('/').map(encodeURIComponent).join('/'));
+const collator = new Intl.Collator('hu', { numeric: true, sensitivity: 'base' });
+const coll = (a, b) => collator.compare(a, b);
+function fmtSize(b) {
+  const n = Number(b) || 0;
+  if (n < 1024) return `${n} B`;
+  const u = ['KB', 'MB', 'GB', 'TB'];
+  let v = n / 1024, i = 0;
+  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  return `${(v >= 100 ? v.toFixed(0) : v.toFixed(1)).replace('.', ',')} ${u[i]}`;
+}
+function fmtDay(ms) {
+  if (!ms) return '';
+  const d = new Date(Number(ms));
+  const z = x => String(x).padStart(2, '0');
+  return `${d.getFullYear()}.${z(d.getMonth() + 1)}.${z(d.getDate())}.`;
+}
+const parseTags = t => { try { const a = JSON.parse(t || '[]'); return Array.isArray(a) ? a.filter(x => typeof x === 'string' && x) : []; } catch { return []; } };
+const tagsHtml = (t, small = false) => (t && t.length ? `<div class="ftags${small ? ' sm' : ''}">${t.map(x => `<span class="ftag">#${esc(x)}</span>`).join('')}</div>` : '');
+
+// ── adatbázis ──
+async function ensureFolderTables() {
+  const haveP = (await q('PRAGMA table_info(pages)')).map(r => r[1]);
+  for (const n of ['ptype', 'dir']) if (!haveP.includes(n)) await exec(`ALTER TABLE pages ADD COLUMN ${n} TEXT DEFAULT ''`);
+  await exec(`CREATE TABLE IF NOT EXISTS files (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, rel TEXT NOT NULL,
+    size INTEGER DEFAULT 0, mtime INTEGER DEFAULT 0, sort REAL DEFAULT 0, tags TEXT DEFAULT '[]', created INTEGER, UNIQUE(page_id, rel))`);
+  await exec(`CREATE TABLE IF NOT EXISTS fdirs (page_id INTEGER NOT NULL, rel TEXT NOT NULL, smode TEXT DEFAULT 'name',
+    view TEXT DEFAULT 'list', sort REAL DEFAULT 0, PRIMARY KEY (page_id, rel))`);
+}
+const fileObj = r => ({ id: r[0], page_id: r[1], rel: r[2], name: relBase(r[2]), size: Number(r[3]) || 0, mtime: Number(r[4]) || 0, sort: Number(r[5]) || 0, tags: parseTags(r[6]) });
+const FCOLS = 'id, page_id, rel, size, mtime, sort, tags';
+async function getFile(fid) { const r = await q(`SELECT ${FCOLS} FROM files WHERE id = ?`, [fid]); return r.length ? fileObj(r[0]) : null; }
+async function fdirMap(pid) {
+  const m = new Map();
+  for (const [rel, smode, view, sort] of await q('SELECT rel, smode, view, sort FROM fdirs WHERE page_id = ?', [pid])) m.set(rel, { smode: smode || 'name', view: view || 'list', sort: Number(sort) || 0 });
+  return m;
+}
+const fdirOps = (pid, rel, obj) => [{ sql: 'INSERT OR IGNORE INTO fdirs (page_id, rel) VALUES (?, ?)', params: [pid, rel] },
+  ...Object.entries(obj).map(([k, v]) => ({ sql: `UPDATE fdirs SET ${k} = ? WHERE page_id = ? AND rel = ?`, params: [v, pid, rel] }))];
+async function setFdir(pid, rel, obj) { await batch(fdirOps(pid, rel, obj)); }
+/** Egy mappán belüli útvonalak (fájlok és mappabeállítások) átírása átnevezés / áthelyezés után. */
+async function moveRelPrefix(pid, oldRel, newPid, newRel) {
+  const pre = oldRel + '/';
+  const ops = [];
+  for (const [id, r] of await q("SELECT id, rel FROM files WHERE page_id = ? AND rel LIKE ? ESCAPE '\\'", [pid, likeEsc(pre) + '%'])) {
+    ops.push({ sql: 'DELETE FROM files WHERE page_id = ? AND rel = ? AND id <> ?', params: [newPid, newRel + '/' + r.slice(pre.length), id] });
+    ops.push({ sql: 'UPDATE files SET page_id = ?, rel = ? WHERE id = ?', params: [newPid, newRel + '/' + r.slice(pre.length), id] });
+  }
+  for (const [r] of await q("SELECT rel FROM fdirs WHERE page_id = ? AND (rel = ? OR rel LIKE ? ESCAPE '\\')", [pid, oldRel, likeEsc(pre) + '%'])) {
+    const nr = r === oldRel ? newRel : newRel + '/' + r.slice(pre.length);
+    ops.push({ sql: 'DELETE FROM fdirs WHERE page_id = ? AND rel = ?', params: [newPid, nr] });
+    ops.push({ sql: 'UPDATE fdirs SET page_id = ?, rel = ? WHERE page_id = ? AND rel = ?', params: [newPid, nr, pid, r] });
+  }
+  await batch(ops);
+  for (const k of [...fexp]) {
+    const kk = `${pid}|${oldRel}`;
+    if (k === kk || k.startsWith(kk + '/')) { fexp.delete(k); fexp.add(`${newPid}|${newRel}${k.slice(kk.length)}`); }
+  }
+}
+async function deleteRelPrefix(pid, rel) {
+  await batch([
+    { sql: "DELETE FROM files WHERE page_id = ? AND rel LIKE ? ESCAPE '\\'", params: [pid, likeEsc(rel + '/') + '%'] },
+    { sql: "DELETE FROM fdirs WHERE page_id = ? AND (rel = ? OR rel LIKE ? ESCAPE '\\')", params: [pid, rel, likeEsc(rel + '/') + '%'] },
+  ]);
+}
+
+/** Egy mappa beolvasása és a files tábla igazítása hozzá (új fájl felvétele, eltűnt fájl törlése). */
+async function scanDir(p, rel) {
+  let r;
+  try { r = await N.listDir({ dir: absOf(p, rel) }); } catch (e) { r = { exists: false, entries: [] }; }
+  const ents = r.entries || [];
+  const dirs = ents.filter(e => e.dir).map(e => ({ name: e.name, rel: relJoin(rel, e.name) }));
+  const fl = ents.filter(e => !e.dir).sort((a, b) => coll(a.name, b.name));
+  const pre = rel ? rel + '/' : '';
+  const sel = async () => (await q(`SELECT ${FCOLS} FROM files WHERE page_id = ? AND rel LIKE ? ESCAPE '\\'`, [p.id, likeEsc(pre) + '%']))
+    .map(fileObj).filter(f => !f.rel.slice(pre.length).includes('/'));
+  const rows = await sel();
+  const have = new Map(rows.map(f => [f.name, f]));
+  let mx = rows.reduce((a, f) => Math.max(a, f.sort), 0);
+  const now = Date.now();
+  const ops = [];
+  for (const f of fl) {
+    const h = have.get(f.name);
+    if (!h) ops.push({ sql: 'INSERT OR IGNORE INTO files (page_id, rel, size, mtime, sort, tags, created) VALUES (?, ?, ?, ?, ?, ?, ?)', params: [p.id, pre + f.name, f.size, f.mtime, ++mx, '[]', now] });
+    else if (h.size !== Number(f.size) || h.mtime !== Number(f.mtime)) ops.push({ sql: 'UPDATE files SET size = ?, mtime = ? WHERE id = ?', params: [f.size, f.mtime, h.id] });
+    have.delete(f.name);
+  }
+  if (r.exists) for (const h of have.values()) ops.push({ sql: 'DELETE FROM files WHERE id = ?', params: [h.id] });
+  if (!ops.length) return { exists: !!r.exists, dirs, files: rows };
+  await batch(ops);
+  return { exists: !!r.exists, dirs, files: await sel() };
+}
+
+function sortFiles(list, mode) {
+  if (mode === 'size') return list.sort((a, b) => b.size - a.size || coll(a.name, b.name));
+  if (mode === 'custom') return list.sort((a, b) => a.sort - b.sort || coll(a.name, b.name));
+  return list.sort((a, b) => coll(a.name, b.name));
+}
+function sortDirs(list, mode, fm) {
+  if (mode === 'custom') return list.sort((a, b) => ((fm.get(a.rel) || {}).sort || 0) - ((fm.get(b.rel) || {}).sort || 0) || coll(a.name, b.name));
+  return list.sort((a, b) => coll(a.name, b.name));
+}
+
+// ── megjelenítés ──
+function thAttrs(p, f) {
+  const k = ftype(f.name);
+  return k === 'img' || k === 'vid' ? ` data-th="${esc(absOf(p, f.rel))}" data-k="${k}"` : '';
+}
+function fileRowHtml(p, f) {
+  const k = ftype(f.name);
+  return `<div class="row el frow" data-fid="${f.id}" data-rel="${esc(f.rel)}" data-ft="${k}" data-act="fopen" data-hold>
+    <div class="fth ${k}"${thAttrs(p, f)}>${ficon(f.name)}</div>
+    <div class="body"><div class="t">${esc(f.name)}</div><div class="sub">${fmtSize(f.size)}${f.mtime ? ` · ${fmtDay(f.mtime)}` : ''}</div>${tagsHtml(f.tags)}</div></div>`;
+}
+function fileTileHtml(p, f) {
+  const k = ftype(f.name);
+  return `<div class="el ftile" data-fid="${f.id}" data-rel="${esc(f.rel)}" data-ft="${k}" data-act="fopen" data-hold>
+    <div class="fth big ${k}"${thAttrs(p, f)}>${ficon(f.name)}</div><div class="fn">${esc(f.name)}</div>${tagsHtml(f.tags, true)}</div>`;
+}
+function ftbHtml(rel, st) {
+  const b = (act, k, v, l) => `<button data-act="${act}" data-${k}="${v}"${st[k === 'v' ? 'view' : 'smode'] === v ? ' class="on"' : ''}>${l}</button>`;
+  return `<div class="ftb" data-fdir="${esc(rel)}"><span class="seg">${b('fview', 'v', 'list', '☰ Lista')}${b('fview', 'v', 'grid', '▦ Bélyegkép')}</span>
+    <span class="seg">${b('fsort', 'm', 'name', 'Név')}${b('fsort', 'm', 'size', 'Méret')}${b('fsort', 'm', 'custom', 'Egyéni')}</span></div>`;
+}
+const dirCountText = (sc, depth) => {
+  const nd = depth < MAX_DEPTH ? sc.dirs.length : 0;
+  const parts = [];
+  if (sc.files.length) parts.push(`${sc.files.length} fájl`);
+  if (nd) parts.push(`${nd} mappa`);
+  return parts.join(' · ') || 'üres';
+};
+/** Egy mappa tartalma: eszközsor, almappák (lenyithatók), fájlok listában vagy bélyegképes rácsban. */
+async function folderBodyHtml(p, rel, fm, sorting, sc) {
+  if (!sc) sc = await scanDir(p, rel);
+  const st = fm.get(rel) || { smode: 'name', view: 'list' };
+  const depth = relDepth(rel);
+  const dirs = depth < MAX_DEPTH ? sortDirs(sc.dirs, st.smode, fm) : [];
+  const files = sortFiles(sc.files, st.smode);
+  const grid = st.view === 'grid' && !sorting;
+  let dh = '';
+  for (const d of dirs) {
+    const open = fexp.has(`${p.id}|${d.rel}`);
+    const sub = await scanDir(p, d.rel);
+    dh += `<div class="blk dblk"><div class="row el drow${open ? ' open' : ''}" data-dir="${esc(d.rel)}"><div class="body" data-act="fexp" data-hold>
+      <div class="t">${open ? '📂' : '📁'} ${esc(d.name)}</div><div class="sub">${dirCountText(sub, depth + 1)}</div></div><span class="car">${open ? '▾' : '▸'}</span></div>
+      ${open ? `<div class="fsub">${await folderBodyHtml(p, d.rel, fm, sorting, sub)}</div>` : ''}</div>`;
+  }
+  const fh = files.map(f => (grid ? fileTileHtml(p, f) : fileRowHtml(p, f))).join('');
+  const empty = !dirs.length && !files.length;
+  return `${ftbHtml(rel, st)}
+    ${dirs.length ? `<div class="list dlist" data-list="dirs" data-fdir="${esc(rel)}">${dh}</div>` : ''}
+    ${files.length ? `<div class="${grid ? 'fgrid' : 'list flist'}" data-list="files" data-fdir="${esc(rel)}">${fh}</div>` : ''}
+    ${empty ? `<div class="empty">${rel ? 'Üres mappa.' : 'Még üres. Fájlt a ＋ Fájl gombbal, a telefon Megosztás menüjéből vagy a fájlkezelővel tehetsz ide.'}</div>` : ''}`;
+}
+
+async function renderDirPage(sec, p) {
+  const sorting = sortMode.has(p.id);
+  const pc = pageColor(p);
+  const keepTop = sec.scrollTop;
+  try { await N.mkdirs({ path: pageDir(p) }); } catch (e) { console.warn(e); }
+  const fm = await fdirMap(p.id);
+  const body = await folderBodyHtml(p, '', fm, sorting);
+  sec.classList.add('dirpage');
+  sec.classList.toggle('sorting', sorting);
+  sec.classList.toggle('pc', !!pc);
+  sec.style.cssText = pc ? `--pc:${pc};--pcink:${inkFor(pc)}` : '';
+  sec.innerHTML = `<div class="ph"${pc ? ` style="border-bottom:3px solid ${pc}"` : ''}>
+      <button class="upb" data-act="top" title="Az oldal tetejére">⬆</button>
+      <span class="fpath" title="${esc(pageDir(p))}">📁 ${esc(p.dir)}</span><span class="fill"></span>
+      <span class="switch${sorting ? ' on' : ''}" data-act="sort">↕ Rendezés: ${sorting ? 'BE' : 'KI'}</span></div>
+    <div class="quick fq"><button data-act="fnewdir">📁 Új mappa</button><button data-act="faddfile">＋ Fájl hozzáadása</button></div>
+    ${sorting ? '<p class="hint" style="margin:-4px 2px 8px">Nyomd meg és húzd a mappát vagy fájlt. Az új sorrend az adott mappában „Egyéni” rendezésként marad meg.</p>' : ''}
+    <div class="froot">${body}</div>`;
+  sec.scrollTop = keepTop;
+  sec.classList.toggle('scrolled', sec.scrollTop > 250);
+  hydrateThumbs(sec);
+  const nw = revealFid != null && sec.querySelector(`[data-fid="${revealFid}"]`);
+  if (nw) {
+    revealFid = null;
+    nw.classList.add('flash');
+    setTimeout(() => nw.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60);
+  }
+}
+
+// ── bélyegképek (natív, gyorsítótárazva a Norbi/Jegyzet/.thumbs mappában) – csak a látható fájlokhoz ──
+let thObs = null;
+const thQueue = [];
+let thBusy = 0;
+function hydrateThumbs(root) {
+  const els = root.querySelectorAll('[data-th]');
+  if (!els.length) return;
+  if (!thObs && 'IntersectionObserver' in window) {
+    thObs = new IntersectionObserver(ents => {
+      for (const e of ents) if (e.isIntersecting) { thObs.unobserve(e.target); thQueue.push(e.target); }
+      pumpThumbs();
+    }, { rootMargin: '300px' });
+  }
+  els.forEach(el => (thObs ? thObs.observe(el) : thQueue.push(el)));
+  pumpThumbs();
+}
+function pumpThumbs() {
+  while (thBusy < 2 && thQueue.length) {
+    const el = thQueue.shift();
+    if (!el.isConnected || !el.dataset.th) continue;
+    const path = el.dataset.th;
+    el.removeAttribute('data-th');
+    thBusy++;
+    N.thumb({ path, video: el.dataset.k === 'vid', size: 256 })
+      .then(r => { if (r && r.path && el.isConnected) { el.style.backgroundImage = `url("${fileSrc(r.path)}")`; el.classList.add('has'); } })
+      .catch(() => {})
+      .finally(() => { thBusy--; pumpThumbs(); });
+  }
+}
+
+// ── koppintások ──
+async function folderClick(act, t, sec, p) {
+  if (!p) return;
+  const rerender = () => renderPage(sec, p);
+  switch (act) {
+    case 'fexp': {
+      const rel = t.closest('[data-dir]').dataset.dir;
+      const k = `${p.id}|${rel}`;
+      if (fexp.has(k)) { for (const x of [...fexp]) if (x === k || x.startsWith(k + '/')) fexp.delete(x); } else fexp.add(k);
+      await rerender();
+      break;
+    }
+    case 'fopen': await openFileEl(p, t.closest('[data-fid]')); break;
+    case 'fview': await setFdir(p.id, t.closest('[data-fdir]').dataset.fdir, { view: t.dataset.v }); await rerender(); break;
+    case 'fsort': await setFdir(p.id, t.closest('[data-fdir]').dataset.fdir, { smode: t.dataset.m }); await rerender(); break;
+    case 'fnewdir': await newSubdir(p, ''); break;
+    case 'faddfile': await addFilesTo(p, ''); break;
+    default:
+  }
+}
+/** Kép: a belső, teljes képernyős nézegető (a mappa képei között lapozható); minden más: külső app. */
+async function openFileEl(p, el) {
+  if (!el) return;
+  if (el.dataset.ft === 'img') {
+    const list = el.parentElement;
+    const imgs = [...list.children].filter(x => x.dataset.ft === 'img');
+    viewImages(imgs.map(x => fileSrcEnc(absOf(p, x.dataset.rel))), Math.max(0, imgs.indexOf(el)));
+    return;
+  }
+  await openExternal(absOf(p, el.dataset.rel));
+}
+async function openExternal(path) {
+  pickingFile = true;                  // a külső app miatt ne zárjon le és ne rajzolja újra azonnal
+  try { await N.openFile({ path }); } catch (e) { pickingFile = false; throw e; }
+}
+
+// ── fájlok és mappák kezelése ──
+async function fsMove(from, to) {
+  if (from === to) return;
+  if (from.toLowerCase() === to.toLowerCase()) {          // csak kis-/nagybetű változik: két lépésben
+    const tmp = `${from}.~${Date.now()}`;
+    await N.movePath({ from, to: tmp });
+    await N.movePath({ from: tmp, to });
+    return;
+  }
+  if ((await N.checkPath({ path: to })).exists) throw new Error('Ilyen nevű már van: ' + relBase(to));
+  await N.movePath({ from, to });
+}
+/** Szabad név a célmappában: „név.ext”, ha foglalt: „név (2).ext”… */
+async function freeName(dirAbs, name) {
+  if (!(await N.checkPath({ path: `${dirAbs}/${name}` })).exists) return name;
+  const dot = name.lastIndexOf('.');
+  const base = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : '';
+  for (let k = 2; k < 10000; k++) {
+    const n = `${base} (${k})${ext}`;
+    if (!(await N.checkPath({ path: `${dirAbs}/${n}` })).exists) return n;
+  }
+  return `${base} (${Date.now()})${ext}`;
+}
+async function askFsName(title, value, placeholder = '') {
+  const v = await askText(title, { value, placeholder });
+  if (v == null) return null;
+  const n = safeFsName(v);
+  if (!n || n.startsWith('.')) { toast('Érvénytelen név'); return null; }
+  return n;
+}
+async function newSubdir(p, rel) {
+  if (relDepth(rel) >= MAX_DEPTH) { toast('Ennél mélyebbre nem lehet mappát tenni'); return; }
+  const n = await askFsName(rel ? `📁 Új almappa – ${relBase(rel)}` : '📁 Új mappa', '', 'pl. Fontos');
+  if (!n) return;
+  const path = absOf(p, relJoin(rel, n));
+  if ((await N.checkPath({ path })).exists) { toast('Ilyen nevű mappa már van'); return; }
+  await N.mkdirs({ path });
+  if (rel) fexp.add(`${p.id}|${rel}`);
+  await rerenderPageById(p.id);
+  toast(`📁 ${n} létrehozva`);
+}
+async function addFilesTo(p, rel) {
+  pickingFile = true;
+  const slow = setTimeout(() => toast('⏳ Fájlok másolása…', 600000), 1500);
+  try {
+    const r = await N.pickFiles({ dest: absOf(p, rel) });
+    clearTimeout(slow);
+    const n = (r && r.files ? r.files.length : 0);
+    if (rel) fexp.add(`${p.id}|${rel}`);
+    await rerenderPageById(p.id);
+    toast(n ? `✔ ${n} fájl hozzáadva` : 'Nem választottál fájlt');
+  } catch (e) { clearTimeout(slow); throw e; } finally { pickingFile = false; }
+}
+
+const mbtn = (act, ic, label, sub = '') => `<button class="mi" data-act="${act}"><span class="mii">${ic}</span><span class="mil">${label}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
+const relPath = (p, rel) => `📁 ${esc(pageLabel(p))}${rel ? ' › ' + rel.split('/').map(esc).join(' › ') : ''}`;
+
+async function openFileMenu(p, fid) {
+  const f = await getFile(fid);
+  if (!f) return;
+  const k = ftype(f.name);
+  const m = modal(`${ficon(f.name)} Fájl`, `<div class="fmhead"><div class="t">${esc(f.name)}</div>
+      <div class="hint">${fmtSize(f.size)}${f.mtime ? ` · ${fmtDay(f.mtime)}` : ''}</div>${tagsHtml(f.tags)}</div>
+    <div class="menu">${mbtn('fo', '↗', 'Megnyitás', k === 'img' ? 'másik appal (pl. Galéria, szerkesztő)' : 'a telefon megfelelő appjával')}
+      ${mbtn('ft', '🏷', 'Címkék', f.tags.length ? f.tags.map(x => '#' + esc(x)).join(' ') : 'még nincs')}
+      ${mbtn('fr', '✏', 'Átnevezés')}${mbtn('fm', '⇄', 'Áthelyezés', 'másik mappába (a címkék megmaradnak)')}${mbtn('fd', '🗑', 'Törlés', 'a telefonról is')}</div>
+    <p class="hint" style="margin-top:10px">Hely: ${relPath(p, relParent(f.rel))}</p>`, { ok: true });
+  m.el.querySelector('.md').classList.add('menusheet');
+  m.el.addEventListener('click', async e => {
+    const b = e.target.closest('.menu [data-act]');
+    if (!b) return;
+    try {
+      switch (b.dataset.act) {
+        case 'fo': await m.close(); await openExternal(absOf(p, f.rel)); break;
+        case 'ft': await m.close(); await editTags(f); await rerenderPageById(p.id); break;
+        case 'fr': {
+          await m.close();
+          const n = await askFsName('✏ Fájl átnevezése', f.name);
+          if (!n || n === f.name) break;
+          const nr = relJoin(relParent(f.rel), n);
+          await fsMove(absOf(p, f.rel), absOf(p, nr));
+          await batch([{ sql: 'DELETE FROM files WHERE page_id = ? AND rel = ? AND id <> ?', params: [p.id, nr, f.id] },
+            { sql: 'UPDATE files SET rel = ? WHERE id = ?', params: [nr, f.id] }]);
+          await rerenderPageById(p.id);
+          toast('✔ Átnevezve');
+          break;
+        }
+        case 'fm': await m.close(); await moveFileFlow(p, f); break;
+        case 'fd': {
+          if (!confirm(`Törlöd ezt a fájlt a telefonról is? Nem vonható vissza.\n\n${f.name}`)) break;
+          await m.close();
+          await N.deleteFile({ path: absOf(p, f.rel) });
+          await run('DELETE FROM files WHERE id = ?', [f.id]);
+          await rerenderPageById(p.id);
+          toast('🗑 Fájl törölve');
+          break;
+        }
+        default:
+      }
+    } catch (er) { toast('❌ ' + errText(er), 4000); }
+  });
+}
+
+async function openDirMenu(p, rel) {
+  const depth = relDepth(rel);
+  const name = relBase(rel);
+  const m = modal(`📁 ${esc(name)}`, `<div class="menu">
+      ${depth < MAX_DEPTH ? mbtn('dn', '📁', 'Új almappa') : ''}${mbtn('da', '＋', 'Fájl hozzáadása ide')}
+      ${mbtn('dr', '✏', 'Átnevezés')}${mbtn('dd', '🗑', 'Törlés', 'a benne lévő fájlokkal együtt, a telefonról is')}</div>
+    <p class="hint" style="margin-top:10px">Hely: ${relPath(p, relParent(rel))}</p>`, { ok: true });
+  m.el.querySelector('.md').classList.add('menusheet');
+  m.el.addEventListener('click', async e => {
+    const b = e.target.closest('.menu [data-act]');
+    if (!b) return;
+    try {
+      switch (b.dataset.act) {
+        case 'dn': await m.close(); await newSubdir(p, rel); break;
+        case 'da': await m.close(); await addFilesTo(p, rel); break;
+        case 'dr': {
+          await m.close();
+          const n = await askFsName('✏ Mappa átnevezése', name);
+          if (!n || n === name) break;
+          const nr = relJoin(relParent(rel), n);
+          await fsMove(absOf(p, rel), absOf(p, nr));
+          await moveRelPrefix(p.id, rel, p.id, nr);
+          await rerenderPageById(p.id);
+          toast('✔ Átnevezve');
+          break;
+        }
+        case 'dd': {
+          const cnt = num(await qVal("SELECT COUNT(*) FROM files WHERE page_id = ? AND rel LIKE ? ESCAPE '\\'", [p.id, likeEsc(rel + '/') + '%']), 0);
+          if (!confirm(`Törlöd a(z) „${name}” mappát${cnt ? ` és a benne lévő ${cnt} fájlt` : ''}? A telefonról is törlődik, nem vonható vissza.`)) break;
+          await m.close();
+          await N.deleteTree({ path: absOf(p, rel) });
+          await deleteRelPrefix(p.id, rel);
+          await rerenderPageById(p.id);
+          toast('🗑 Mappa törölve');
+          break;
+        }
+        default:
+      }
+    } catch (er) { toast('❌ ' + errText(er), 4000); }
+  });
+}
+
+/** Az összes mappás oldal mappái (két szintig) – áthelyezéshez és a megosztás céljához. */
+async function folderTree() {
+  const out = [];
+  const walk = async (p, rel) => {
+    out.push({ p, rel });
+    if (relDepth(rel) >= MAX_DEPTH) return;
+    let r;
+    try { r = await N.listDir({ dir: absOf(p, rel) }); } catch { return; }
+    for (const e of (r.entries || []).filter(x => x.dir).sort((a, b) => coll(a.name, b.name))) await walk(p, relJoin(rel, e.name));
+  };
+  for (const p of pages.filter(isDirPage)) await walk(p, '');
+  return out;
+}
+const treeLabel = (x, withPage = true) => (x.rel ? `${'\u2003'.repeat(relDepth(x.rel))}📁 ${relBase(x.rel)}` : `${withPage ? `${x.p.icon} ` : ''}📁 ${x.p.name}`);
+
+function pickFolder(title, here) {
+  return new Promise(async resolve => {
+    const tree = await folderTree();
+    let done = false;
+    const m = modal(esc(title), `<div class="ftree">${tree.map((x, i) => {
+      const cur = here && here.p.id === x.p.id && here.rel === x.rel;
+      return `<button class="fti${x.rel ? '' : ' top'}" data-i="${i}"${cur ? ' disabled' : ''} style="${x.rel ? '' : pgStyle(x.p)}">${esc(treeLabel(x))}${cur ? ' <small>(itt van)</small>' : ''}</button>`;
+    }).join('')}</div>`, { onClose: () => { if (!done) resolve(null); } });
+    m.el.addEventListener('click', async e => {
+      const b = e.target.closest('[data-i]');
+      if (!b || b.disabled) return;
+      done = true;
+      await m.close();
+      resolve(tree[Number(b.dataset.i)]);
+    });
+  });
+}
+async function moveFileFlow(p, f) {
+  const t = await pickFolder(`⇄ Áthelyezés – ${f.name}`, { p, rel: relParent(f.rel) });
+  if (!t) return;
+  const dirAbs = absOf(t.p, t.rel);
+  const name = await freeName(dirAbs, f.name);
+  const nr = relJoin(t.rel, name);
+  await N.movePath({ from: absOf(p, f.rel), to: `${dirAbs}/${name}` });
+  const pre = t.rel ? t.rel + '/' : '';
+  const mx = (await q("SELECT rel, sort FROM files WHERE page_id = ? AND rel LIKE ? ESCAPE '\\'", [t.p.id, likeEsc(pre) + '%']))
+    .filter(r => !r[0].slice(pre.length).includes('/')).reduce((a, r) => Math.max(a, Number(r[1]) || 0), 0);
+  await batch([{ sql: 'DELETE FROM files WHERE page_id = ? AND rel = ? AND id <> ?', params: [t.p.id, nr, f.id] },
+    { sql: 'UPDATE files SET page_id = ?, rel = ?, sort = ? WHERE id = ?', params: [t.p.id, nr, mx + 1, f.id] }]);
+  if (t.rel) fexp.add(`${t.p.id}|${t.rel}`);
+  await renderAll();
+  toast(`⇄ Áthelyezve: ${treeLabel(t).trim()}${name !== f.name ? ` (új név: ${name})` : ''}`, 3000);
+}
+
+// ── címkék ──
+async function allTags() {
+  const s = new Map();
+  for (const [t] of await q('SELECT tags FROM files WHERE tags IS NOT NULL AND tags <> \'[]\'')) {
+    for (const x of parseTags(t)) { const k = x.toLowerCase(); if (!s.has(k)) s.set(k, x); }
+  }
+  return [...s.values()].sort(coll);
+}
+const cleanTag = s => String(s || '').replace(/^#+/, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+function editTags(f) {
+  return new Promise(async resolve => {
+    const all = await allTags();
+    const on = new Set(f.tags.map(x => x.toLowerCase()));
+    for (const x of f.tags) if (!all.some(a => a.toLowerCase() === x.toLowerCase())) all.push(x);
+    const m = modal('🏷 Címkék', `<p class="hint" style="margin-top:0">${esc(f.name)}</p>
+      <div class="tagpick" data-tp></div>
+      <div class="hrow" style="margin-top:12px"><input data-f="nt" placeholder="Új címke…" enterkeyhint="done" style="flex:1;min-width:0"><button data-act="nt">➕ Hozzáad</button></div>
+      <p class="hint">Koppints egy címkére a be- vagy kikapcsoláshoz – egy fájlnak több címkéje is lehet. Mentés: a zöld ✓.</p>`, {
+      ok: true,
+      onClose: async () => {
+        const tags = all.filter(x => on.has(x.toLowerCase()));
+        try { await run('UPDATE files SET tags = ? WHERE id = ?', [JSON.stringify(tags), f.id]); } catch (e) { toast('❌ ' + errText(e)); }
+        resolve(tags);
+      },
+    });
+    const draw = () => {
+      mq(m, '[data-tp]').innerHTML = all.length ? all.map((x, i) => `<button class="tgb${on.has(x.toLowerCase()) ? ' on' : ''}" data-ti="${i}">#${esc(x)}</button>`).join('')
+        : '<p class="hint">Még nincs címke – írj be egyet lent.</p>';
+    };
+    draw();
+    const addNew = () => {
+      const inp = mq(m, '[data-f=nt]');
+      const t = cleanTag(inp.value);
+      inp.value = '';
+      if (!t) return;
+      const ex = all.find(a => a.toLowerCase() === t.toLowerCase());
+      if (!ex) all.push(t);
+      on.add(t.toLowerCase());
+      draw();
+    };
+    m.el.addEventListener('click', e => {
+      const b = e.target.closest('[data-ti]');
+      if (b) { const k = all[Number(b.dataset.ti)].toLowerCase(); if (on.has(k)) on.delete(k); else on.add(k); draw(); return; }
+      if (e.target.closest('[data-act=nt]')) addNew();
+    });
+    mq(m, '[data-f=nt]').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addNew(); } });
+  });
+}
+
+// ── egyéni sorrend húzással (Rendezés: BE) ──
+async function persistFolderOrder(sec, list, from, to) {
+  const p = pageById(Number(sec.dataset.pid));
+  if (!p) return;
+  const rel = list.dataset.fdir || '';
+  const units = [...list.children].filter(c => c.matches('.blk,.el'));
+  const [u] = units.splice(from, 1);
+  units.splice(to, 0, u);
+  const ops = [];
+  if (list.dataset.list === 'files') units.forEach((x, i) => ops.push({ sql: 'UPDATE files SET sort = ? WHERE id = ?', params: [i + 1, Number(x.dataset.fid)] }));
+  else units.forEach((x, i) => ops.push(...fdirOps(p.id, x.querySelector('[data-dir]').dataset.dir, { sort: i + 1 })));
+  const was = ((await fdirMap(p.id)).get(rel) || {}).smode;
+  ops.push(...fdirOps(p.id, rel, { smode: 'custom' }));
+  await batch(ops);
+  if (was !== 'custom') toast('↕ Egyéni sorrend – ebben a mappában ez marad meg', 2500);
+}
+
+// ── oldal létrehozása / átnevezése / törlése (mappa a telefonon) ──
+/** A mappás oldal mappanevének ellenőrzése. Visszatérés: a mappanév vagy null (hibaüzenettel). */
+function dirNameFor(name, selfId = null) {
+  const d = safeFsName(name);
+  if (!d || d.startsWith('.')) { toast('A névből nem képezhető mappanév'); return null; }
+  if (RESERVED_DIRS.includes(d.toLowerCase())) { toast(`A „${d}” mappanév foglalt (az app saját mappája) – válassz más nevet`); return null; }
+  if (pages.some(x => isDirPage(x) && x.id !== selfId && x.dir.toLowerCase() === d.toLowerCase())) { toast('Ezt a mappát már egy másik oldal használja'); return null; }
+  return d;
+}
+/** Mappás oldal átnevezése: a mappa is átnevez (ha még nincs ilyen); ha nincs régi mappa, újat hoz létre. */
+async function renameDirPage(p, newDir) {
+  if (p.dir === newDir) return true;
+  const from = `${P.dir}/${p.dir}`, to = `${P.dir}/${newDir}`;
+  try {
+    if (p.dir && (await N.checkPath({ path: from })).exists) await fsMove(from, to);
+    else await N.mkdirs({ path: to });
+  } catch (e) { toast('❌ ' + errText(e) + ' – a mappa nem nevezhető át', 4000); return false; }
+  return true;
+}
+async function deleteDirPage(p) {
+  const cnt = num(await qVal('SELECT COUNT(*) FROM files WHERE page_id = ?', [p.id]), 0);
+  if (!confirm(`Törlöd a(z) „${p.name}” mappás oldalt?`)) return false;
+  const alsoFs = confirm(`A telefonon lévő mappát (Norbi/Jegyzet/${p.dir}${cnt ? `, ${cnt} fájl` : ''}) is törlöd a tartalmával együtt?\n\nOK = a mappa is törlődik (nem vonható vissza)\nMégse = a mappa és a fájlok megmaradnak a telefonon`);
+  if (alsoFs) await N.deleteTree({ path: pageDir(p) });
+  await batch([{ sql: 'DELETE FROM files WHERE page_id = ?', params: [p.id] }, { sql: 'DELETE FROM fdirs WHERE page_id = ?', params: [p.id] },
+    { sql: 'DELETE FROM pages WHERE id = ?', params: [p.id] }]);
+  for (const k of [...fexp]) if (k.startsWith(`${p.id}|`)) fexp.delete(k);
+  return true;
+}
+
+/** ＋ gomb mappás oldalon. */
+function dirNewMenu(p) {
+  const m = modal('➕ Új', `<div class="newgrid"><button data-k="dir"><span class="ni">📁</span>Új mappa</button>
+    <button data-k="file"><span class="ni">📎</span>Fájl hozzáadása</button></div>`);
+  m.el.addEventListener('click', async e => {
+    const b = e.target.closest('[data-k]');
+    if (!b) return;
+    await m.close();
+    try { if (b.dataset.k === 'dir') await newSubdir(p, ''); else await addFilesTo(p, ''); } catch (er) { toast('❌ ' + errText(er), 4000); }
+  });
+}
 
 // ── beállítások ───────────────────────────────────────────────────────────────
 async function openSettings() {
@@ -2122,7 +2859,7 @@ async function openSettings() {
     <div class="sec"><h3>ℹ️ Névjegy</h3><p class="hint">Norbi-Jegyzet v${VERSION}<br>Adatbázis: ${esc(P.db)}<br>Képek: ${esc(P.img)}</p></div>`);
   const f = k => mq(m, `[data-f=${k}]`);
   const drawPages = () => {
-    mq(m, '[data-plist]').innerHTML = pages.map((p, i) => `<div class="pi" data-pid="${p.id}" style="${pgStyle(p)}"><span class="pn">${esc(pageLabel(p))}</span>
+    mq(m, '[data-plist]').innerHTML = pages.map((p, i) => `<div class="pi" data-pid="${p.id}" style="${pgStyle(p)}"><span class="pn">${esc(pageLabel(p))}${isDirPage(p) ? ' <small class="pdir">📁 mappa</small>' : ''}</span>
       <button data-pa="up"${i === 0 ? ' disabled' : ''}>▲</button><button data-pa="dn"${i === pages.length - 1 ? ' disabled' : ''}>▼</button>
       <button data-pa="ren">✏</button><button data-pa="del">🗑</button></div>`).join('');
   };
@@ -2178,6 +2915,11 @@ async function openSettings() {
           }
           case 'ren': await editPage(p); break;
           case 'del': {
+            if (isDirPage(p)) {
+              if (!(await deleteDirPage(p))) return;
+              toast('🗑 Oldal törölve');
+              break;
+            }
             const cnt = await qVal('SELECT COUNT(*) FROM items WHERE page_id = ? AND parent_id IS NULL', [pid]);
             if (!confirm(`Törlöd a(z) „${p.name}” oldalt${cnt ? ` és a rajta lévő ${cnt} elemet (az alattuk lévőkkel, képekkel együtt)` : ''}? Ez nem vonható vissza.`)) return;
             if (num(await qVal('SELECT COUNT(*) FROM items WHERE page_id = ? AND lk = 1', [pid]), 0) && !(await unlockFlow())) return;
@@ -2214,14 +2956,22 @@ async function openSettings() {
 }
 
 function editPage(p) {
-  return new Promise(resolve => {
+  return new Promise(async resolve => {
     let bd = p ? p.bd : '', fg = p ? p.fg : '';
+    const isDir = isDirPage(p);
+    // típusválasztás: új oldalnál, vagy üres jegyzetoldalnál (mappás oldalból már nem lehet jegyzetoldal)
+    const canType = !p || (!isDir && !num(await qVal('SELECT COUNT(*) FROM items WHERE page_id = ?', [p.id]), 0));
     const m = modal(p ? '✏ Oldal szerkesztése' : '➕ Új oldal', `
       <div class="fld"><label>Ikon</label><div class="hrow"><input data-f="icon" value="${esc(p ? p.icon : '')}" maxlength="8" style="width:80px;font-size:22px;text-align:center"><span class="hint">Válassz lent, vagy írd be a billentyűzet emoji gombjával</span></div></div>
       <div class="iconpick">${ICONS.map(ic => `<button data-ic="${esc(ic)}">${esc(ic)}</button>`).join('')}</div>
       <div class="fld" style="margin-top:12px"><label>Név</label><input data-f="name" value="${esc(p ? p.name : '')}"></div>
+      ${canType ? `<div class="fld"><label>Az oldal típusa</label>
+        <label class="rad"><input type="radio" name="ptype" value=""${isDir ? '' : ' checked'}> 📝 Jegyzetoldal <span class="hint">(bejegyzések, jegyzetek, linkek, képek)</span></label>
+        <label class="rad"><input type="radio" name="ptype" value="dir"${isDir ? ' checked' : ''}> 📁 Mappa <span class="hint">(fájlok a telefonon: videók, fotók, dokumentumok…)</span></label>
+        <p class="hint">Mappánál a telefonon a Norbi/Jegyzet mappában létrejön egy ugyanilyen nevű mappa (ha már van ilyen, azt használja). Almappák és fájlok az appban vagy a fájlkezelővel is hozzáadhatók.</p></div>`
+    : isDir ? `<p class="hint">📁 Mappás oldal – a mappa a telefonon: Norbi/Jegyzet/${esc(p.dir)}. Átnevezéskor a mappa is átnevez.</p>` : ''}
       <div class="lbl">Szín (keret és betű) – az oldal minden gombja és eleme ezt kapja („🎨 Oldal” módban)</div><div data-sw></div>
-      ${p ? `<div class="fld" style="margin-top:12px"><label><input type="checkbox" data-f="plk"${p.plk ? ' checked' : ''}> 🔒 Az egész oldal zárolása (PIN)</label>
+      ${p && !isDir ? `<div class="fld" style="margin-top:12px"><label><input type="checkbox" data-f="plk"${p.plk ? ' checked' : ''}> 🔒 Az egész oldal zárolása (PIN)</label>
         <p class="hint">PIN nélkül az oldal neve látszik a lapválasztóban (🔒 jellel), de a tartalma helyett csak egy lakat. Minden szöveg és kép titkosítva lesz. Az időzített bejegyzések címe a ⏰ oldalon és az értesítésben ilyenkor is látszik.</p></div>` : ''}
       <div class="lbl" style="margin-top:12px">Minta</div><div style="display:flex;justify-content:center"><button class="pgi" data-prev style="min-width:50%"></button></div>`,
     { footer: '<button class="pri" data-act="ok">Mentés</button>', onClose: () => resolve() });
@@ -2257,14 +3007,30 @@ function editPage(p) {
       const icon = mq(m, '[data-f=icon]').value.trim();
       if (!name) { toast('Adj meg egy nevet'); return; }
       const now = Date.now();
+      const rt = m.el.querySelector('input[name=ptype]:checked');
+      const wantDir = rt ? rt.value === 'dir' : isDir;
+      let dir = '';
+      if (wantDir) {
+        dir = dirNameFor(name, p ? p.id : null);
+        if (!dir) return;
+        try {
+          if (isDir) { if (!(await renameDirPage(p, dir))) return; } else await N.mkdirs({ path: `${P.dir}/${dir}` });
+        } catch (e) { toast('❌ ' + errText(e), 4000); return; }
+      }
       if (p) {
-        await run('UPDATE pages SET name = ?, icon = ?, fg = ?, bd = ?, updated = ? WHERE id = ?', [name, icon, safeColor(fg), safeColor(bd), now, p.id]);
-        const want = mq(m, '[data-f=plk]').checked;
-        if (want !== !!p.plk && !(await setPageLocked(p.id, want))) { mq(m, '[data-f=plk]').checked = !!p.plk; return; }
+        await run('UPDATE pages SET name = ?, icon = ?, fg = ?, bd = ?, updated = ?, ptype = ?, dir = ? WHERE id = ?',
+          [name, icon, safeColor(fg), safeColor(bd), now, wantDir ? 'dir' : '', dir, p.id]);
+        if (wantDir && p.plk) await run('UPDATE pages SET plk = 0 WHERE id = ?', [p.id]);
+        const pl = mq(m, '[data-f=plk]');
+        if (pl && !wantDir) {
+          const want = pl.checked;
+          if (want !== !!p.plk && !(await setPageLocked(p.id, want))) { pl.checked = !!p.plk; return; }
+        }
       }
       else {
         const mx = num(await qVal('SELECT MAX(sort) FROM pages'), 0);
-        await run('INSERT INTO pages (name, icon, sort, locked, created, updated, fg, bd) VALUES (?, ?, ?, 0, ?, ?, ?, ?)', [name, icon, mx + 1, now, now, safeColor(fg), safeColor(bd)]);
+        await run('INSERT INTO pages (name, icon, sort, locked, created, updated, fg, bd, ptype, dir) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?)',
+          [name, icon, mx + 1, now, now, safeColor(fg), safeColor(bd), wantDir ? 'dir' : '', dir]);
       }
       m.close();
     };
@@ -2339,19 +3105,36 @@ async function handleShared(d) {
   urls.forEach(u => { rest = rest.replace(u, ''); });
   rest = rest.replace(/[ \t]{2,}/g, ' ').replace(/ +\n/g, '\n').trim();
   const files = d.files || [];
+  const fnames = files.map((p, i) => (d.names && d.names[i]) || p.split('/').pop());
+  const isImg = i => ftype(fnames[i]) === 'img' || ftype(files[i]) === 'img';
+  const nImg = files.filter((_, i) => isImg(i)).length;
+  const nOther = files.length - nImg;
   const guessTitle = (d.subject || rest.split('\n')[0].slice(0, 80) || (urls[0] ? shortUrl(urls[0]).slice(0, 60) : '') || (files.length ? 'Kép' : '')).trim();
   const cur = pages[curIdx - 1];
   const m = modal('📥 Megosztás érkezett', `
-    <p class="hint">${urls.length ? `🔗 ${urls.length} link · ` : ''}${rest ? '📝 szöveg · ' : ''}${files.length ? `🖼 ${files.length} kép` : ''}</p>
+    <p class="hint">${urls.length ? `🔗 ${urls.length} link · ` : ''}${rest ? '📝 szöveg · ' : ''}${nImg ? `🖼 ${nImg} kép · ` : ''}${nOther ? `📎 ${nOther} egyéb fájl` : ''}</p>
     ${urls.map(u => `<div class="link"><span style="flex:1;overflow-wrap:anywhere">${esc(u)}</span></div>`).join('')}
-    <div class="fld"><label>Oldal</label><select data-f="page">${pages.map(p => `<option value="${p.id}"${cur && cur.id === p.id ? ' selected' : ''}>${esc(pageLabel(p))}</option>`).join('')}</select></div>
+    ${files.length ? `<div class="shf">${fnames.map(n => `<div>${ficon(n)} ${esc(n)}</div>`).join('')}</div>` : ''}
+    <div class="fld"><label>Oldal</label><select data-f="page">${pages.map(p => `<option value="${p.id}"${cur && cur.id === p.id ? ' selected' : ''}>${esc(pageLabel(p))}${isDirPage(p) ? ' (📁 mappa)' : ''}</option>`).join('')}</select></div>
+    <div data-notes>
+    ${nOther ? '<p class="hint">⚠ Jegyzetoldalra csak a képek kerülnek; az egyéb fájlokat (videó, dokumentum…) mappás oldalra mentheted.</p>' : ''}
     <div class="fld"><label><input type="radio" name="sh" value="page" checked> Közvetlenül az oldalra (külön elemekként, a végére)</label></div>
     <div class="fld"><label><input type="radio" name="sh" value="new"> Új bejegyzés alá</label>
       <input data-f="title" value="${esc(guessTitle)}" placeholder="A bejegyzés címe"></div>
-    <div class="fld"><label><input type="radio" name="sh" value="old"> Meglévő bejegyzés alá</label><select data-f="item"></select></div>`,
+    <div class="fld"><label><input type="radio" name="sh" value="old"> Meglévő bejegyzés alá</label><select data-f="item"></select></div></div>
+    <div data-dirs style="display:none"><div class="fld"><label>Mappa</label><select data-f="fdir"></select></div>
+      <p class="hint">A fájlok az eredeti nevükkel kerülnek a mappába.${urls.length || rest ? ' A szöveg és a link mappás oldalra nem menthető.' : ''}</p></div>`,
   { footer: '<button class="pri" data-act="save">Mentés</button>', onClose: async () => { for (const p of files) { try { await N.deleteFile({ path: p }); } catch { /* nem végzetes */ } } } });
   const f = k => mq(m, `[data-f=${k}]`);
   const fillItems = async () => {
+    const sp = pageById(Number(f('page').value));
+    mq(m, '[data-notes]').style.display = isDirPage(sp) ? 'none' : '';
+    mq(m, '[data-dirs]').style.display = isDirPage(sp) ? '' : 'none';
+    if (isDirPage(sp)) {
+      const tree = (await folderTree()).filter(x => x.p.id === sp.id);
+      f('fdir').innerHTML = tree.map(x => `<option value="${esc(x.rel)}">${esc(treeLabel(x, false))}</option>`).join('');
+      return;
+    }
     const items = (await pageItems(Number(f('page').value))).filter(it => !it.done && isEntry(it));
     f('item').innerHTML = items.map(it => `<option value="${it.id}">📄 ${esc(it.title || '(üres)')}${it.lk ? ' 🔒' : ''}</option>`).join('') || '<option value="">(nincs bejegyzés)</option>';
   };
@@ -2362,7 +3145,22 @@ async function handleShared(d) {
   mq(m, '[data-act=save]').onclick = async () => {
     try {
       const pid = Number(f('page').value);
+      const sp = pageById(pid);
+      if (isDirPage(sp)) {                       // mappás oldal: a fájlok bemásolása a kiválasztott mappába
+        if (!files.length) { toast('Mappás oldalra csak fájl menthető'); return; }
+        const rel = f('fdir').value || '';
+        toast('⏳ Fájlok mentése…', 600000);
+        for (let i = 0; i < files.length; i++) await N.importFile({ from: files[i], dir: absOf(sp, rel), name: fnames[i] });
+        if (rel) { const ps = rel.split('/'); for (let j = 1; j <= ps.length; j++) fexp.add(`${sp.id}|${ps.slice(0, j).join('/')}`); }
+        await m.close();
+        await renderAll();
+        const ix = pages.findIndex(p => p.id === pid);
+        if (ix >= 0) goTo(ix + 1);
+        toast(`✔ ${files.length} fájl mentve`);
+        return;
+      }
       const mode = m.el.querySelector('input[name=sh]:checked').value;
+      if (mode !== 'new' && !rest && !urls.length && !nImg) { toast('Ezek a fájlok csak mappás oldalra menthetők – válassz ott egy 📁 oldalt'); return; }
       if (pageClosed(pageById(pid)) && !(await unlockFlow())) return;     // zárt oldalra csak PIN-nel
       let parent = null;
       if (mode === 'old') {
@@ -2377,11 +3175,11 @@ async function handleShared(d) {
       const datas = [];
       if (rest && !(mode === 'new' && rest === f('title').value.trim())) datas.push({ kind: 'note', note: rest });
       urls.forEach(u => datas.push({ kind: 'link', link: { url: u, name: '' } }));
-      if (files.length) {
+      if (nImg) {
         toast('🖼 Képek mentése…', 4000);
         const lk = parent ? !!num(await qVal('SELECT lk FROM items WHERE id = ?', [parent]), 0) : false;
         const blobs = [];
-        for (const p of files) blobs.push(new Blob([await readBytes(p)]));
+        for (let i = 0; i < files.length; i++) if (isImg(i)) blobs.push(new Blob([await readBytes(files[i])]));
         (await saveImageFiles(blobs, lk)).forEach(n => datas.push({ kind: 'img', image: n }));
       }
       await addEls(pid, parent, datas, pos);

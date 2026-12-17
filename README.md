@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v2.8)
+# Norbi-Jegyzet (Android, v2.9)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -75,6 +75,24 @@ Egy **bejegyzés alatt** ugyanezek lehetnek, szintén bármilyen sorrendben: ▫
   - legalul, hogy hol van (oldal › bejegyzés).
 - **↕ Rendezés: BE:** nincs gomb az elemeken. Bármelyik elemet **0,2 másodpercig nyomva** megfogod (kiemelkedik, a telefon röviden rezzen), és **fel-le húzhatod**; ahol elengeded, oda kerül. A képernyő szélén magától görget. Ha 0,2 mp-en belül elmozdul az ujjad, az sima görgetés. A bejegyzés a tartalmával együtt mozog; egy lenyitott bejegyzésen belül az elemek ugyanígy rendezhetők. Rendezés közben nincs hosszú nyomás menü; koppintásra a bejegyzés lenyílik. Másik helyre tenni: hosszú nyomás → ⇄ Áthelyezés (rendezés kikapcsolva).
 
+## 📁 Mappás oldalak (v2.9)
+Egy oldal jegyzetek helyett **mappa** is lehet (pl. Videók, Fotók, Office). Beállítás: ⚙️ → 📑 Oldalak → ➕ Új oldal → **Az oldal típusa: 📁 Mappa**. (Üres jegyzetoldal is átállítható mappára.)
+- A telefonon a `Norbi/Jegyzet/<oldal neve>` mappa tartozik hozzá (ha már van ilyen, azt használja). Az oldal átnevezésekor a mappa is átnevez; törléskor megkérdezi, hogy a mappa a fájlokkal együtt törlődjön-e. A `Kepek`, `Mentes`, `Hangok` név foglalt.
+- **Almappák két szintig:** oldal → almappák (pl. Fontos, Kell, Egyéb) egymás alatt, koppintásra lenyílnak → azokon belül még egy szint almappa. Mélyebbre nem.
+- Felül: **📁 Új mappa** és **＋ Fájl hozzáadása** (a telefon fájlválasztója, több fájl is). A jobb alsó ＋ gomb ugyanezt kínálja. Fájlt a telefon **Megosztás** menüjéből is küldhetsz (az ablakban kiválasztod a mappát). A fájlkezelővel bemásolt fájlokat és létrehozott mappákat az app magától felveszi.
+- Minden mappa saját eszközsora: **☰ Lista / ▦ Bélyegkép** nézet és **Név / Méret / Egyéni** rendezés – mappánként külön megjegyzi. Képeknél és videóknál bélyegkép, a többinél típusikon (📕 PDF, 📘 Word, 📗 Excel…). A listában név, méret, dátum és a címkék látszanak.
+- **Egyéni sorrend:** ↕ Rendezés: BE, majd nyomd meg és húzd a fájlt vagy mappát. Az új sorrend abban a mappában „Egyéni” rendezésként marad meg.
+- **Koppintás:** kép → a belső teljes képernyős nézegető (a mappa képei között lapozható); minden más fájl → a telefon megfelelő appja (videólejátszó, Word, Excel, PDF-olvasó…).
+- **Hosszú nyomás fájlon:** ↗ Megnyitás (képnél másik appal), 🏷 Címkék, ✏ Átnevezés, ⇄ Áthelyezés (másik mappába, akár másik mappás oldalra), 🗑 Törlés (a telefonról is).
+- **Hosszú nyomás mappán:** 📁 Új almappa, ＋ Fájl hozzáadása ide, ✏ Átnevezés, 🗑 Törlés (a tartalmával együtt).
+- **Címkék:** a fájlok neve és címkéi az adatbázisba kerülnek. Egy fájlnak több címkéje lehet; a meglévők közül választasz, vagy újat írsz. A 🔍 keresés a fájlnevekben és a címkékben is keres.
+- A címkék és az egyéni sorrend az appon belüli átnevezésnél és áthelyezésnél megmaradnak (a fájlkezelővel átnevezett fájl újként jelenik meg).
+
+## Teljes képernyős kép – nagyítás (v2.9)
+- **Két ujjal** nagyíthatsz (legfeljebb 5×), az ujjaid körül. Nagyítva **egy ujjal mozgatod** a képet – ilyenkor nem lapoz.
+- **Dupla koppintás:** 1,7× nagyítás a koppintás helyén; újabb dupla koppintás: vissza alapméretre.
+- Lapozni alapméretben lehet; a következő / előző kép mindig alapméretben jön.
+
 ## Áthelyezés (⇄)
 - Először az oldalt választod, utána: **📁 Közvetlenül az oldalra**, vagy **egy ottani bejegyzés alá**. Mindkét esetben a végére kerül.
 - A bejegyzés a tartalmával, képeivel, időzítőivel együtt költözik. Olyan bejegyzés, amely alatt vannak elemek, nem tehető egy másik bejegyzés alá (egy almenü-szint van).
@@ -126,6 +144,7 @@ Egy **bejegyzés alatt** ugyanezek lehetnek, szintén bármilyen sorrendben: ▫
 ## Tárolás és mentés
 - Élő adatbázis: `Norbi/Jegyzet/jegyzet.db`. **Ezt a mappát ne szinkronizáld** (írás közben sérülhet a felhőbe került másolat).
 - Képek: `Norbi/Jegyzet/Kepek/` – ez szinkronizálható (a képek mentés után nem változnak).
+- Mappás oldalak: `Norbi/Jegyzet/<oldal neve>/`; a bélyegképek gyorsítótára: `Norbi/Jegyzet/.thumbs/` (törölhető, újra elkészül).
 - Mentések: `Norbi/Jegyzet/Mentes/jegyzet_ÉÉÉÉ-HH-NN_ÓÓPP.db` – naponta egyszer automatikusan, és a ⚙️ → 💾 **Mentés most** gombbal. Alapból az utolsó **7** marad meg (állítható). **Ezt a mappát állítsd be az Autosyncben azonnali feltöltésre.**
 - Visszaállítás: ⚙️ → ↩ **Visszaállítás mentésből** (előtte a mostani állapotról is készül egy mentés).
 - Az adatbázis sima SQLite-fájl, a PC-n Pythonból is megnyitható (a zárt bejegyzések tartalma ott is titkosított).
@@ -148,7 +167,7 @@ Az app Android-beállításaiban (⚙️ → 🔔 Engedélyek → „Az app Andr
 Különben a HyperOS/MIUI elnémíthatja vagy késleltetheti az értesítéseket.
 
 ## Megosztás
-A böngészőben vagy a galériában a **Megosztás → Norbi-Jegyzet** menüvel linket, szöveget vagy egy/több képet küldhetsz. Egy kis ablakban választod ki az oldalt, és hogy hová kerüljön:
+A böngészőben, a galériában vagy a fájlkezelőben a **Megosztás → Norbi-Jegyzet** menüvel linket, szöveget, egy/több képet vagy bármilyen fájlt küldhetsz. Ha 📁 mappás oldalt választasz, a fájlok az eredeti nevükkel a kiválasztott mappába kerülnek; jegyzetoldalra csak a képek. Egy kis ablakban választod ki az oldalt, és hogy hová kerüljön:
 - **Közvetlenül az oldalra** (alap) – külön elemekként, a lista végére (pl. képek egyenesen a „Szép képek” oldalra);
 - **Új bejegyzés alá** – a megadott címmel új bejegyzés, a tartalom alatta;
 - **Meglévő bejegyzés alá** – a végére.

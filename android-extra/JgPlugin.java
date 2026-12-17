@@ -2,6 +2,12 @@ package __PACKAGE__;
 
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.media.MediaMetadataRetriever;
+import android.media.ThumbnailUtils;
+import android.provider.OpenableColumns;
+import android.util.Size;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteStatement;
@@ -19,7 +25,11 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+
+import androidx.activity.result.ActivityResult;
+import androidx.core.content.FileProvider;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -30,6 +40,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.security.KeyStore;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -59,6 +70,7 @@ public class JgPlugin extends Plugin {
     private String pendingText = null;
     private String pendingSubject = null;
     private final List<String> pendingFiles = new ArrayList<>();
+    private final List<String> pendingNames = new ArrayList<>();
 
     private static String msg(Exception e) {
         return e.getMessage() == null ? e.toString() : e.getMessage();
@@ -128,11 +140,13 @@ public class JgPlugin extends Plugin {
         }
         intent.setAction(Intent.ACTION_MAIN);   // ne dolgozzuk fel kétszer
         pendingFiles.clear();
+        pendingNames.clear();
         int i = 0;
         for (Uri u : uris) {
             String p = copyShared(u, i++);
             if (p != null) {
                 pendingFiles.add(p);
+                pendingNames.add(displayName(u, new File(p).getName()));
             }
         }
         boolean hasText = text != null && !text.trim().isEmpty();
@@ -150,7 +164,9 @@ public class JgPlugin extends Plugin {
             String mime = getContext().getContentResolver().getType(uri);
             String ext = mime == null ? null : MimeTypeMap.getSingleton().getExtensionFromMimeType(mime);
             if (ext == null) {
-                ext = "jpg";
+                String dn = displayName(uri, "");
+                int dot = dn.lastIndexOf('.');
+                ext = dot > 0 ? dn.substring(dot + 1) : "jpg";
             }
             File dir = new File(getContext().getCacheDir(), "megosztas");
             if (!dir.isDirectory()) {
@@ -183,9 +199,15 @@ public class JgPlugin extends Plugin {
             files.put(p);
         }
         r.put("files", files);
+        JSArray names = new JSArray();
+        for (String n : pendingNames) {
+            names.put(n);
+        }
+        r.put("names", names);
         pendingText = null;
         pendingSubject = null;
         pendingFiles.clear();
+        pendingNames.clear();
         return r;
     }
 
@@ -686,6 +708,342 @@ public class JgPlugin extends Plugin {
             call.resolve();
         } catch (ActivityNotFoundException e) {
             call.reject("Nincs böngésző, amely megnyitná a címet");
+        } catch (Exception e) {
+            call.reject(msg(e));
+        }
+    }
+
+    // ------------------------------------------------------------------ Mappás oldalak (fájlok kezelése)
+
+    /** Egy content:// fájl eredeti neve (ha nem kérdezhető le: a megadott tartalék). */
+    private String displayName(Uri uri, String fallback) {
+        try (Cursor c = getContext().getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                String n = c.getString(0);
+                if (n != null && !n.trim().isEmpty()) {
+                    return n.replaceAll("[\\\\/:*?\"<>|]", "_");
+                }
+            }
+        } catch (Exception ignored) {
+            // nem végzetes
+        }
+        return fallback;
+    }
+
+    /** Mappa tartalma (almappák és fájlok); a ponttal kezdődő (rejtett) nevek kimaradnak. */
+    @PluginMethod
+    public void listDir(PluginCall call) {
+        try {
+            File dir = new File(call.getString("dir", ""));
+            if (!insideAppDir(new File(dir, "x"))) {
+                call.reject("Csak a Norbi/Jegyzet mappán belül");
+                return;
+            }
+            JSArray out = new JSArray();
+            File[] list = dir.isDirectory() ? dir.listFiles() : null;
+            if (list != null) {
+                for (File f : list) {
+                    if (f.getName().startsWith(".")) {
+                        continue;
+                    }
+                    JSObject o = new JSObject();
+                    o.put("name", f.getName());
+                    o.put("dir", f.isDirectory());
+                    o.put("size", f.isFile() ? f.length() : 0);
+                    o.put("mtime", f.lastModified());
+                    out.put(o);
+                }
+            }
+            JSObject r = new JSObject();
+            r.put("exists", dir.isDirectory());
+            r.put("entries", out);
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject(msg(e));
+        }
+    }
+
+    /** Fájl vagy mappa átnevezése / áthelyezése a Norbi/Jegyzet mappán belül (a cél nem létezhet). */
+    @PluginMethod
+    public void movePath(PluginCall call) {
+        try {
+            File from = new File(call.getString("from", ""));
+            File to = new File(call.getString("to", ""));
+            if (!insideAppDir(from) || !insideAppDir(to)) {
+                call.reject("Csak a Norbi/Jegyzet mappán belül");
+                return;
+            }
+            if (!from.exists()) {
+                call.reject("Nem létezik: " + from.getName());
+                return;
+            }
+            if (to.exists()) {
+                call.reject("Ilyen nevű már van: " + to.getName());
+                return;
+            }
+            File parent = to.getParentFile();
+            if (parent != null && !parent.isDirectory()) {
+                parent.mkdirs();
+            }
+            if (!from.renameTo(to)) {
+                call.reject("Nem sikerült: " + from.getName());
+                return;
+            }
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(msg(e));
+        }
+    }
+
+    private static boolean deleteRec(File f) {
+        if (f.isDirectory()) {
+            File[] list = f.listFiles();
+            if (list != null) {
+                for (File c : list) {
+                    deleteRec(c);
+                }
+            }
+        }
+        return f.delete();
+    }
+
+    /** Mappa törlése a tartalmával együtt (csak a Norbi/Jegyzet mappán belül, magát a fő mappát nem). */
+    @PluginMethod
+    public void deleteTree(PluginCall call) {
+        try {
+            File f = new File(call.getString("path", ""));
+            if (!insideAppDir(f) || f.getCanonicalPath().equals(appDir().getCanonicalPath())) {
+                call.reject("Csak a Norbi/Jegyzet mappán belül törölhető");
+                return;
+            }
+            if (f.exists() && !deleteRec(f)) {
+                call.reject("Nem minden törölhető: " + f.getName());
+                return;
+            }
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(msg(e));
+        }
+    }
+
+    private static String mimeOf(String name) {
+        int dot = name.lastIndexOf('.');
+        String ext = dot >= 0 ? name.substring(dot + 1).toLowerCase(Locale.ROOT) : "";
+        String m = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+        return m == null ? "*/*" : m;
+    }
+
+    /** Fájl megnyitása a telefon megfelelő appjával (videólejátszó, Word, Excel, PDF-olvasó…). */
+    @PluginMethod
+    public void openFile(PluginCall call) {
+        try {
+            File f = new File(call.getString("path", ""));
+            if (!insideAppDir(f) || !f.isFile()) {
+                call.reject("A fájl nem található");
+                return;
+            }
+            Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f);
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(uri, mimeOf(f.getName()));
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+            call.resolve();
+        } catch (ActivityNotFoundException e) {
+            call.reject("Nincs a telefonon olyan app, amely ezt a fájltípust megnyitná");
+        } catch (Exception e) {
+            call.reject(msg(e));
+        }
+    }
+
+    private static String sha1(String s) throws Exception {
+        byte[] d = MessageDigest.getInstance("SHA-1").digest(s.getBytes("UTF-8"));
+        StringBuilder b = new StringBuilder();
+        for (byte x : d) {
+            b.append(String.format(Locale.ROOT, "%02x", x));
+        }
+        return b.toString();
+    }
+
+    @SuppressWarnings("deprecation")
+    private static Bitmap makeThumb(File f, int size, boolean video) throws Exception {
+        if (Build.VERSION.SDK_INT >= 29) {
+            Size sz = new Size(size, size);
+            return video ? ThumbnailUtils.createVideoThumbnail(f, sz, null) : ThumbnailUtils.createImageThumbnail(f, sz, null);
+        }
+        if (video) {
+            MediaMetadataRetriever r = new MediaMetadataRetriever();
+            try {
+                r.setDataSource(f.getAbsolutePath());
+                Bitmap b = r.getFrameAtTime(1000000);
+                return b == null ? null : ThumbnailUtils.extractThumbnail(b, size, size);
+            } finally {
+                r.release();
+            }
+        }
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+        int k = 1;
+        while (o.outWidth / (k * 2) >= size && o.outHeight / (k * 2) >= size) {
+            k *= 2;
+        }
+        BitmapFactory.Options o2 = new BitmapFactory.Options();
+        o2.inSampleSize = k;
+        return BitmapFactory.decodeFile(f.getAbsolutePath(), o2);
+    }
+
+    /**
+     * Bélyegkép egy képhez vagy videóhoz a Norbi/Jegyzet/.thumbs mappában (gyorsítótár, a fájl útvonala, mérete
+     * és dátuma alapján). Visszatérés: {path} vagy {path: ""}, ha nem készíthető.
+     */
+    @PluginMethod
+    public void thumb(PluginCall call) {
+        try {
+            File f = new File(call.getString("path", ""));
+            boolean video = Boolean.TRUE.equals(call.getBoolean("video", false));
+            Integer size = call.getInt("size", 256);
+            JSObject r = new JSObject();
+            if (!insideAppDir(f) || !f.isFile()) {
+                r.put("path", "");
+                call.resolve(r);
+                return;
+            }
+            File dir = new File(appDir(), ".thumbs");
+            if (!dir.isDirectory()) {
+                dir.mkdirs();
+                try {
+                    new File(dir, ".nomedia").createNewFile();
+                } catch (Exception ignored) {
+                    // nem végzetes
+                }
+            }
+            File out = new File(dir, sha1(f.getAbsolutePath() + "|" + f.length() + "|" + f.lastModified() + "|" + size) + ".jpg");
+            if (!out.isFile()) {
+                Bitmap b = makeThumb(f, size == null ? 256 : size, video);
+                if (b == null) {
+                    r.put("path", "");
+                    call.resolve(r);
+                    return;
+                }
+                try (OutputStream os = new FileOutputStream(out)) {
+                    b.compress(Bitmap.CompressFormat.JPEG, 80, os);
+                }
+                b.recycle();
+            }
+            r.put("path", out.getAbsolutePath());
+            call.resolve(r);
+        } catch (Exception e) {
+            JSObject r = new JSObject();
+            r.put("path", "");
+            call.resolve(r);
+        }
+    }
+
+    /** Fájlok kiválasztása a telefonról (bármilyen típus, több is), és bemásolásuk a megadott mappába. */
+    @PluginMethod
+    public void pickFiles(PluginCall call) {
+        File dest = new File(call.getString("dest", ""));
+        if (!insideAppDir(new File(dest, "x"))) {
+            call.reject("Csak a Norbi/Jegyzet mappán belül");
+            return;
+        }
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        startActivityForResult(call, i, "pickFilesResult");
+    }
+
+    /** Szabad fájlnév a célmappában: „név.ext”, ha foglalt: „név (2).ext”, „név (3).ext”… */
+    private static File freeName(File dir, String name) {
+        File f = new File(dir, name);
+        if (!f.exists()) {
+            return f;
+        }
+        int dot = name.lastIndexOf('.');
+        String base = dot > 0 ? name.substring(0, dot) : name;
+        String ext = dot > 0 ? name.substring(dot) : "";
+        for (int k = 2; k < 10000; k++) {
+            f = new File(dir, base + " (" + k + ")" + ext);
+            if (!f.exists()) {
+                return f;
+            }
+        }
+        return new File(dir, base + " (" + System.currentTimeMillis() + ")" + ext);
+    }
+
+    @ActivityCallback
+    private void pickFilesResult(PluginCall call, ActivityResult result) {
+        if (call == null) {
+            return;
+        }
+        Intent data = result.getData();
+        final List<Uri> uris = new ArrayList<>();
+        if (data != null) {
+            if (data.getClipData() != null) {
+                for (int k = 0; k < data.getClipData().getItemCount(); k++) {
+                    uris.add(data.getClipData().getItemAt(k).getUri());
+                }
+            } else if (data.getData() != null) {
+                uris.add(data.getData());
+            }
+        }
+        final File dest = new File(call.getString("dest", ""));
+        new Thread(() -> {
+            JSArray names = new JSArray();
+            try {
+                if (!dest.isDirectory()) {
+                    dest.mkdirs();
+                }
+                for (Uri u : uris) {
+                    File out = freeName(dest, displayName(u, "fajl_" + System.currentTimeMillis()));
+                    try (InputStream in = getContext().getContentResolver().openInputStream(u);
+                         OutputStream os = new FileOutputStream(out)) {
+                        if (in == null) {
+                            continue;
+                        }
+                        byte[] buf = new byte[1 << 16];
+                        int n;
+                        while ((n = in.read(buf)) > 0) {
+                            os.write(buf, 0, n);
+                        }
+                    }
+                    names.put(out.getName());
+                }
+                JSObject r = new JSObject();
+                r.put("files", names);
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject(msg(e));
+            }
+        }).start();
+    }
+
+    /** Fájl bemásolása (pl. a megosztásból érkezett gyorsítótár-fájl) a célmappába, szabad néven. */
+    @PluginMethod
+    public void importFile(PluginCall call) {
+        try {
+            File src = new File(call.getString("from", ""));
+            File dir = new File(call.getString("dir", ""));
+            String name = call.getString("name", src.getName()).replaceAll("[\\\\/:*?\"<>|]", "_");
+            if (!insideAppDir(new File(dir, "x")) || !src.isFile()) {
+                call.reject("Hibás útvonal");
+                return;
+            }
+            if (!dir.isDirectory()) {
+                dir.mkdirs();
+            }
+            File out = freeName(dir, name);
+            try (InputStream in = new FileInputStream(src); OutputStream os = new FileOutputStream(out)) {
+                byte[] buf = new byte[1 << 16];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    os.write(buf, 0, n);
+                }
+            }
+            JSObject r = new JSObject();
+            r.put("name", out.getName());
+            call.resolve(r);
         } catch (Exception e) {
             call.reject(msg(e));
         }
