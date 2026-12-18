@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v2.9)
+# Norbi-Jegyzet (Android, v3.0)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -87,6 +87,22 @@ Egy oldal jegyzetek helyett **mappa** is lehet (pl. Videók, Fotók, Office). Be
 - **Hosszú nyomás mappán:** 📁 Új almappa, ＋ Fájl hozzáadása ide, ✏ Átnevezés, 🗑 Törlés (a tartalmával együtt).
 - **Címkék:** a fájlok neve és címkéi az adatbázisba kerülnek. Egy fájlnak több címkéje lehet; a meglévők közül választasz, vagy újat írsz. A 🔍 keresés a fájlnevekben és a címkékben is keres.
 - A címkék és az egyéni sorrend az appon belüli átnevezésnél és áthelyezésnél megmaradnak (a fájlkezelővel átnevezett fájl újként jelenik meg).
+- **Kivett fájlok (v3.0):** ha a fájlkezelővel kiveszel egy fájlt (pl. helyhiány miatt PC-re mented), az app nem felejti el: halványan, 📴 jellel a listában marad a nevével, címkéivel és bélyegképével („nincs a telefonon”). Ha később ugyanezzel a névvel visszamásolod – akár másik mappába –, magától újra élő lesz a címkéivel együtt. Koppintásra csak jelzi, hogy nincs a telefonon; hosszú nyomásra: 🏷 Címkék, ✏ Átnevezés (csak a bejegyzés), ⇄ Áthelyezés (másik mappa listájába), 🗑 Elfelejtés. Ha egy egész almappa tűnik el, a fájljai kivettként a felette lévő mappába kerülnek.
+- Az appon belüli **🗑 Törlés végleges**: a fájl és minden adata (név, címkék, bélyegkép) törlődik.
+
+## ⏳ Idővonal (v3.0)
+Harmadik oldaltípus: ⚙️ → 📑 Oldalak → ➕ Új oldal → **Az oldal típusa: ⏳ Idővonal** (pl. Történelem, Napló). Üres oldal is átállítható.
+- Minden esemény elején **dátum**, mellette a neve; alá (➕ Hozzáadás a bejegyzésbe) jegyzetben bővebb leírás, link, kép tehető, ugyanúgy, mint a jegyzetoldalon.
+- **Dátumállító:** az évszám minden számjegye külön ▲▼ (körbeforog: 9 után 0, 0 előtt 9), a hónap és a nap ▲▼, mindkettő elhagyható („–” – pl. csak „1241”). A nap csak a hónap hosszáig megy (szökőévvel). **i. sz. / i. e.** váltó. Gombok: 📅 Ma, Csak év, Mégse; mentés a zöld ✓-tel. Új esemény mindig a mai dátummal indul.
+- Felül: a 📅 dátumgomb (az új esemény dátuma), a név, ➕. A jobb alsó ＋ előbb a dátumot, aztán a nevet kéri.
+- **Automatikus időrend**; **⇅ Régi felül / Új felül** oldalanként átkapcsolható. Régi felül esetén az oldal megnyitáskor a legaljára, a legfrissebbekhez gördül. **⤒ Eleje / ⤓ Vége**, **🔎 Ugrás dátumra** (▲▼-val, billentyűzet nélkül).
+- **A bal oldali csík húzható:** végighúzva az ujjad gyorsan görget, buborékban mutatja, hol jársz, és megjelennek az évszázad- (évtized-) jelek. A skála egyenletes (az események egyenletesen oszlanak el rajta).
+- **Három nézet** (gombbal vagy **két ujjal**: széthúzás = részletesebb, összecsípés = áttekintőbb):
+  - ▤ **Részletes:** dátum + téglalap, mint a jegyzetoldalon;
+  - ≡ **Tömör:** soronként „1526.08.29. Mohácsi csata” – egy képernyőn 25–30 esemény; koppintásra részletes nézet az eseménynél;
+  - ▦ **Áttekintő:** évszázadonként / évtizedenként / évenként csoportosítva (a terjedelemtől függően) a darabszámmal és az első nevekkel; koppintásra tömör nézet a csoport elejénél.
+- **Hosszú nyomás:** 📅 Dátum, 🎨 Jelölés (🟢 kellemes, 🟠 semleges, 🔴 szomorú, ⚪ nincs), ➕ Hozzáadás, ⇄ Áthelyezés, 🔒 Zárolás, 🗑 Törlés. A jelölés színe a csíkon lévő pöttyön és a kereten látszik; a három szín a ⚙️ → Megjelenés alatt hexa kóddal átírható. A dátumra koppintva is módosítható.
+- A 🔍 keresés a dátumot is mutatja. Jegyzetoldalról áthelyezett bejegyzés a mai dátumot kapja. A zárolás (elemenként vagy az egész oldal) itt is működik.
 
 ## Teljes képernyős kép – nagyítás (v2.9)
 - **Két ujjal** nagyíthatsz (legfeljebb 5×), az ujjaid körül. Nagyítva **egy ujjal mozgatod** a képet – ilyenkor nem lapoz.

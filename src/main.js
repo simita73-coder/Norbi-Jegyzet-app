@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '2.9';
+const VERSION = '3.0';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -29,6 +29,7 @@ const DEFAULTS = {
   cd_count: '5', red_hours: '24', def_lead: '1440', def_renotify: '120', backup_keep: '7',
   cd_mode: 'mix', last_backup: '0', tab_h: '46', img_h: '45', hold_sec: '2', lock_min: '10',
   theme: 'night', bg_day: '#f5f3ee', bg_night: '#101219', border_w: 'mid',
+  tlc_g: '#43a047', tlc_o: '#fb8c00', tlc_r: '#e53935',
 };
 /**
  * Keretek vastagsága: vékony = a régi vékony (1 px), vastag = a régi vastag (2 px), közepes = a kettő között.
@@ -60,7 +61,7 @@ const ICONS = ('✅ 📝 🛒 🗂 🎂 ⏰ 📅 📞 📱 💻 🖥 💳 💰 �
   .split(' ').filter(Boolean);
 
 const ICOLS = 'id, page_id, title, note, links, images, enc, due_at, lead_min, renotify_min, recur, recur_n, anchor_day, ' +
-  'done, done_at, parked_until, sort, created, updated, parent_id, kind, shown, fg, bd, lk, olk, voice';
+  'done, done_at, parked_until, sort, created, updated, parent_id, kind, shown, fg, bd, lk, olk, voice, tly, tlm, tld, tlc';
 
 // ── hangfelvételek (Norbi/Jegyzet/Hangok) ──────────────────────────────────────
 const AUDIO_EXT = ['m4a', 'mp3', 'wav', 'ogg', 'oga', 'opus', 'aac', 'amr', '3gp', 'flac', 'webm', 'mp4'];
@@ -281,19 +282,21 @@ async function setS(obj) {
   await batch(Object.entries(obj).map(([k, v]) => ({ sql: 'INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)', params: [k, String(v)] })));
 }
 async function loadPages() {
-  pages = (await q('SELECT id, name, icon, sort, fg, bd, cmode, plk, ptype, dir FROM pages ORDER BY sort, id'))
-    .map(r => ({ id: r[0], name: r[1], icon: r[2] || '', sort: r[3], fg: r[4] || '', bd: r[5] || '', cmode: r[6] || '', plk: !!r[7], ptype: r[8] || '', dir: r[9] || '' }));
+  pages = (await q('SELECT id, name, icon, sort, fg, bd, cmode, plk, ptype, dir, tlo, tlz FROM pages ORDER BY sort, id'))
+    .map(r => ({ id: r[0], name: r[1], icon: r[2] || '', sort: r[3], fg: r[4] || '', bd: r[5] || '', cmode: r[6] || '', plk: !!r[7], ptype: r[8] || '', dir: r[9] || '',
+      tlo: r[10] || 'asc', tlz: r[11] || 'full' }));
 }
 
 function rowToItem(r) {
   const [id, page_id, title, note, links, images, enc, due_at, lead_min, renotify_min, recur, recur_n, anchor_day,
-    done, done_at, parked_until, sort, created, updated, parent_id, kind, , fg, bd, lk, olk, voice] = r;
+    done, done_at, parked_until, sort, created, updated, parent_id, kind, , fg, bd, lk, olk, voice, tly, tlm, tld, tlc] = r;
   let L = [], I = [];
   try { L = JSON.parse(links || '[]'); } catch { L = []; }
   try { I = JSON.parse(images || '[]'); } catch { I = []; }
   return { id, page_id, title: title || '', note: note || '', links: normLinks(L), images: Array.isArray(I) ? I : [], enc: enc || '', due: due_at || null,
     lead_min, renotify_min, recur: recur || '', recur_n: recur_n || 1, anchor_day, done: !!done, done_at, parked_until, sort: sort || 0,
-    created, updated, parent_id: parent_id || null, kind: kind || '', fg: fg || '', bd: bd || '', lk: !!lk, olk: !!olk, voice: voice || '' };
+    created, updated, parent_id: parent_id || null, kind: kind || '', fg: fg || '', bd: bd || '', lk: !!lk, olk: !!olk, voice: voice || '',
+    tly: tly == null ? null : Number(tly), tlm: Number(tlm) || 0, tld: Number(tld) || 0, tlc: tlc || '' };
 }
 const normLinks = L => (Array.isArray(L) ? L : []).map(l => (typeof l === 'string' ? { url: l, name: '' } : { url: l.url || '', name: l.name || '' })).filter(l => l.url);
 
@@ -618,7 +621,7 @@ function stripHtml(list, colOf) {
  * o: {sorting, sub, col (bejegyzés alatt: a bejegyzés színe), p (oldal), cc}
  */
 async function elsHtml(list, o) {
-  const colOf = it => (o.sub ? o.col : effColor(it, o.p));
+  const colOf = it => (o.sub ? o.col : o.colFn ? o.colFn(it) : effColor(it, o.p));
   let h = '';
   for (let i = 0; i < list.length; i++) {
     const it = list[i];
@@ -662,15 +665,17 @@ async function subsHtml(parent, sorting, col) {
 }
 
 async function renderPage(sec, p) {
-  if (isDirPage(p)) return renderDirPage(sec, p);
+  if (isDirPage(p)) { sec.classList.remove('tlpage'); return renderDirPage(sec, p); }
   sec.classList.remove('dirpage');
   if (pageClosed(p)) {                     // zárt oldal PIN nélkül: csak a lakat
-    sec.classList.remove('sorting', 'pc', 'scrolled');
+    sec.classList.remove('sorting', 'pc', 'scrolled', 'tlpage');
     sec.style.cssText = '';
     sec.innerHTML = `<div class="pglock"><div class="big">🔒</div><div>Ez az oldal zárolva van</div>
       <button class="pri" data-act="unlock">🔓 Feloldás</button></div>`;
     return;
   }
+  if (isTlPage(p)) return renderTlPage(sec, p);
+  sec.classList.remove('tlpage');
   const sorting = sortMode.has(p.id);
   if (p.cmode === 'rnd') await assignColors(p.id);
   const items = await pageItems(p.id);
@@ -1155,6 +1160,7 @@ async function moveItemTo(it, targetPid, targetParent) {
   if (targetParent) expanded.add(targetParent);
   const pg = pageById(targetPid);
   if (!targetParent && pg && pg.cmode === 'rnd') await assignColors(targetPid);
+  if (!targetParent && isTlPage(pg)) await setTodayIfNone(it.id);   // idővonalra: dátum nélkül a mai napot kapja
   await resyncAll();
 }
 
@@ -1210,24 +1216,29 @@ async function openMenu(id, { onClosed = null } = {}) {
   const where = `📁 ${esc(pageLabel(p))}${parent ? ` › 📄 ${esc(parent.title || '(üres)')}` : ''}${it.lk ? ' · 🔒 zárt' : ''}`;
   const btn = (act, ic, label, sub = '') => `<button class="mi" data-act="${act}"><span class="mii">${ic}</span><span class="mil">${label}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
   const items = [];
-  if (entry) {
+  const tlTop = isTlPage(p) && !it.parent_id;           // idővonal eleme: dátum és jelölés, nincs kész / időzítés
+  if (entry && !tlTop) {
     if (it.done) items.push(btn('done', '↩', 'Visszavonás', 'a kész jelölés visszavonása'));
     else if (isParked(it)) items.push(btn('done', '↩', 'Visszavonás', 'kész ebben a körben – visszaállítja az előző időpontot'));
     else if (it.recur && it.due) items.push(btn('done', '✅', 'Kész', `következő: ${esc(fmtDateTime(nextDue(it.due, it.recur, it.recur_n, Date.now(), it.anchor_day)))}`));
     else items.push(btn('done', '✅', 'Kész'));
   }
   items.push(btn('del', '🗑', 'Törlés'));
-  if (entry) {
+  if (tlTop) {
+    items.push(btn('tldate', '📅', 'Dátum', it.tly != null ? esc(fmtTl(it)) : 'nincs megadva'));
+    items.push(btn('tlcol', '🎨', 'Jelölés', TL_MARKS[it.tlc] ? `${TL_MARKS[it.tlc].dot} ${TL_MARKS[it.tlc].name}` : 'nincs'));
+  }
+  if (entry && !tlTop) {
     await loadVoiceIdx();
     const v = voiceOf(it);
     items.push(btn('voice', '🔊', 'Hang', v ? esc(v) : 'nincs – hangfelvétel csatolása'));
   }
-  if (entry) items.push(btn('time', '⏰', 'Időzítés', it.due ? `${esc(fmtDateTime(it.due))}${recText(it)}` : 'nincs'));
+  if (entry && !tlTop) items.push(btn('time', '⏰', 'Időzítés', it.due ? `${esc(fmtDateTime(it.due))}${recText(it)}` : 'nincs'));
   if (it.kind === 'note') items.push(btn('note', '📝', 'Jegyzet szerkesztése'));
   if (it.kind === 'link') items.push(btn('url', '🌐', 'Megnyitás a böngészőben', esc(shortUrl((it.links[0] || {}).url))), btn('link', '✏', 'Link szerkesztése'));
   if (it.kind === 'img') items.push(btn('img', '🔍', 'Megnyitás teljes képernyőn'));
   if (entry && !it.parent_id) items.push(btn('addin', '➕', 'Hozzáadás a bejegyzésbe', 'sor, jegyzet, link vagy kép – a végére'));
-  items.push(btn('ins', '⤵️', 'Beszúrás alá', 'új elem közvetlenül ez alá'));
+  if (!tlTop) items.push(btn('ins', '⤵️', 'Beszúrás alá', 'új elem közvetlenül ez alá'));
   items.push(btn('move', '⇄', 'Áthelyezés', 'másik oldalra vagy bejegyzés alá'));
   if (!it.parent_id) {
     const sub = entry ? 'a bejegyzés és minden, ami alatta van – PIN-nel védve, titkosítva' : 'PIN nélkül csak egy 🔒 jel látszik a helyén – titkosítva';
@@ -1265,6 +1276,8 @@ async function openMenu(id, { onClosed = null } = {}) {
           break;
         }
         case 'voice': after = () => openVoice(it.id, { onClosed }); await m.close(); break;
+        case 'tldate': after = () => editTlDate(it.id); await m.close(); break;
+        case 'tlcol': after = () => pickTlMark(it.id); await m.close(); break;
         case 'time': after = () => openTimer(it.id, { onClosed }); await m.close(); break;
         case 'note': after = () => openNoteEditor({ id: it.id }); await m.close(); break;
         case 'link': after = () => openLinkEditor({ id: it.id }); await m.close(); break;
@@ -1771,6 +1784,7 @@ function viewImages(srcs, start) {
 function newMenu() {
   const p = pages[curIdx - 1];
   if (isDirPage(p)) { dirNewMenu(p); return; }
+  if (isTlPage(p)) { newTlEvent(p).catch(e => toast('❌ ' + errText(e), 4000)); return; }
   if (p) addChooser(p.id, null, 'end', false);
 }
 
@@ -2085,6 +2099,9 @@ function bindPager() {
           break;
         }
         case 'unlock': await unlockFlow(); break;
+        case 'tlz': case 'tlo': case 'tlqdate': case 'tladd': case 'tlstart': case 'tlend': case 'tljump': case 'tldate': case 'tlopen': case 'tlgrp':
+          await tlClick(t.dataset.act, t, sec, pageById(pid));
+          break;
         case 'fexp': case 'fopen': case 'fview': case 'fsort': case 'fnewdir': case 'faddfile':
           await folderClick(t.dataset.act, t, sec, pageById(pid));
           break;
@@ -2154,12 +2171,12 @@ async function openSearch() {
     idx.push({ it, p, par, d: prepText(text), order: [pIdx.get(p.id), par ? par.sort : it.sort, par ? it.sort : -1] });
   }
   // mappás oldalak: a fájlnevekben és a címkékben is keres
-  const frows = (await q('SELECT id, page_id, rel, tags FROM files')).sort((a, b) => coll(a[2], b[2]));
-  frows.forEach(([fid, fpid, rel, tags], k) => {
+  const frows = (await q('SELECT id, page_id, rel, tags, gone FROM files')).sort((a, b) => coll(a[2], b[2]));
+  frows.forEach(([fid, fpid, rel, tags, gone], k) => {
     const p = pageById(fpid);
     if (!isDirPage(p)) return;
     const text = [relBase(rel), ...parseTags(tags).map(x => '#' + x)].join('  ·  ');
-    idx.push({ f: { id: fid, rel }, it: null, p, par: null, d: prepText(text), order: [pIdx.get(p.id), Number.MAX_SAFE_INTEGER, k] });
+    idx.push({ f: { id: fid, rel, gone: !!gone }, it: null, p, par: null, d: prepText(text), order: [pIdx.get(p.id), Number.MAX_SAFE_INTEGER, k] });
   });
   idx.sort((a, b) => a.order[0] - b.order[0] || a.order[1] - b.order[1] || a.order[2] - b.order[2]);
 
@@ -2168,8 +2185,8 @@ async function openSearch() {
   const inp = mq(m, '[data-f=q]');
   const res = mq(m, '[data-res]');
   const icon = x => (x.f ? ficon(x.f.rel) : isEntry(x.it) ? (x.it.parent_id ? '▫️' : '📄') : EL[x.it.kind].icon);
-  const whereOf = x => (x.f ? `${esc(pageLabel(x.p))}${relParent(x.f.rel) ? ' › ' + relParent(x.f.rel).split('/').map(esc).join(' › ') : ''}`
-    : `${esc(pageLabel(x.p))}${x.par ? ` › ${esc(x.par.title || '(üres)')}` : ''}${x.it.done ? ' · kész' : ''}`);
+  const whereOf = x => (x.f ? `${x.f.gone ? '📴 nincs a telefonon · ' : ''}${esc(pageLabel(x.p))}${relParent(x.f.rel) ? ' › ' + relParent(x.f.rel).split('/').map(esc).join(' › ') : ''}`
+    : `${esc(pageLabel(x.p))}${x.par ? ` › ${esc(x.par.title || '(üres)')}` : ''}${isTlPage(x.p) && !x.par && x.it.tly != null ? ` · 📅 ${esc(fmtTl(x.it))}` : ''}${x.it.done ? ' · kész' : ''}`);
   let found = [];
   const draw = () => {
     const qs = inp.value.trim();
@@ -2288,11 +2305,25 @@ async function ensureFolderTables() {
   for (const n of ['ptype', 'dir']) if (!haveP.includes(n)) await exec(`ALTER TABLE pages ADD COLUMN ${n} TEXT DEFAULT ''`);
   await exec(`CREATE TABLE IF NOT EXISTS files (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, rel TEXT NOT NULL,
     size INTEGER DEFAULT 0, mtime INTEGER DEFAULT 0, sort REAL DEFAULT 0, tags TEXT DEFAULT '[]', created INTEGER, UNIQUE(page_id, rel))`);
+  // v3.0: idővonal (oldal: sorrend, nézet; elem: év (i. e. negatív), hónap, nap (0 = nincs), színjelölés)
+  const haveP2 = (await q('PRAGMA table_info(pages)')).map(r => r[1]);
+  if (!haveP2.includes('tlo')) await exec("ALTER TABLE pages ADD COLUMN tlo TEXT DEFAULT 'asc'");
+  if (!haveP2.includes('tlz')) await exec("ALTER TABLE pages ADD COLUMN tlz TEXT DEFAULT 'full'");
+  const haveI = (await q('PRAGMA table_info(items)')).map(r => r[1]);
+  if (!haveI.includes('tly')) await exec('ALTER TABLE items ADD COLUMN tly INTEGER');
+  if (!haveI.includes('tlm')) await exec('ALTER TABLE items ADD COLUMN tlm INTEGER DEFAULT 0');
+  if (!haveI.includes('tld')) await exec('ALTER TABLE items ADD COLUMN tld INTEGER DEFAULT 0');
+  if (!haveI.includes('tlc')) await exec("ALTER TABLE items ADD COLUMN tlc TEXT DEFAULT ''");
+  // v3.0: kivett fájlok (gone = 1: nincs a telefonon, de a neve, címkéi, bélyegképe megmarad)
+  const haveF = (await q('PRAGMA table_info(files)')).map(r => r[1]);
+  if (!haveF.includes('gone')) await exec('ALTER TABLE files ADD COLUMN gone INTEGER DEFAULT 0');
+  if (!haveF.includes('thumb')) await exec("ALTER TABLE files ADD COLUMN thumb TEXT DEFAULT ''");
   await exec(`CREATE TABLE IF NOT EXISTS fdirs (page_id INTEGER NOT NULL, rel TEXT NOT NULL, smode TEXT DEFAULT 'name',
     view TEXT DEFAULT 'list', sort REAL DEFAULT 0, PRIMARY KEY (page_id, rel))`);
 }
-const fileObj = r => ({ id: r[0], page_id: r[1], rel: r[2], name: relBase(r[2]), size: Number(r[3]) || 0, mtime: Number(r[4]) || 0, sort: Number(r[5]) || 0, tags: parseTags(r[6]) });
-const FCOLS = 'id, page_id, rel, size, mtime, sort, tags';
+const fileObj = r => ({ id: r[0], page_id: r[1], rel: r[2], name: relBase(r[2]), size: Number(r[3]) || 0, mtime: Number(r[4]) || 0, sort: Number(r[5]) || 0,
+  tags: parseTags(r[6]), gone: !!r[7], thumb: r[8] || '' });
+const FCOLS = 'id, page_id, rel, size, mtime, sort, tags, gone, thumb';
 async function getFile(fid) { const r = await q(`SELECT ${FCOLS} FROM files WHERE id = ?`, [fid]); return r.length ? fileObj(r[0]) : null; }
 async function fdirMap(pid) {
   const m = new Map();
@@ -2343,16 +2374,50 @@ async function scanDir(p, rel) {
   let mx = rows.reduce((a, f) => Math.max(a, f.sort), 0);
   const now = Date.now();
   const ops = [];
+  const used = new Set();
   for (const f of fl) {
     const h = have.get(f.name);
-    if (!h) ops.push({ sql: 'INSERT OR IGNORE INTO files (page_id, rel, size, mtime, sort, tags, created) VALUES (?, ?, ?, ?, ?, ?, ?)', params: [p.id, pre + f.name, f.size, f.mtime, ++mx, '[]', now] });
-    else if (h.size !== Number(f.size) || h.mtime !== Number(f.mtime)) ops.push({ sql: 'UPDATE files SET size = ?, mtime = ? WHERE id = ?', params: [f.size, f.mtime, h.id] });
-    have.delete(f.name);
+    if (h) {
+      if (h.gone || h.size !== Number(f.size) || h.mtime !== Number(f.mtime)) ops.push({ sql: 'UPDATE files SET size = ?, mtime = ?, gone = 0 WHERE id = ?', params: [f.size, f.mtime, h.id] });
+      have.delete(f.name);
+      continue;
+    }
+    // visszakerült egy korábban kivett fájl (máshonnan is): ugyanaz a név → megkapja a régi címét, címkéit
+    const g = await findGone(f, p, pre, used);
+    if (g) {
+      used.add(g.id);
+      const same = g.page_id === p.id && relParent(g.rel) === rel;
+      ops.push({ sql: 'UPDATE files SET page_id = ?, rel = ?, size = ?, mtime = ?, gone = 0, sort = ? WHERE id = ?', params: [p.id, pre + f.name, f.size, f.mtime, same ? g.sort : ++mx, g.id] });
+    } else ops.push({ sql: 'INSERT OR IGNORE INTO files (page_id, rel, size, mtime, sort, tags, created) VALUES (?, ?, ?, ?, ?, ?, ?)', params: [p.id, pre + f.name, f.size, f.mtime, ++mx, '[]', now] });
   }
-  if (r.exists) for (const h of have.values()) ops.push({ sql: 'DELETE FROM files WHERE id = ?', params: [h.id] });
+  if (r.exists) {
+    // a fájlkezelővel kivett fájl nem törlődik: „nincs a telefonon” jelet kap
+    for (const h of have.values()) if (!h.gone) ops.push({ sql: 'UPDATE files SET gone = 1 WHERE id = ?', params: [h.id] });
+    // egy eltűnt almappa fájljai ide kerülnek fel (kivettként), hogy ne vesszenek el a szem elől
+    const dset = new Set(dirs.map(d => d.name));
+    const taken = new Set([...rows.map(f => f.name), ...fl.map(f => f.name)]);
+    for (const x of (await q(`SELECT ${FCOLS} FROM files WHERE page_id = ? AND rel LIKE ? ESCAPE '\\'`, [p.id, likeEsc(pre) + '%'])).map(fileObj)) {
+      const sub = x.rel.slice(pre.length);
+      if (!sub.includes('/') || dset.has(sub.split('/')[0]) || used.has(x.id)) continue;
+      if (relDepth(rel) >= MAX_DEPTH) continue;
+      let nm = x.name;
+      for (let k = 2; taken.has(nm); k++) { const dot = x.name.lastIndexOf('.'); nm = dot > 0 ? `${x.name.slice(0, dot)} (${k})${x.name.slice(dot)}` : `${x.name} (${k})`; }
+      taken.add(nm);
+      ops.push({ sql: 'UPDATE files SET rel = ?, gone = 1, sort = ? WHERE id = ?', params: [pre + nm, ++mx, x.id] });
+    }
+  }
   if (!ops.length) return { exists: !!r.exists, dirs, files: rows };
   await batch(ops);
   return { exists: !!r.exists, dirs, files: await sel() };
+}
+
+/** Kivett (gone) fájl keresése ugyanezzel a névvel a mappás oldalakon; előny: azonos méret, azonos mappa. */
+async function findGone(f, p, pre, used) {
+  const rows = (await q(`SELECT ${FCOLS} FROM files WHERE gone = 1 AND (rel = ? OR rel LIKE ? ESCAPE '\\')`, [f.name, '%/' + likeEsc(f.name)]))
+    .map(fileObj).filter(x => x.name === f.name && !used.has(x.id) && isDirPage(pageById(x.page_id)));
+  if (!rows.length) return null;
+  const score = x => (x.size === Number(f.size) ? 4 : 0) + (x.page_id === p.id ? 2 : 0) + (x.page_id === p.id && relParent(x.rel) + (relParent(x.rel) ? '/' : '') === pre ? 1 : 0);
+  return rows.sort((a, b) => score(b) - score(a))[0];
 }
 
 function sortFiles(list, mode) {
@@ -2366,20 +2431,25 @@ function sortDirs(list, mode, fm) {
 }
 
 // ── megjelenítés ──
+/** Bélyegkép: élő fájlnál a natív oldal készíti (lusta betöltés), kivett fájlnál a korábban elkészült marad meg. */
 function thAttrs(p, f) {
   const k = ftype(f.name);
-  return k === 'img' || k === 'vid' ? ` data-th="${esc(absOf(p, f.rel))}" data-k="${k}"` : '';
+  if (k !== 'img' && k !== 'vid') return '';
+  if (f.gone) return f.thumb ? ` style="background-image:url(&quot;${esc(fileSrc(f.thumb))}&quot;)"` : '';
+  return ` data-th="${esc(absOf(p, f.rel))}" data-k="${k}"`;
 }
+const thCls = f => (f.gone && f.thumb && ['img', 'vid'].includes(ftype(f.name)) ? ' has' : '');
+const goneAttr = f => (f.gone ? ' gone' : '');
 function fileRowHtml(p, f) {
   const k = ftype(f.name);
-  return `<div class="row el frow" data-fid="${f.id}" data-rel="${esc(f.rel)}" data-ft="${k}" data-act="fopen" data-hold>
-    <div class="fth ${k}"${thAttrs(p, f)}>${ficon(f.name)}</div>
-    <div class="body"><div class="t">${esc(f.name)}</div><div class="sub">${fmtSize(f.size)}${f.mtime ? ` · ${fmtDay(f.mtime)}` : ''}</div>${tagsHtml(f.tags)}</div></div>`;
+  return `<div class="row el frow${goneAttr(f)}" data-fid="${f.id}" data-rel="${esc(f.rel)}" data-ft="${k}" data-act="fopen" data-hold>
+    <div class="fth ${k}${thCls(f)}"${thAttrs(p, f)}>${ficon(f.name)}</div>
+    <div class="body"><div class="t">${f.gone ? '📴 ' : ''}${esc(f.name)}</div><div class="sub">${f.gone ? 'nincs a telefonon · ' : ''}${fmtSize(f.size)}${f.mtime ? ` · ${fmtDay(f.mtime)}` : ''}</div>${tagsHtml(f.tags)}</div></div>`;
 }
 function fileTileHtml(p, f) {
   const k = ftype(f.name);
-  return `<div class="el ftile" data-fid="${f.id}" data-rel="${esc(f.rel)}" data-ft="${k}" data-act="fopen" data-hold>
-    <div class="fth big ${k}"${thAttrs(p, f)}>${ficon(f.name)}</div><div class="fn">${esc(f.name)}</div>${tagsHtml(f.tags, true)}</div>`;
+  return `<div class="el ftile${goneAttr(f)}" data-fid="${f.id}" data-rel="${esc(f.rel)}" data-ft="${k}" data-act="fopen" data-hold>
+    <div class="fth big ${k}${thCls(f)}"${thAttrs(p, f)}>${ficon(f.name)}</div><div class="fn">${f.gone ? '📴 ' : ''}${esc(f.name)}</div>${tagsHtml(f.tags, true)}</div>`;
 }
 function ftbHtml(rel, st) {
   const b = (act, k, v, l) => `<button data-act="${act}" data-${k}="${v}"${st[k === 'v' ? 'view' : 'smode'] === v ? ' class="on"' : ''}>${l}</button>`;
@@ -2389,7 +2459,9 @@ function ftbHtml(rel, st) {
 const dirCountText = (sc, depth) => {
   const nd = depth < MAX_DEPTH ? sc.dirs.length : 0;
   const parts = [];
-  if (sc.files.length) parts.push(`${sc.files.length} fájl`);
+  const ng = sc.files.filter(f => f.gone).length;
+  if (sc.files.length - ng) parts.push(`${sc.files.length - ng} fájl`);
+  if (ng) parts.push(`📴 ${ng} kivett`);
   if (nd) parts.push(`${nd} mappa`);
   return parts.join(' · ') || 'üres';
 };
@@ -2470,7 +2542,12 @@ function pumpThumbs() {
     el.removeAttribute('data-th');
     thBusy++;
     N.thumb({ path, video: el.dataset.k === 'vid', size: 256 })
-      .then(r => { if (r && r.path && el.isConnected) { el.style.backgroundImage = `url("${fileSrc(r.path)}")`; el.classList.add('has'); } })
+      .then(r => {
+        if (!r || !r.path) return;
+        if (el.isConnected) { el.style.backgroundImage = `url("${fileSrc(r.path)}")`; el.classList.add('has'); }
+        const row = el.closest('[data-fid]');               // megjegyzi, hogy kivétel után is látszódjon
+        if (row) run("UPDATE files SET thumb = ? WHERE id = ? AND IFNULL(thumb, '') <> ?", [r.path, Number(row.dataset.fid), r.path]).catch(() => {});
+      })
       .catch(() => {})
       .finally(() => { thBusy--; pumpThumbs(); });
   }
@@ -2499,9 +2576,10 @@ async function folderClick(act, t, sec, p) {
 /** Kép: a belső, teljes képernyős nézegető (a mappa képei között lapozható); minden más: külső app. */
 async function openFileEl(p, el) {
   if (!el) return;
+  if (el.classList.contains('gone')) { toast('📴 Ez a fájl nincs a telefonon. Ha visszamásolod ugyanezzel a névvel, újra elérhető lesz.', 3500); return; }
   if (el.dataset.ft === 'img') {
     const list = el.parentElement;
-    const imgs = [...list.children].filter(x => x.dataset.ft === 'img');
+    const imgs = [...list.children].filter(x => x.dataset.ft === 'img' && !x.classList.contains('gone'));
     viewImages(imgs.map(x => fileSrcEnc(absOf(p, x.dataset.rel))), Math.max(0, imgs.indexOf(el)));
     return;
   }
@@ -2573,11 +2651,14 @@ async function openFileMenu(p, fid) {
   const f = await getFile(fid);
   if (!f) return;
   const k = ftype(f.name);
-  const m = modal(`${ficon(f.name)} Fájl`, `<div class="fmhead"><div class="t">${esc(f.name)}</div>
-      <div class="hint">${fmtSize(f.size)}${f.mtime ? ` · ${fmtDay(f.mtime)}` : ''}</div>${tagsHtml(f.tags)}</div>
-    <div class="menu">${mbtn('fo', '↗', 'Megnyitás', k === 'img' ? 'másik appal (pl. Galéria, szerkesztő)' : 'a telefon megfelelő appjával')}
+  const m = modal(`${f.gone ? '📴' : ficon(f.name)} Fájl`, `<div class="fmhead"><div class="t">${esc(f.name)}</div>
+      <div class="hint">${f.gone ? '📴 nincs a telefonon · ' : ''}${fmtSize(f.size)}${f.mtime ? ` · ${fmtDay(f.mtime)}` : ''}</div>${tagsHtml(f.tags)}</div>
+    <div class="menu">${f.gone ? '' : mbtn('fo', '↗', 'Megnyitás', k === 'img' ? 'másik appal (pl. Galéria, szerkesztő)' : 'a telefon megfelelő appjával')}
       ${mbtn('ft', '🏷', 'Címkék', f.tags.length ? f.tags.map(x => '#' + esc(x)).join(' ') : 'még nincs')}
-      ${mbtn('fr', '✏', 'Átnevezés')}${mbtn('fm', '⇄', 'Áthelyezés', 'másik mappába (a címkék megmaradnak)')}${mbtn('fd', '🗑', 'Törlés', 'a telefonról is')}</div>
+      ${mbtn('fr', '✏', 'Átnevezés', f.gone ? 'csak a bejegyzés – visszamásoláskor ezzel a névvel ismeri fel' : '')}
+      ${mbtn('fm', '⇄', 'Áthelyezés', f.gone ? 'másik mappa listájába' : 'másik mappába (a címkék megmaradnak)')}
+      ${f.gone ? mbtn('fd', '🗑', 'Elfelejtés', 'a név, a címkék és a bélyegkép is törlődik') : mbtn('fd', '🗑', 'Törlés', 'a telefonról is, véglegesen (címkékkel együtt)')}</div>
+    ${f.gone ? '<p class="hint">Ezt a fájlt kivetted a telefonról (pl. helyhiány miatt). Ha ugyanezzel a névvel visszamásolod bármelyik mappába, újra élő lesz a címkéivel együtt.</p>' : ''}
     <p class="hint" style="margin-top:10px">Hely: ${relPath(p, relParent(f.rel))}</p>`, { ok: true });
   m.el.querySelector('.md').classList.add('menusheet');
   m.el.addEventListener('click', async e => {
@@ -2592,6 +2673,14 @@ async function openFileMenu(p, fid) {
           const n = await askFsName('✏ Fájl átnevezése', f.name);
           if (!n || n === f.name) break;
           const nr = relJoin(relParent(f.rel), n);
+          if (f.gone) {
+            if (num(await qVal('SELECT COUNT(*) FROM files WHERE page_id = ? AND rel = ? AND id <> ?', [p.id, nr, f.id]), 0)
+              || (await N.checkPath({ path: absOf(p, nr) })).exists) { toast('Ilyen nevű fájl már van ebben a mappában'); break; }
+            await run('UPDATE files SET rel = ? WHERE id = ?', [nr, f.id]);
+            await rerenderPageById(p.id);
+            toast('✔ Átnevezve');
+            break;
+          }
           await fsMove(absOf(p, f.rel), absOf(p, nr));
           await batch([{ sql: 'DELETE FROM files WHERE page_id = ? AND rel = ? AND id <> ?', params: [p.id, nr, f.id] },
             { sql: 'UPDATE files SET rel = ? WHERE id = ?', params: [nr, f.id] }]);
@@ -2601,10 +2690,20 @@ async function openFileMenu(p, fid) {
         }
         case 'fm': await m.close(); await moveFileFlow(p, f); break;
         case 'fd': {
+          if (f.gone) {
+            if (!confirm(`Elfelejted ezt a kivett fájlt? A neve, a címkéi és a bélyegképe is törlődik.\n\n${f.name}`)) break;
+            await m.close();
+            await run('DELETE FROM files WHERE id = ?', [f.id]);
+            if (f.thumb) N.deleteFile({ path: f.thumb }).catch(() => {});
+            await rerenderPageById(p.id);
+            toast('🗑 Elfelejtve');
+            break;
+          }
           if (!confirm(`Törlöd ezt a fájlt a telefonról is? Nem vonható vissza.\n\n${f.name}`)) break;
           await m.close();
           await N.deleteFile({ path: absOf(p, f.rel) });
           await run('DELETE FROM files WHERE id = ?', [f.id]);
+          if (f.thumb) N.deleteFile({ path: f.thumb }).catch(() => {});
           await rerenderPageById(p.id);
           toast('🗑 Fájl törölve');
           break;
@@ -2693,9 +2792,15 @@ async function moveFileFlow(p, f) {
   const t = await pickFolder(`⇄ Áthelyezés – ${f.name}`, { p, rel: relParent(f.rel) });
   if (!t) return;
   const dirAbs = absOf(t.p, t.rel);
-  const name = await freeName(dirAbs, f.name);
+  let name = await freeName(dirAbs, f.name);
+  if (f.gone) {                                   // kivett fájl: csak a bejegyzés kerül át (a névütközést a listában is nézi)
+    const dot = f.name.lastIndexOf('.');
+    for (let k = 2; num(await qVal('SELECT COUNT(*) FROM files WHERE page_id = ? AND rel = ? AND id <> ?', [t.p.id, relJoin(t.rel, name), f.id]), 0); k++) {
+      name = dot > 0 ? `${f.name.slice(0, dot)} (${k})${f.name.slice(dot)}` : `${f.name} (${k})`;
+    }
+  }
   const nr = relJoin(t.rel, name);
-  await N.movePath({ from: absOf(p, f.rel), to: `${dirAbs}/${name}` });
+  if (!f.gone) await N.movePath({ from: absOf(p, f.rel), to: `${dirAbs}/${name}` });
   const pre = t.rel ? t.rel + '/' : '';
   const mx = (await q("SELECT rel, sort FROM files WHERE page_id = ? AND rel LIKE ? ESCAPE '\\'", [t.p.id, likeEsc(pre) + '%']))
     .filter(r => !r[0].slice(pre.length).includes('/')).reduce((a, r) => Math.max(a, Number(r[1]) || 0), 0);
@@ -2814,6 +2919,393 @@ function dirNewMenu(p) {
   });
 }
 
+// ── ⏳ idővonalas oldalak ─────────────────────────────────────────────────────
+// Minden bejegyzés elején dátum (év, ha ismert hónap és nap; i. e. is), a sorrend automatikus (régi felül vagy új felül).
+// Bal oldalon függőleges csík: húzható (gyors görgetés buborékkal), rajta évszázad- / évtized-jelek.
+// Három nézet: részletes (téglalapok), tömör (soronként dátum + cím), áttekintő (csoportok) – gombbal vagy két ujjal.
+const isTlPage = p => !!p && p.ptype === 'tl';
+const MONTHS = ['január', 'február', 'március', 'április', 'május', 'június', 'július', 'augusztus', 'szeptember', 'október', 'november', 'december'];
+const MON_SH = ['jan.', 'febr.', 'márc.', 'ápr.', 'máj.', 'jún.', 'júl.', 'aug.', 'szept.', 'okt.', 'nov.', 'dec.'];
+const TL_MARKS = {
+  g: { name: 'Kellemes', dot: '🟢', key: 'tlc_g' },
+  o: { name: 'Semleges', dot: '🟠', key: 'tlc_o' },
+  r: { name: 'Szomorú', dot: '🔴', key: 'tlc_r' },
+};
+const TL_LEVELS = ['over', 'compact', 'full'];           // kevésbé → jobban részletezett
+const markColor = c => (TL_MARKS[c] ? normHex(S[TL_MARKS[c].key]) || DEFAULTS[TL_MARKS[c].key] : '');
+const tlKey = it => (it.tly == null ? -Infinity : it.tly * 10000 + (it.tlm || 0) * 100 + (it.tld || 0));
+const z2 = n => String(n).padStart(2, '0');
+const fmtYear = y => (y < 0 ? `i. e. ${-y}` : String(y));
+/** Dátum szövegesen: „1526. aug. 29.”, „1241. március”, „1241”, „i. e. 44. márc. 15.”; röviden: „1526.08.29.” */
+function fmtTl(it, short = false) {
+  if (!it || it.tly == null) return '';
+  const y = fmtYear(it.tly);
+  if (!it.tlm) return y;
+  if (!it.tld) return short ? `${y}.${z2(it.tlm)}.` : `${y}. ${MONTHS[it.tlm - 1]}`;
+  return short ? `${y}.${z2(it.tlm)}.${z2(it.tld)}.` : `${y}. ${MON_SH[it.tlm - 1]} ${it.tld}.`;
+}
+const todayTl = () => { const d = new Date(); return { tly: d.getFullYear(), tlm: d.getMonth() + 1, tld: d.getDate() }; };
+/** Napok száma (proleptikus Gergely-naptár; i. e. 1 = csillagászati 0. év, szökőév). */
+function daysIn(y, m) {
+  if (!m) return 0;
+  const ay = y < 0 ? y + 1 : y;
+  const leap = (ay % 4 === 0 && ay % 100 !== 0) || ay % 400 === 0;
+  return [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
+}
+async function setTl(id, v) { await run('UPDATE items SET tly = ?, tlm = ?, tld = ? WHERE id = ?', [v.tly, v.tlm || 0, v.tld || 0, id]); }
+async function setTodayIfNone(id) { const t = todayTl(); await run('UPDATE items SET tly = ?, tlm = ?, tld = ? WHERE id = ? AND tly IS NULL', [t.tly, t.tlm, t.tld, id]); }
+const tlQuick = new Map();        // oldalanként a gyorsbevitel dátuma (alapból a mai nap; az app újraindításáig megmarad)
+const tlOpened = new Set();       // az első megjelenítéskor (régi felül) a legaljára, a legfrissebbekhez görget
+
+// ── dátumállító: minden évszám-számjegy ▲▼ (körbeforog), hónap és nap ▲▼ (üres állással), i. sz. / i. e. ──
+function tlPicker(init, title, { jump = false } = {}) {
+  return new Promise(resolve => {
+    const st = { bc: init.tly != null && init.tly < 0, dg: String(Math.abs(init.tly != null ? init.tly : todayTl().tly)).padStart(4, '0').slice(-4).split('').map(Number), m: init.tlm || 0, d: init.tld || 0 };
+    let cancelled = false;
+    const yearOf = () => { const n = Number(st.dg.join('')) || 0; return st.bc ? -n : n; };
+    const fix = () => { const mx = daysIn(yearOf() || 1, st.m); if (!st.m) st.d = 0; else if (st.d > mx) st.d = mx; };
+    const val = () => { const y = yearOf() || (st.bc ? -1 : 1); return { tly: y, tlm: st.m, tld: st.m ? st.d : 0 }; };
+    const col = (k, v, wide = false, lab = '') => `<div class="tlcol${wide ? ' wide' : ''}"><button data-up="${k}" aria-label="fel">▲</button><div class="tlv">${v}</div>${lab ? `<div class="tll">${lab}</div>` : ''}<button data-dn="${k}" aria-label="le">▼</button></div>`;
+    const m = modal(esc(title), '<div class="tlpk" data-pk></div>', {
+      ok: true,
+      onClose: () => {
+        if (cancelled) return resolve(null);
+        if (!Number(st.dg.join(''))) toast('0. év nincs – 1 lett belőle');
+        resolve(val());
+      },
+    });
+    const draw = () => {
+      fix();
+      mq(m, '[data-pk]').innerHTML = `
+        <div class="seg tlera"><button data-era="ad"${st.bc ? '' : ' class="on"'}>i. sz.</button><button data-era="bc"${st.bc ? ' class="on"' : ''}>i. e.</button></div>
+        <div class="tlpkrow">${st.dg.map((v, i) => col('y' + i, v)).join('')}<div class="tlsep">.</div>
+          ${col('m', st.m ? z2(st.m) : '–', true, st.m ? MON_SH[st.m - 1] : 'hónap')}<div class="tlsep">.</div>
+          ${col('d', st.d ? z2(st.d) : '–', true, st.m ? 'nap' : '')}</div>
+        <div class="tlprev">${esc(fmtTl(val()))}</div>
+        <div class="hrow tlq2"><button data-q="today">📅 Ma</button><button data-q="yonly">Csak év</button><button data-q="cancel">Mégse</button></div>
+        <p class="hint">${jump ? 'Állítsd be, hová ugorjon (elég az év is), majd a zöld ✓.' : 'Minden számjegy külön állítható (9 után 0, 0 előtt 9 jön). A hónap és a nap el is hagyható („–”). Mentés: a zöld ✓.'}</p>`;
+    };
+    draw();
+    m.el.addEventListener('click', e => {
+      const b = e.target.closest('[data-up],[data-dn],[data-era],[data-q]');
+      if (!b) return;
+      if (b.dataset.era) st.bc = b.dataset.era === 'bc';
+      else if (b.dataset.q === 'today') { const t = todayTl(); st.bc = false; st.dg = String(t.tly).padStart(4, '0').split('').map(Number); st.m = t.tlm; st.d = t.tld; }
+      else if (b.dataset.q === 'yonly') { st.m = 0; st.d = 0; }
+      else if (b.dataset.q === 'cancel') { cancelled = true; m.close(); return; }
+      else {
+        const k = b.dataset.up || b.dataset.dn;
+        const dir = b.dataset.up ? 1 : -1;
+        if (k[0] === 'y') { const i = Number(k[1]); st.dg[i] = (st.dg[i] + dir + 10) % 10; }
+        else if (k === 'm') st.m = (st.m + dir + 13) % 13;                       // 0 = nincs, 1–12
+        else if (k === 'd') { if (!st.m) return; const mx = daysIn(yearOf() || 1, st.m); st.d = (st.d + dir + mx + 1) % (mx + 1); }
+      }
+      draw();
+    });
+  });
+}
+async function editTlDate(id) {
+  const it = await getItem(id);
+  if (!it) return;
+  const v = await tlPicker(it.tly != null ? it : (tlQuick.get(it.page_id) || todayTl()), '📅 Dátum');
+  if (v) { await setTl(id, v); revealId = id; }
+  await rerenderPageById(it.page_id);
+}
+function pickTlMark(id) {
+  return new Promise(async resolve => {
+    const it = await getItem(id);
+    if (!it) return resolve();
+    const opt = (k, dot, name, c) => `<button class="mi tlmk${it.tlc === k ? ' on' : ''}" data-mk="${k}"><span class="mii" style="${c ? `color:${c}` : ''}">${dot}</span><span class="mil">${name}</span></button>`;
+    const m = modal('🎨 Jelölés', `<div class="menu">${Object.entries(TL_MARKS).map(([k, x]) => opt(k, x.dot, x.name, markColor(k))).join('')}${opt('', '⚪', 'Nincs jelölés (az oldal színe)', '')}</div>`, {
+      onClose: async () => { await rerenderPageById(it.page_id); resolve(); },
+    });
+    m.el.addEventListener('click', async e => {
+      const b = e.target.closest('[data-mk]');
+      if (!b) return;
+      await run('UPDATE items SET tlc = ? WHERE id = ?', [b.dataset.mk, id]);
+      revealId = id;
+      await m.close();
+    });
+  });
+}
+
+// ── megjelenítés ──
+const tlTitle = it => (it.hidden ? '🔒 Zárt elem' : isEntry(it) ? (it.title || '(üres)').split('\n')[0]
+  : it.kind === 'note' ? '📝 ' + (it.note || '').split('\n')[0] : it.kind === 'link' ? '🔗 ' + ((it.links[0] || {}).name || shortUrl((it.links[0] || {}).url)) : '🖼 Kép');
+/** Csoportosítás az áttekintőhöz és a csík jeleihez: a dátumok terjedelmétől függően évszázad, évtized vagy év. */
+function tlUnit(items) {
+  const ys = items.filter(i => i.tly != null).map(i => i.tly);
+  if (!ys.length) return 100;
+  const span = Math.max(...ys) - Math.min(...ys);
+  return span > 150 ? 100 : span > 15 ? 10 : 1;
+}
+const tlBucket = (y, u) => (y == null ? null : Math.floor(y / u) * u);
+function tlBucketLabel(b, u) {
+  if (b == null) return 'Dátum nélkül';
+  if (u === 1) return fmtYear(b);
+  if (b < 0) return `i. e. ${-b}–${Math.max(1, -(b + u - 1))}`;
+  return u === 10 ? `${b}-as évek` : `${b}–${b + u - 1}`;
+}
+
+async function renderTlPage(sec, p) {
+  const items = await pageItems(p.id);
+  const cc = await childCounts(p.id);
+  const asc = p.tlo !== 'desc';
+  items.sort((a, b) => (tlKey(a) - tlKey(b)) * (asc ? 1 : -1) || a.id - b.id);
+  const z = TL_LEVELS.includes(p.tlz) ? p.tlz : 'full';
+  const pc = pageColor(p);
+  const keepTop = sec.scrollTop;
+  const colOf = it => markColor(it.tlc) || effColor(it, p);
+  const dotOf = it => markColor(it.tlc) || effColor(it, p) || pc || 'var(--accent)';
+  const qd = tlQuick.get(p.id) || todayTl();
+  let body = '';
+  if (z === 'full') {
+    const o = { sorting: false, sub: false, p, cc, colFn: colOf };
+    for (const it of items) {
+      body += `<div class="tlblk" data-tid="${it.id}" data-lab="${esc(fmtTl(it, true) || '–')}" style="--dot:${dotOf(it)}">
+        <div class="tldate" data-act="tldate">${it.tly != null ? esc(fmtTl(it)) : '📅 nincs dátum – koppints'}</div>
+        <div class="list">${await elsHtml([it], o)}</div></div>`;
+    }
+  } else if (z === 'compact') {
+    for (const it of items) {
+      body += `<div class="tlc el${it.done ? ' done' : ''}" data-tid="${it.id}" data-id="${it.id}" data-lab="${esc(fmtTl(it, true) || '–')}" data-act="tlopen" data-hold style="--dot:${dotOf(it)}">
+        <span class="tlcd">${esc(fmtTl(it, true) || '–')}</span><span class="tlct">${esc(tlTitle(it))}</span></div>`;
+    }
+  } else {
+    const u = tlUnit(items);
+    const groups = [];
+    for (const it of items) {
+      const b = tlBucket(it.tly, u);
+      if (!groups.length || groups[groups.length - 1].b !== b) groups.push({ b, list: [] });
+      groups[groups.length - 1].list.push(it);
+    }
+    for (const g of groups) {
+      const marks = Object.keys(TL_MARKS).map(k => [k, g.list.filter(i => i.tlc === k).length]).filter(x => x[1]);
+      body += `<div class="tlg el" data-tid="${g.list[0].id}" data-lab="${esc(tlBucketLabel(g.b, u))}" data-act="tlgrp" style="--dot:${dotOf(g.list[0])}">
+        <div class="tlgt">${esc(tlBucketLabel(g.b, u))} <span class="cnt">· ${g.list.length} esemény</span>
+          ${marks.map(([k, n]) => `<span class="tlmc" style="color:${markColor(k)}">●${n}</span>`).join('')}</div>
+        <div class="tlgs">${g.list.slice(0, 3).map(i => esc(tlTitle(i))).join(' · ')}${g.list.length > 3 ? ' …' : ''}</div></div>`;
+    }
+  }
+  sec.classList.remove('dirpage', 'sorting');
+  sec.classList.add('tlpage');
+  sec.classList.toggle('pc', !!pc);
+  sec.style.cssText = pc ? `--pc:${pc};--pcink:${inkFor(pc)}` : '';
+  const zb = (k, l) => `<button data-act="tlz" data-z="${k}"${z === k ? ' class="on"' : ''}>${l}</button>`;
+  sec.innerHTML = `<div class="ph"${pc ? ` style="border-bottom:3px solid ${pc}"` : ''}>
+      <button class="upb" data-act="top" title="Az oldal tetejére">⬆</button>
+      <span class="seg tlzs">${zb('full', '▤ Részletes')}${zb('compact', '≡ Tömör')}${zb('over', '▦ Áttekintő')}</span>
+      <span class="fill"></span>
+      <button class="tlo" data-act="tlo" title="Sorrend váltása">${asc ? '⇅ Régi felül' : '⇅ Új felül'}</button></div>
+    <div class="quick tlq"><button class="tlchip" data-act="tlqdate" title="Az új esemény dátuma">📅 ${esc(fmtTl(qd, true))}</button><textarea rows="1" placeholder="Új esemény…"></textarea><button data-act="tladd" title="Hozzáadás">➕</button></div>
+    <div class="tltb"><button data-act="tlstart">⤒ Eleje</button><button data-act="tlend">⤓ Vége</button><button data-act="tljump">🔎 Ugrás dátumra</button><span class="tln">${items.length} esemény</span></div>
+    <div class="tlwrap"><div class="tlscrub"><div class="tlline"></div><div class="tlticks"></div><div class="tlthumb"></div><div class="tlbub"></div></div>
+      <div class="tlbody">${body || '<div class="empty">Még üres. Fent állítsd be a dátumot (📅), írd be az esemény nevét, és ➕. Bővebb leírást a bejegyzés menüjében (➕ Hozzáadás a bejegyzésbe) tehetsz alá jegyzetként.</div>'}</div></div>`;
+  hydrateImgs(sec);
+  const first = !tlOpened.has(p.id);
+  tlOpened.add(p.id);
+  sec.scrollTop = first && asc ? sec.scrollHeight : keepTop;
+  sec.classList.toggle('scrolled', sec.scrollTop > 250);
+  tlSetupScrub(sec, items, z);
+  bindTlGestures(sec);
+  const nw = revealId != null && sec.querySelector(`.tlbody [data-id="${revealId}"]`);
+  if (nw) {
+    revealId = null;
+    nw.classList.add('flash');
+    setTimeout(() => nw.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60);
+  }
+}
+
+// ── a csík: húzással gyors görgetés, buborékban a dátum; jelek évszázadonként (évtizedenként) egyenletes skálán ──
+function tlSetupScrub(sec, items, z) {
+  const scrub = sec.querySelector('.tlscrub');
+  const units = [...sec.querySelectorAll('.tlbody > [data-tid]')];
+  if (!scrub) return;
+  const ph = sec.querySelector('.ph');
+  const top = ph ? ph.offsetHeight : 0;
+  const H = Math.max(120, sec.clientHeight - top - 16);
+  scrub.style.top = `${top + 6}px`;
+  scrub.style.height = `${H}px`;
+  scrub.classList.toggle('off', units.length < 2);
+  const n = units.length;
+  // jelek
+  const u = tlUnit(items);
+  const yOf = new Map(items.map(i => [String(i.id), i.tly]));
+  let last = -999, prevB = undefined, html = '';
+  units.forEach((el, i) => {
+    const b = tlBucket(yOf.get(el.dataset.tid), u);
+    if (b === prevB || b == null) { prevB = b; return; }
+    prevB = b;
+    const y = n > 1 ? (i / (n - 1)) * (H - 2) : 0;
+    if (y - last < 26) return;
+    last = y;
+    html += `<div class="tltk" style="top:${y}px"><span>${esc(b < 0 ? 'i.e.' + -b : String(b))}</span></div>`;
+  });
+  scrub.querySelector('.tlticks').innerHTML = z === 'over' ? '' : html;
+  const thumb = scrub.querySelector('.tlthumb');
+  const bub = scrub.querySelector('.tlbub');
+  const curIndex = () => {
+    const lim = sec.getBoundingClientRect().top + top + 4;
+    let k = 0;
+    for (let i = 0; i < n; i++) { if (units[i].getBoundingClientRect().bottom > lim) { k = i; break; } k = i; }
+    return k;
+  };
+  const showThumb = () => { if (n > 1) thumb.style.top = `${(curIndex() / (n - 1)) * (H - 2) - 7}px`; };
+  showThumb();
+  sec._tlThumb = showThumb;
+  if (!sec._tlScrollBound) {
+    sec._tlScrollBound = true;
+    let raf = 0;
+    sec.addEventListener('scroll', () => { if (sec._tlThumb && !raf) raf = requestAnimationFrame(() => { raf = 0; if (sec.classList.contains('tlpage') && sec._tlThumb) sec._tlThumb(); }); }, { passive: true });
+  }
+  const goFrac = clientY => {
+    const r = scrub.getBoundingClientRect();
+    const f = Math.max(0, Math.min(1, (clientY - r.top) / r.height));
+    const i = Math.round(f * (n - 1));
+    const el = units[i];
+    if (!el) return;
+    sec.scrollTop += el.getBoundingClientRect().top - sec.getBoundingClientRect().top - top - 8;
+    bub.textContent = el.dataset.lab || '';
+    bub.style.top = `${f * (H - 2) - 14}px`;
+    bub.classList.add('on');
+    thumb.style.top = `${f * (H - 2) - 7}px`;
+  };
+  let dragging = false;
+  scrub.onpointerdown = e => {
+    if (n < 2) return;
+    dragging = true;
+    try { scrub.setPointerCapture(e.pointerId); } catch { /* nem végzetes */ }
+    scrub.classList.add('drag');
+    goFrac(e.clientY);
+    e.preventDefault();
+  };
+  scrub.onpointermove = e => { if (dragging) goFrac(e.clientY); };
+  scrub.onpointerup = scrub.onpointercancel = () => {
+    if (!dragging) return;
+    dragging = false;
+    scrub.classList.remove('drag');
+    setTimeout(() => bub.classList.remove('on'), 500);
+    suppressClick = { t: Date.now(), el: scrub };
+  };
+}
+
+// ── két ujjal: széthúzás = részletesebb nézet, összecsípés = áttekintőbb ──
+function bindTlGestures(sec) {
+  if (sec._tlPinch) return;
+  sec._tlPinch = true;
+  let g = null;
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  sec.addEventListener('touchstart', e => {
+    if (!sec.classList.contains('tlpage')) return;
+    g = e.touches.length === 2 ? { d0: dist(e.touches), done: false } : null;
+  }, { passive: true });
+  sec.addEventListener('touchmove', async e => {
+    if (!g || g.done || e.touches.length !== 2) return;
+    const r = dist(e.touches) / g.d0;
+    if (r < 1.35 && r > 0.72) return;
+    g.done = true;
+    const p = pageById(Number(sec.dataset.pid));
+    if (!p) return;
+    const k = TL_LEVELS.indexOf(TL_LEVELS.includes(p.tlz) ? p.tlz : 'full');
+    const nk = Math.max(0, Math.min(TL_LEVELS.length - 1, k + (r > 1 ? 1 : -1)));
+    if (nk === k) return;
+    await setTlLevel(sec, p, TL_LEVELS[nk], true);
+  }, { passive: true });
+  sec.addEventListener('touchend', e => { if (e.touches.length < 2) g = null; }, { passive: true });
+}
+/** Nézetváltás: a képernyő tetején lévő esemény marad szem előtt. */
+async function setTlLevel(sec, p, lv, keep = true) {
+  let anchor = null;
+  if (keep) {
+    const lim = sec.getBoundingClientRect().top + (sec.querySelector('.ph') || { offsetHeight: 0 }).offsetHeight + 4;
+    anchor = [...sec.querySelectorAll('.tlbody > [data-tid]')].find(el => el.getBoundingClientRect().bottom > lim);
+  }
+  p.tlz = lv;
+  await run('UPDATE pages SET tlz = ? WHERE id = ?', [lv, p.id]);
+  await renderPage(sec, p);
+  if (anchor) {
+    const el = sec.querySelector(`.tlbody > [data-tid="${anchor.dataset.tid}"]`) || sec.querySelector(`.tlbody [data-id="${anchor.dataset.tid}"]`);
+    if (el) sec.scrollTop += el.getBoundingClientRect().top - sec.getBoundingClientRect().top - (sec.querySelector('.ph') || { offsetHeight: 0 }).offsetHeight - 8;
+  }
+}
+
+// ── koppintások ──
+async function tlClick(act, t, sec, p) {
+  if (!p) return;
+  switch (act) {
+    case 'tlz': await setTlLevel(sec, p, t.dataset.z); break;
+    case 'tlo': {
+      p.tlo = p.tlo === 'desc' ? 'asc' : 'desc';
+      await run('UPDATE pages SET tlo = ? WHERE id = ?', [p.tlo, p.id]);
+      await renderPage(sec, p);
+      sec.scrollTop = p.tlo === 'asc' ? sec.scrollHeight : 0;     // a legfrissebbekhez
+      break;
+    }
+    case 'tlqdate': {
+      const v = await tlPicker(tlQuick.get(p.id) || todayTl(), '📅 Az új esemény dátuma');
+      if (v) tlQuick.set(p.id, v);
+      const keep = sec.querySelector('.tlq textarea').value;
+      await renderPage(sec, p);
+      sec.querySelector('.tlq textarea').value = keep;
+      break;
+    }
+    case 'tladd': {
+      const ta = sec.querySelector('.tlq textarea');
+      const txt = ta.value.replace(/^\s*\n/, '').replace(/\s+$/, '');
+      if (!txt.trim()) { ta.focus(); break; }
+      ta.value = '';
+      await addTlEvent(p, txt, tlQuick.get(p.id) || todayTl());
+      break;
+    }
+    case 'tlstart': sec.scrollTo({ top: 0, behavior: 'smooth' }); break;
+    case 'tlend': sec.scrollTo({ top: sec.scrollHeight, behavior: 'smooth' }); break;
+    case 'tljump': {
+      const v = await tlPicker(tlQuick.get(p.id) || todayTl(), '🔎 Ugrás dátumra', { jump: true });
+      if (!v) break;
+      const items = (await pageItems(p.id)).filter(i => i.tly != null);
+      if (!items.length) { toast('Még nincs dátumos esemény'); break; }
+      const k = tlKey(v);
+      items.sort((a, b) => tlKey(a) - tlKey(b) || a.id - b.id);
+      const hit = items.find(i => tlKey(i) >= k) || items[items.length - 1];
+      if (p.tlz === 'over') { p.tlz = 'compact'; await run('UPDATE pages SET tlz = ? WHERE id = ?', ['compact', p.id]); }
+      revealId = hit.id;
+      await renderPage(sec, p);
+      break;
+    }
+    case 'tldate': await editTlDate(Number(t.closest('[data-tid]').dataset.tid)); break;
+    case 'tlopen': {                    // tömör nézetből: részletes nézet, az eseménynél
+      revealId = Number(t.closest('[data-tid]').dataset.tid);
+      p.tlz = 'full';
+      await run('UPDATE pages SET tlz = ? WHERE id = ?', ['full', p.id]);
+      await renderPage(sec, p);
+      break;
+    }
+    case 'tlgrp': {                     // áttekintőből: tömör nézet, a csoport elejénél
+      revealId = Number(t.closest('[data-tid]').dataset.tid);
+      p.tlz = 'compact';
+      await run('UPDATE pages SET tlz = ? WHERE id = ?', ['compact', p.id]);
+      await renderPage(sec, p);
+      break;
+    }
+    default:
+  }
+}
+async function addTlEvent(p, title, date) {
+  const id = await newEntry(p.id, title, null, 'end');
+  await setTl(id, date);
+  revealId = id;
+  await rerenderPageById(p.id);
+}
+/** ＋ gomb idővonalon: előbb a dátum, aztán a név. */
+async function newTlEvent(p) {
+  const v = await tlPicker(tlQuick.get(p.id) || todayTl(), '📅 Az új esemény dátuma');
+  if (!v) return;
+  tlQuick.set(p.id, v);
+  const t = await askText(`⏳ Új esemény – ${fmtTl(v)}`, { placeholder: 'Az esemény neve', multi: true });
+  if (!t || !t.trim()) { await rerenderPageById(p.id); return; }
+  await addTlEvent(p, t.replace(/^\s*\n/, '').replace(/\s+$/, ''), v);
+}
+
 // ── beállítások ───────────────────────────────────────────────────────────────
 async function openSettings() {
   const ns = await notifState();
@@ -2835,6 +3327,10 @@ async function openSettings() {
       <div class="fld"><label>☀️ Nappali háttér (hexa kód)</label><div class="hrow"><input data-f="bg_day" value="${esc(S.bg_day)}" placeholder="#f5f3ee" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.bg_day) || '#f5f3ee')};pointer-events:none"></span><button data-savehex="bg_day">✔ Alkalmaz</button></div></div>
       <div class="fld"><label>🌙 Éjszakai háttér (hexa kód)</label><div class="hrow"><input data-f="bg_night" value="${esc(S.bg_night)}" placeholder="#101219" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.bg_night) || '#101219')};pointer-events:none"></span><button data-savehex="bg_night">✔ Alkalmaz</button></div>
         <p class="hint">Váltás a két mód között: felül a ☀️ / 🌙 gomb. A betűk és a bejegyzések háttere a háttérhez igazodik (világos háttéren a betű fekete).</p></div>
+      <h4 style="margin:14px 0 4px">⏳ Idővonal – jelölőszínek</h4>
+      <div class="fld"><label>🟢 Kellemes</label><div class="hrow"><input data-f="tlc_g" value="${esc(S.tlc_g)}" placeholder="#43a047" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tlc_g) || '#43a047')};pointer-events:none"></span><button data-savehex="tlc_g">✔ Alkalmaz</button></div></div>
+      <div class="fld"><label>🟠 Semleges</label><div class="hrow"><input data-f="tlc_o" value="${esc(S.tlc_o)}" placeholder="#fb8c00" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tlc_o) || '#fb8c00')};pointer-events:none"></span><button data-savehex="tlc_o">✔ Alkalmaz</button></div></div>
+      <div class="fld"><label>🔴 Szomorú</label><div class="hrow"><input data-f="tlc_r" value="${esc(S.tlc_r)}" placeholder="#e53935" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tlc_r) || '#e53935')};pointer-events:none"></span><button data-savehex="tlc_r">✔ Alkalmaz</button></div></div>
 </div>
     <div class="sec"><h3>🔔 Alapértékek az időzítéshez</h3>
       <div class="fld"><label>Előre jelzés</label><div class="hrow"><input type="number" min="0" data-f="lv" value="${lv}"><select data-f="lu">${unitOpts(lu)}</select><button data-save="lead">✔ Alkalmaz</button></div></div>
@@ -2859,7 +3355,7 @@ async function openSettings() {
     <div class="sec"><h3>ℹ️ Névjegy</h3><p class="hint">Norbi-Jegyzet v${VERSION}<br>Adatbázis: ${esc(P.db)}<br>Képek: ${esc(P.img)}</p></div>`);
   const f = k => mq(m, `[data-f=${k}]`);
   const drawPages = () => {
-    mq(m, '[data-plist]').innerHTML = pages.map((p, i) => `<div class="pi" data-pid="${p.id}" style="${pgStyle(p)}"><span class="pn">${esc(pageLabel(p))}${isDirPage(p) ? ' <small class="pdir">📁 mappa</small>' : ''}</span>
+    mq(m, '[data-plist]').innerHTML = pages.map((p, i) => `<div class="pi" data-pid="${p.id}" style="${pgStyle(p)}"><span class="pn">${esc(pageLabel(p))}${isDirPage(p) ? ' <small class="pdir">📁 mappa</small>' : isTlPage(p) ? ' <small class="pdir">⏳ idővonal</small>' : ''}</span>
       <button data-pa="up"${i === 0 ? ' disabled' : ''}>▲</button><button data-pa="dn"${i === pages.length - 1 ? ' disabled' : ''}>▼</button>
       <button data-pa="ren">✏</button><button data-pa="del">🗑</button></div>`).join('');
   };
@@ -2966,10 +3462,12 @@ function editPage(p) {
       <div class="iconpick">${ICONS.map(ic => `<button data-ic="${esc(ic)}">${esc(ic)}</button>`).join('')}</div>
       <div class="fld" style="margin-top:12px"><label>Név</label><input data-f="name" value="${esc(p ? p.name : '')}"></div>
       ${canType ? `<div class="fld"><label>Az oldal típusa</label>
-        <label class="rad"><input type="radio" name="ptype" value=""${isDir ? '' : ' checked'}> 📝 Jegyzetoldal <span class="hint">(bejegyzések, jegyzetek, linkek, képek)</span></label>
+        <label class="rad"><input type="radio" name="ptype" value=""${isDir || isTlPage(p) ? '' : ' checked'}> 📝 Jegyzetoldal <span class="hint">(bejegyzések, jegyzetek, linkek, képek)</span></label>
+        <label class="rad"><input type="radio" name="ptype" value="tl"${isTlPage(p) ? ' checked' : ''}> ⏳ Idővonal <span class="hint">(dátumos események időrendben: történelem, napló…)</span></label>
         <label class="rad"><input type="radio" name="ptype" value="dir"${isDir ? ' checked' : ''}> 📁 Mappa <span class="hint">(fájlok a telefonon: videók, fotók, dokumentumok…)</span></label>
         <p class="hint">Mappánál a telefonon a Norbi/Jegyzet mappában létrejön egy ugyanilyen nevű mappa (ha már van ilyen, azt használja). Almappák és fájlok az appban vagy a fájlkezelővel is hozzáadhatók.</p></div>`
-    : isDir ? `<p class="hint">📁 Mappás oldal – a mappa a telefonon: Norbi/Jegyzet/${esc(p.dir)}. Átnevezéskor a mappa is átnevez.</p>` : ''}
+    : isDir ? `<p class="hint">📁 Mappás oldal – a mappa a telefonon: Norbi/Jegyzet/${esc(p.dir)}. Átnevezéskor a mappa is átnevez.</p>`
+    : isTlPage(p) ? '<p class="hint">⏳ Idővonalas oldal (dátumos események időrendben).</p>' : ''}
       <div class="lbl">Szín (keret és betű) – az oldal minden gombja és eleme ezt kapja („🎨 Oldal” módban)</div><div data-sw></div>
       ${p && !isDir ? `<div class="fld" style="margin-top:12px"><label><input type="checkbox" data-f="plk"${p.plk ? ' checked' : ''}> 🔒 Az egész oldal zárolása (PIN)</label>
         <p class="hint">PIN nélkül az oldal neve látszik a lapválasztóban (🔒 jellel), de a tartalma helyett csak egy lakat. Minden szöveg és kép titkosítva lesz. Az időzített bejegyzések címe a ⏰ oldalon és az értesítésben ilyenkor is látszik.</p></div>` : ''}
@@ -3009,6 +3507,8 @@ function editPage(p) {
       const now = Date.now();
       const rt = m.el.querySelector('input[name=ptype]:checked');
       const wantDir = rt ? rt.value === 'dir' : isDir;
+      const wantTl = rt ? rt.value === 'tl' : isTlPage(p);
+      const ptype = wantDir ? 'dir' : wantTl ? 'tl' : '';
       let dir = '';
       if (wantDir) {
         dir = dirNameFor(name, p ? p.id : null);
@@ -3019,7 +3519,7 @@ function editPage(p) {
       }
       if (p) {
         await run('UPDATE pages SET name = ?, icon = ?, fg = ?, bd = ?, updated = ?, ptype = ?, dir = ? WHERE id = ?',
-          [name, icon, safeColor(fg), safeColor(bd), now, wantDir ? 'dir' : '', dir, p.id]);
+          [name, icon, safeColor(fg), safeColor(bd), now, ptype, dir, p.id]);
         if (wantDir && p.plk) await run('UPDATE pages SET plk = 0 WHERE id = ?', [p.id]);
         const pl = mq(m, '[data-f=plk]');
         if (pl && !wantDir) {
@@ -3030,7 +3530,7 @@ function editPage(p) {
       else {
         const mx = num(await qVal('SELECT MAX(sort) FROM pages'), 0);
         await run('INSERT INTO pages (name, icon, sort, locked, created, updated, fg, bd, ptype, dir) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?)',
-          [name, icon, mx + 1, now, now, safeColor(fg), safeColor(bd), wantDir ? 'dir' : '', dir]);
+          [name, icon, mx + 1, now, now, safeColor(fg), safeColor(bd), ptype, dir]);
       }
       m.close();
     };
