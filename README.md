@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v3.0)
+# Norbi-Jegyzet (Android, v3.1)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 

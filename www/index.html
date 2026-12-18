@@ -297,13 +297,15 @@ label.rad{display:block;margin:6px 0}
 .frow.gone .sub{font-style:italic}
 
 /* v3.0 idővonal */
-.page.tlpage{touch-action:pan-x pan-y}
+.page.tlpage{touch-action:pan-x pan-y;overflow-x:hidden}
+.page.dirpage{overflow-x:hidden}
+.tlpage .ph .tln{font-size:12px;color:var(--txt3);padding:0 4px}
+.tltb .tlo{margin-left:auto}
 .tlpage .ph .seg button{padding:5px 7px;font-size:12px}
 .tlo{padding:5px 8px;font-size:12px;white-space:nowrap}
 .tlq .tlchip{flex:0 0 auto;width:auto;padding:0 8px;font-size:13px;white-space:nowrap}
 .tltb{display:flex;gap:6px;align-items:center;margin:0 0 8px;flex-wrap:wrap}
 .tltb button{padding:5px 8px;font-size:12px}
-.tltb .tln{margin-left:auto;font-size:12px;color:var(--txt3)}
 .tlwrap{position:relative}
 .tlscrub{position:sticky;float:left;width:30px;margin-left:-6px;z-index:3;touch-action:none;cursor:ns-resize}
 .tlscrub.off{pointer-events:none}

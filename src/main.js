@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '3.0';
+const VERSION = '3.1';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -3095,18 +3095,19 @@ async function renderTlPage(sec, p) {
   sec.innerHTML = `<div class="ph"${pc ? ` style="border-bottom:3px solid ${pc}"` : ''}>
       <button class="upb" data-act="top" title="Az oldal tetejére">⬆</button>
       <span class="seg tlzs">${zb('full', '▤ Részletes')}${zb('compact', '≡ Tömör')}${zb('over', '▦ Áttekintő')}</span>
-      <span class="fill"></span>
-      <button class="tlo" data-act="tlo" title="Sorrend váltása">${asc ? '⇅ Régi felül' : '⇅ Új felül'}</button></div>
+      <span class="fill"></span><span class="tln">${items.length} db</span></div>
     <div class="quick tlq"><button class="tlchip" data-act="tlqdate" title="Az új esemény dátuma">📅 ${esc(fmtTl(qd, true))}</button><textarea rows="1" placeholder="Új esemény…"></textarea><button data-act="tladd" title="Hozzáadás">➕</button></div>
-    <div class="tltb"><button data-act="tlstart">⤒ Eleje</button><button data-act="tlend">⤓ Vége</button><button data-act="tljump">🔎 Ugrás dátumra</button><span class="tln">${items.length} esemény</span></div>
+    <div class="tltb"><button data-act="tlstart">⤒ Eleje</button><button data-act="tlend">⤓ Vége</button><button data-act="tljump">🔎 Ugrás</button>
+      <button class="tlo" data-act="tlo" title="Sorrend váltása">${asc ? '⇅ Régi felül' : '⇅ Új felül'}</button></div>
     <div class="tlwrap"><div class="tlscrub"><div class="tlline"></div><div class="tlticks"></div><div class="tlthumb"></div><div class="tlbub"></div></div>
       <div class="tlbody">${body || '<div class="empty">Még üres. Fent állítsd be a dátumot (📅), írd be az esemény nevét, és ➕. Bővebb leírást a bejegyzés menüjében (➕ Hozzáadás a bejegyzésbe) tehetsz alá jegyzetként.</div>'}</div></div>`;
   hydrateImgs(sec);
   const first = !tlOpened.has(p.id);
   tlOpened.add(p.id);
-  sec.scrollTop = first && asc ? sec.scrollHeight : keepTop;
-  sec.classList.toggle('scrolled', sec.scrollTop > 250);
   tlSetupScrub(sec, items, z);
+  sec.scrollTop = keepTop;
+  if (first && asc) tlScrollEnd(sec, false);
+  sec.classList.toggle('scrolled', sec.scrollTop > 250);
   bindTlGestures(sec);
   const nw = revealId != null && sec.querySelector(`.tlbody [data-id="${revealId}"]`);
   if (nw) {
@@ -3116,6 +3117,14 @@ async function renderTlPage(sec, p) {
   }
 }
 
+/** Az utolsó eseményig görget – csak ha az nem látszik (kevés eseménynél nem mozdul, a beviteli sor a helyén marad). */
+function tlScrollEnd(sec, smooth) {
+  const last = sec.querySelector('.tlbody > :last-child');
+  if (!last) return;
+  const over = last.getBoundingClientRect().bottom - sec.getBoundingClientRect().bottom + 96;   // + hely a ＋ gombnak
+  if (over > 0) sec.scrollTo({ top: sec.scrollTop + over, behavior: smooth ? 'smooth' : 'auto' });
+}
+
 // ── a csík: húzással gyors görgetés, buborékban a dátum; jelek évszázadonként (évtizedenként) egyenletes skálán ──
 function tlSetupScrub(sec, items, z) {
   const scrub = sec.querySelector('.tlscrub');
@@ -3123,7 +3132,9 @@ function tlSetupScrub(sec, items, z) {
   if (!scrub) return;
   const ph = sec.querySelector('.ph');
   const top = ph ? ph.offsetHeight : 0;
-  const H = Math.max(120, sec.clientHeight - top - 16);
+  // a csík a látható részen belül marad, és nem hosszabb a listánál (különben fölöslegesen görgethető lenne az oldal)
+  const bodyH = (sec.querySelector('.tlbody') || { offsetHeight: 0 }).offsetHeight;
+  const H = Math.max(60, Math.min(sec.clientHeight - top - 16, bodyH));
   scrub.style.top = `${top + 6}px`;
   scrub.style.height = `${H}px`;
   scrub.classList.toggle('off', units.length < 2);
@@ -3238,7 +3249,7 @@ async function tlClick(act, t, sec, p) {
       p.tlo = p.tlo === 'desc' ? 'asc' : 'desc';
       await run('UPDATE pages SET tlo = ? WHERE id = ?', [p.tlo, p.id]);
       await renderPage(sec, p);
-      sec.scrollTop = p.tlo === 'asc' ? sec.scrollHeight : 0;     // a legfrissebbekhez
+      if (p.tlo === 'asc') tlScrollEnd(sec, false); else sec.scrollTop = 0;     // a legfrissebbekhez
       break;
     }
     case 'tlqdate': {
@@ -3258,7 +3269,7 @@ async function tlClick(act, t, sec, p) {
       break;
     }
     case 'tlstart': sec.scrollTo({ top: 0, behavior: 'smooth' }); break;
-    case 'tlend': sec.scrollTo({ top: sec.scrollHeight, behavior: 'smooth' }); break;
+    case 'tlend': tlScrollEnd(sec, true); break;
     case 'tljump': {
       const v = await tlPicker(tlQuick.get(p.id) || todayTl(), '🔎 Ugrás dátumra', { jump: true });
       if (!v) break;
