@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '3.3';
+const VERSION = '3.4';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -3182,7 +3182,8 @@ function tlKeyYear(it) { return it.tly == null ? { k: 'none', lab: 'Dátum nélk
 function tlKeyMonth(it) {
   if (it.tly == null) return { k: 'none', lab: 'Dátum nélkül' };
   if (!it.tlm) return { k: `y${it.tly}m0`, lab: `${fmtYear(it.tly)} – hónap nélkül` };
-  return { k: `y${it.tly}m${it.tlm}`, lab: `${fmtYear(it.tly)}. ${MONTHS[it.tlm - 1]}` };
+  const lo = it.tly >= 1 ? dayNum({ tly: it.tly, tlm: it.tlm, tld: 1 }) : null;
+  return { k: `y${it.tly}m${it.tlm}`, lab: `${fmtYear(it.tly)}. ${MONTHS[it.tlm - 1]}`, lo, hi: lo == null ? null : lo + daysIn(it.tly, it.tlm) - 1 };
 }
 function tlKeyWeek(it) {
   const n = dayNum(it);
@@ -3197,7 +3198,7 @@ function tlKeyWeek(it) {
   const w = 1 + Math.floor((mon - (j4n - ((j4.getUTCDay() + 6) % 7))) / 7);
   const a = fromDayNum(mon), b = fromDayNum(mon + 6);
   const rng = a.tlm === b.tlm ? `${MON_SH[a.tlm - 1]} ${a.tld}–${b.tld}.` : `${MON_SH[a.tlm - 1]} ${a.tld}. – ${MON_SH[b.tlm - 1]} ${b.tld}.`;
-  return { k: `w${y}-${w}`, lab: `${y}. ${w}. hét · ${rng}` };
+  return { k: `w${y}-${w}`, lab: `${y}. ${w}. hét · ${rng}`, lo: mon, hi: mon + 6 };
 }
 /** Minden teljes dátumú eseményhez: hány nap telt el az előző (időben korábbi) teljes dátumú esemény óta. */
 function tlSinceMap(items) {
@@ -3213,23 +3214,33 @@ function tlCompactRow(it, p, o) {
 }
 /** Tömör sorok; bekapcsolt „üres napok” mellett a bejegyzés nélküli napok is (14 napnál hosszabb szünet egy sorban). */
 function tlRowsHtml(list, p, o, top) {
-  let h = '', prev = null;
+  let h = '';
+  // két nap között (a végpontok nélkül) a bejegyzés nélküli napok; 14 napnál hosszabb szünet egy sorban
+  const run = (from, to) => {
+    if (Math.abs(to - from) <= 1) return '';
+    const step = to > from ? 1 : -1;
+    const gap = Math.abs(to - from) - 1;
+    const gk = `${p.id}|${Math.min(from, to)}|${Math.max(from, to)}`;
+    if (gap <= TL_GAP_MAX || tlGapOpen.has(gk)) {
+      let r = '';
+      for (let x = from + step; x !== to; x += step) r += `<div class="tlc tlempty"><span class="tlcd">${esc(fmtTl(fromDayNum(x), true))}</span><span class="tlct">–</span></div>`;
+      return r;
+    }
+    const a = fromDayNum(from + step), b = fromDayNum(to - step);
+    return `<div class="tlc tlgap" data-act="tlgap" data-g="${gk}"><span class="tlct">⋯ ${gap} nap bejegyzés nélkül (${esc(fmtTl(a, true, false))} – ${esc(fmtTl(b, true, false))})</span></div>`;
+  };
+  // keretnél (hét / hónap) a teljes időszak napjai – a jövőbeli napok nélkül
+  const today = dayNum(todayTl());
+  const bounded = o.empty && o.lo != null && o.hi != null;
+  const hi = bounded ? Math.min(o.hi, Math.max(today, o.lo)) : null;
+  let prev = bounded ? (o.asc ? o.lo - 1 : hi + 1) : null;
   for (const it of list) {
     const n = dayNum(it);
-    if (o.empty && n != null && prev != null && Math.abs(n - prev) > 1) {
-      const step = n > prev ? 1 : -1;
-      const gap = Math.abs(n - prev) - 1;
-      const gk = `${p.id}|${Math.min(n, prev)}|${Math.max(n, prev)}`;
-      if (gap <= TL_GAP_MAX || tlGapOpen.has(gk)) {
-        for (let x = prev + step; x !== n; x += step) h += `<div class="tlc tlempty"><span class="tlcd">${esc(fmtTl(fromDayNum(x), true))}</span><span class="tlct">–</span></div>`;
-      } else {
-        const a = fromDayNum(prev + step), b = fromDayNum(n - step);
-        h += `<div class="tlc tlgap" data-act="tlgap" data-g="${gk}"><span class="tlct">⋯ ${gap} nap bejegyzés nélkül (${esc(fmtTl(a, true, false))} – ${esc(fmtTl(b, true, false))})</span></div>`;
-      }
-    }
+    if (o.empty && n != null && prev != null) h += run(prev, n);
     h += tlCompactRow(it, p, o);
     if (n != null) prev = n;
   }
+  if (bounded && prev != null) h += run(prev, o.asc ? hi + 1 : o.lo - 1);
   return top ? h : h || '';
 }
 const tlTitle = it => (it.hidden ? '🔒 Zárt elem' : isEntry(it) ? (it.title || '(üres)').split('\n')[0]
@@ -3260,11 +3271,11 @@ async function renderTlPage(sec, p) {
   const colOf = it => markColor(it.tlc) || effColor(it, p);
   const dotOf = it => markColor(it.tlc) || effColor(it, p) || pc || 'var(--accent)';
   const qd = tlQuick.get(p.id) || todayTl();
-  const o = { sorting: false, sub: false, p, cc, colFn: colOf, dotOf, empty: !!p.tle, asc, since: p.tle ? tlSinceMap(items) : null };
+  const o = { sorting: false, sub: false, p, cc, colFn: colOf, dotOf, empty: !!p.tle, asc, since: null };
   let body = '';
   if (z === 'full') {
     for (const it of items) {
-      const sn = o.since && o.since.get(it.id);
+      const sn = 0;
       body += `<div class="tlblk" data-tid="${it.id}" data-lab="${esc(fmtTl(it, true) || '–')}" style="--dot:${dotOf(it)}">
         <div class="tldate" data-act="tldate">${it.tly != null ? esc(fmtTl(it)) : '📅 nincs dátum – koppints'}${sn ? ` <span class="tlsince">+${sn} nap</span>` : ''}</div>
         <div class="list">${await elsHtml([it], o)}</div></div>`;
@@ -3287,7 +3298,7 @@ async function renderTlPage(sec, p) {
       body += `<div class="tlbox" data-tid="${g.list[0].id}" data-lab="${esc(g.lab)}" style="--dot:${dotOf(g.list[0])}">
         <div class="tlbh" data-act="tlbox" data-gk="${esc(g.k)}"><span class="tlbt">${esc(g.lab)}</span><span class="cnt">${g.list.length} esemény</span>
           ${marks.map(([k, n]) => `<span class="tlmc" style="color:${markColor(k)}">●${n}</span>`).join('')}<span class="car">${open ? '▴' : '▾'}</span></div>
-        <div class="tlbb${open ? ' open' : ''}" style="${open ? '' : `max-height:calc(${H} * var(--tlrow) + 8px)`}">${tlRowsHtml(g.list, p, { ...o, empty: o.empty && z !== 'year' }, false)}</div></div>`;
+        <div class="tlbb${open ? ' open' : ''}" style="${open ? '' : `max-height:calc(${H} * var(--tlrow) + 8px)`}">${tlRowsHtml(g.list, p, { ...o, empty: o.empty && z !== 'year', lo: g.lo, hi: g.hi }, false)}</div></div>`;
     }
   }
   sec.classList.remove('dirpage', 'sorting');
@@ -3516,7 +3527,7 @@ function tlViewMenu(sec, p) {
     const z = tlLevel(p);
     const m = modal('👁 Nézet', `<div class="menu">${['full', 'compact', 'week', 'month', 'year'].map(k => `<button class="mi${k === z ? ' on' : ''}" data-z="${k}"><span class="mil">${TL_LABELS[k]}</span></button>`).join('')}</div>
       <div class="fld" style="margin-top:12px"><label>Üres napok (Tömör, Hetek, Hónapok)</label><div class="hrow"><button data-tle="1"${p.tle ? ' class="pri"' : ''}>Be</button><button data-tle="0"${p.tle ? '' : ' class="pri"'}>Ki</button></div>
-        <p class="hint">Bekapcsolva a bejegyzés nélküli napok is látszanak (14 napnál hosszabb szünet egy sorban, koppintásra kinyílik), és minden bejegyzésnél, hogy hány nap telt el az előző óta (+N nap). Oldalanként külön.</p></div>
+        <p class="hint">Bekapcsolva a bejegyzés nélküli napok is látszanak (a heti és havi keretben az időszak összes napja a mai napig; 14 napnál hosszabb szünet egy sorban, koppintásra kinyílik). Oldalanként külön.</p></div>
       <div class="fld"><label>Keret magassága (sor) – Hetek, Hónapok, Évek</label><div class="hrow stp"><button data-tlb="-1">−</button><span class="stv" data-tlbv>${esc(S.tl_box)}</span><button data-tlb="1">＋</button></div></div>`,
     { ok: true, onClose: async () => { await renderPage(sec, p); resolve(); } });
     m.el.addEventListener('click', async e => {

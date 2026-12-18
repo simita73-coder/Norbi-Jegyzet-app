@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v3.3)
+# Norbi-Jegyzet (Android, v3.4)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -111,7 +111,7 @@ Harmadik oldaltípus: ⚙️ → 📑 Oldalak → ➕ Új oldal → **Az oldal t
   - ≡ **Tömör:** soronként dátum (a nap rövidítésével) és név – koppintásra részletes nézet az eseménynél;
   - 🗓 **Hetek**, 📆 **Hónapok**, 📅 **Évek:** egy-egy keret egy hét / hónap / év (pl. „2026. 51. hét · dec. 14–20.”, „2026. december · 12 esemény”); a kereten belül tömör sorok, **a kereten belül görgethetők**. A keret fejlécére koppintva teljes magasságra nyílik, újra koppintva visszacsukódik. A keret magassága (hány sor látszik) a 👁 Nézet ablakban − / ＋ – az utolsó beállítás marad.
 - **A napok neve:** teljes dátumnál a hét napja is látszik: H, K, Sze, Cs, P, Szo, V (pl. „2026.12.14. H”).
-- **Üres napok** (a 👁 Nézet ablakban, oldalanként Be / Ki; a Tömör, Hetek, Hónapok nézetben): a bejegyzés nélküli napok is megjelennek halványan, csak dátummal; 14 napnál hosszabb szünet egy sorban („⋯ 143 nap bejegyzés nélkül”), koppintásra kinyílik. Ilyenkor minden eseménynél látszik, hány nap telt el az előző óta (**+N nap**).
+- **Üres napok** (a 👁 Nézet ablakban, oldalanként Be / Ki; a Tömör, Hetek, Hónapok nézetben): a bejegyzés nélküli napok is megjelennek halványan, csak dátummal. A heti keretben a hét mind a 7 napja, a havi keretben a hónap minden napja látszik (a jövőbeli napok nélkül); 14 napnál hosszabb szünet egy sorban („⋯ 143 nap bejegyzés nélkül”), koppintásra kinyílik.
 - **Kiegészítés gépelés közben:** az „Új esemény…” mezőben (és a ＋ gombos új eseménynél) 2 betűtől a mező alatt legfeljebb 5 javaslat jelenik meg az oldal korábbi bejegyzéseiből (a legutóbbiak elöl, ékezet nélkül is talál). Koppintásra a mezőbe kerül, a vége átírható.
 - **Hosszú nyomás:** 📅 Dátum, 🎨 Jelölés (🟢 kellemes, 🟠 semleges, 🔴 szomorú, ⚪ nincs), ➕ Hozzáadás, ⇄ Áthelyezés, 🔒 Zárolás, 🗑 Törlés. A jelölés színe a csíkon lévő pöttyön és a kereten látszik; a három szín a ⚙️ → Megjelenés alatt hexa kóddal átírható. A dátumra koppintva is módosítható.
 - A 🔍 keresés a dátumot is mutatja. Jegyzetoldalról áthelyezett bejegyzés a mai dátumot kapja. A zárolás (elemenként vagy az egész oldal) itt is működik.
