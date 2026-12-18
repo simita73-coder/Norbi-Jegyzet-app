@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '3.1';
+const VERSION = '3.2';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -30,6 +30,8 @@ const DEFAULTS = {
   cd_mode: 'mix', last_backup: '0', tab_h: '46', img_h: '45', hold_sec: '2', lock_min: '10',
   theme: 'night', bg_day: '#f5f3ee', bg_night: '#101219', border_w: 'mid',
   tlc_g: '#43a047', tlc_o: '#fb8c00', tlc_r: '#e53935',
+  fl_list: '2', fl_grid: '2', ftags_show: '1', tag_fs: '12',
+  tag_fg_n: '#9ecbff', tag_bg_n: '#1d2b3f', tag_fg_d: '#0b3d91', tag_bg_d: '#dbe7fb',
 };
 /**
  * Keretek vastagsága: vékony = a régi vékony (1 px), vastag = a régi vastag (2 px), közepes = a kettő között.
@@ -115,6 +117,9 @@ function applyCssVars() {
   const [bw, bwx] = BORDER_W[S.border_w] || BORDER_W.mid;
   document.documentElement.style.setProperty('--bw', bw);
   document.documentElement.style.setProperty('--bwx', bwx);
+  document.documentElement.style.setProperty('--fll', String(Math.max(1, Math.min(5, num(S.fl_list, 2)))));
+  document.documentElement.style.setProperty('--flg', String(Math.max(1, Math.min(5, num(S.fl_grid, 2)))));
+  document.documentElement.style.setProperty('--tagfs', Math.max(9, Math.min(20, num(S.tag_fs, 12))) + 'px');
   applyTheme();
 }
 
@@ -187,6 +192,9 @@ function applyTheme() {
   const r = document.documentElement;
   for (const [k, val] of Object.entries(v)) r.style.setProperty('--' + k, val);
   r.classList.toggle('light', lightMode);
+  // címkék színe: a nappali és az éjszakai módnak külön (háttér lehet üres = nincs háttér)
+  r.style.setProperty('--tagfg', normHex(day ? S.tag_fg_d : S.tag_fg_n) || (day ? '#0b3d91' : '#9ecbff'));
+  r.style.setProperty('--tagbg', normHex(day ? S.tag_bg_d : S.tag_bg_n) || 'transparent');
   r.style.colorScheme = lightMode ? 'light' : 'dark';
   const b = $('btn-theme');
   if (b) { b.textContent = day ? '🌙' : '☀️'; b.title = day ? 'Éjszakai mód' : 'Nappali mód'; }
@@ -1871,6 +1879,27 @@ function bindPager() {
       if (idx !== curIdx) { curIdx = idx; renderPageBtn(); updateFab(); }
     }, 80);
   });
+  // körbegördülés: az első oldalon jobbra húzva az utolsó jön, az utolsón balra húzva az első
+  let sw = null;
+  pager.addEventListener('touchstart', e => {
+    sw = null;
+    if (e.touches.length !== 1 || e.target.closest('.sc,.strip,.tlscrub,.ov,.viewer,textarea,input')) return;
+    const max = pager.scrollWidth - pager.clientWidth;
+    const atFirst = pager.scrollLeft <= 2, atLast = pager.scrollLeft >= max - 2;
+    if (!atFirst && !atLast) return;
+    sw = { x: e.touches[0].clientX, y: e.touches[0].clientY, atFirst, atLast };
+  }, { passive: true });
+  pager.addEventListener('touchend', e => {
+    if (!sw || pager.classList.contains('nosnap')) { sw = null; return; }
+    const t = e.changedTouches[0];
+    const dx = t.clientX - sw.x, dy = t.clientY - sw.y;
+    const last = allTabs().length - 1;
+    if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy) && last > 0) {
+      if (sw.atFirst && dx > 0 && curIdx === 0) goTo(last, false);
+      else if (sw.atLast && dx < 0 && curIdx === last) goTo(0, false);
+    }
+    sw = null;
+  }, { passive: true });
   // függőleges görgetés (⬆ gomb) és a képsáv számlálója
   pager.addEventListener('scroll', e => {
     const t = e.target;
@@ -2102,7 +2131,7 @@ function bindPager() {
         case 'tlz': case 'tlo': case 'tlqdate': case 'tladd': case 'tlstart': case 'tlend': case 'tljump': case 'tldate': case 'tlopen': case 'tlgrp':
           await tlClick(t.dataset.act, t, sec, pageById(pid));
           break;
-        case 'fexp': case 'fopen': case 'fview': case 'fsort': case 'fnewdir': case 'faddfile':
+        case 'fexp': case 'fopen': case 'fview': case 'fsort': case 'fnewdir': case 'faddfile': case 'fmore': case 'ftag': case 'ftfilter': case 'ftsel': case 'ftclear':
           await folderClick(t.dataset.act, t, sec, pageById(pid));
           break;
         case 'cleardone': {
@@ -2320,6 +2349,8 @@ async function ensureFolderTables() {
   if (!haveF.includes('thumb')) await exec("ALTER TABLE files ADD COLUMN thumb TEXT DEFAULT ''");
   await exec(`CREATE TABLE IF NOT EXISTS fdirs (page_id INTEGER NOT NULL, rel TEXT NOT NULL, smode TEXT DEFAULT 'name',
     view TEXT DEFAULT 'list', sort REAL DEFAULT 0, PRIMARY KEY (page_id, rel))`);
+  // v3.2: rendezés iránya (0: Név A→Z, Méret ↓ – a legnagyobb felül; 1: fordítva)
+  if (!(await q('PRAGMA table_info(fdirs)')).map(r => r[1]).includes('rev')) await exec('ALTER TABLE fdirs ADD COLUMN rev INTEGER DEFAULT 0');
 }
 const fileObj = r => ({ id: r[0], page_id: r[1], rel: r[2], name: relBase(r[2]), size: Number(r[3]) || 0, mtime: Number(r[4]) || 0, sort: Number(r[5]) || 0,
   tags: parseTags(r[6]), gone: !!r[7], thumb: r[8] || '' });
@@ -2327,7 +2358,7 @@ const FCOLS = 'id, page_id, rel, size, mtime, sort, tags, gone, thumb';
 async function getFile(fid) { const r = await q(`SELECT ${FCOLS} FROM files WHERE id = ?`, [fid]); return r.length ? fileObj(r[0]) : null; }
 async function fdirMap(pid) {
   const m = new Map();
-  for (const [rel, smode, view, sort] of await q('SELECT rel, smode, view, sort FROM fdirs WHERE page_id = ?', [pid])) m.set(rel, { smode: smode || 'name', view: view || 'list', sort: Number(sort) || 0 });
+  for (const [rel, smode, view, sort, rev] of await q('SELECT rel, smode, view, sort, rev FROM fdirs WHERE page_id = ?', [pid])) m.set(rel, { smode: smode || 'name', view: view || 'list', sort: Number(sort) || 0, rev: !!rev });
   return m;
 }
 const fdirOps = (pid, rel, obj) => [{ sql: 'INSERT OR IGNORE INTO fdirs (page_id, rel) VALUES (?, ?)', params: [pid, rel] },
@@ -2420,14 +2451,15 @@ async function findGone(f, p, pre, used) {
   return rows.sort((a, b) => score(b) - score(a))[0];
 }
 
-function sortFiles(list, mode) {
-  if (mode === 'size') return list.sort((a, b) => b.size - a.size || coll(a.name, b.name));
+function sortFiles(list, mode, rev = false) {
+  const k = rev ? -1 : 1;
+  if (mode === 'size') return list.sort((a, b) => k * (b.size - a.size) || coll(a.name, b.name));
   if (mode === 'custom') return list.sort((a, b) => a.sort - b.sort || coll(a.name, b.name));
-  return list.sort((a, b) => coll(a.name, b.name));
+  return list.sort((a, b) => k * coll(a.name, b.name));
 }
-function sortDirs(list, mode, fm) {
+function sortDirs(list, mode, fm, rev = false) {
   if (mode === 'custom') return list.sort((a, b) => ((fm.get(a.rel) || {}).sort || 0) - ((fm.get(b.rel) || {}).sort || 0) || coll(a.name, b.name));
-  return list.sort((a, b) => coll(a.name, b.name));
+  return list.sort((a, b) => (mode === 'name' && rev ? -1 : 1) * coll(a.name, b.name));
 }
 
 // ── megjelenítés ──
@@ -2440,21 +2472,67 @@ function thAttrs(p, f) {
 }
 const thCls = f => (f.gone && f.thumb && ['img', 'vid'].includes(ftype(f.name)) ? ' has' : '');
 const goneAttr = f => (f.gone ? ' gone' : '');
-function fileRowHtml(p, f) {
+const fullTitles = new Set();       // lenyitott hosszú címek (fájl azonosító)
+/** Címkék egy sorban (legfeljebb 3, a többi „+N”) – ha a beállításokban be van kapcsolva. */
+function tagsInline(t) {
+  if (S.ftags_show === '0' || !t || !t.length) return '';
+  return `<span class="ftags in">${t.slice(0, 3).map(x => `<span class="ftag">#${esc(x)}</span>`).join('')}${t.length > 3 ? `<span class="ftmore">+${t.length - 3}</span>` : ''}</span>`;
+}
+function fileRowHtml(p, f, showPath = false) {
   const k = ftype(f.name);
+  const path = showPath && relParent(f.rel) ? `📁 ${esc(relParent(f.rel).split('/').join(' › '))} · ` : '';
   return `<div class="row el frow${goneAttr(f)}" data-fid="${f.id}" data-rel="${esc(f.rel)}" data-ft="${k}" data-act="fopen" data-hold>
     <div class="fth ${k}${thCls(f)}"${thAttrs(p, f)}>${ficon(f.name)}</div>
-    <div class="body"><div class="t">${f.gone ? '📴 ' : ''}${esc(f.name)}</div><div class="sub">${f.gone ? 'nincs a telefonon · ' : ''}${fmtSize(f.size)}${f.mtime ? ` · ${fmtDay(f.mtime)}` : ''}</div>${tagsHtml(f.tags)}</div></div>`;
+    <div class="body"><div class="t fttl${fullTitles.has(f.id) ? ' full' : ''}">${f.gone ? '📴 ' : ''}${esc(f.name)}</div>
+      <div class="sub">${path}${f.gone ? 'nincs a telefonon · ' : ''}${fmtSize(f.size)}${f.mtime ? ` · ${fmtDay(f.mtime)}` : ''}${tagsInline(f.tags)}</div></div>
+    <button class="ftq" data-act="ftag" title="Címkék">🏷</button></div>`;
 }
 function fileTileHtml(p, f) {
   const k = ftype(f.name);
   return `<div class="el ftile${goneAttr(f)}" data-fid="${f.id}" data-rel="${esc(f.rel)}" data-ft="${k}" data-act="fopen" data-hold>
-    <div class="fth big ${k}${thCls(f)}"${thAttrs(p, f)}>${ficon(f.name)}</div><div class="fn">${f.gone ? '📴 ' : ''}${esc(f.name)}</div>${tagsHtml(f.tags, true)}</div>`;
+    <div class="fth big ${k}${thCls(f)}"${thAttrs(p, f)}>${ficon(f.name)}</div><button class="ftq tl" data-act="ftag" title="Címkék">🏷</button>
+    <div class="fn fttl${fullTitles.has(f.id) ? ' full' : ''}">${f.gone ? '📴 ' : ''}${esc(f.name)}</div>${S.ftags_show === '0' ? '' : `<div class="ftline">${tagsInline(f.tags)}</div>`}</div>`;
+}
+/** A levágott (több soros) címek alá „▾ több” gomb – csak ahol tényleg nem fér ki. */
+function markMore(root) {
+  for (const tt of root.querySelectorAll('.fttl')) {
+    const row = tt.closest('[data-fid]');
+    if (!row || row.querySelector('.fmore')) continue;
+    const full = tt.classList.contains('full');
+    if (!full && tt.scrollHeight <= tt.clientHeight + 2) continue;
+    tt.insertAdjacentHTML('afterend', `<button class="fmore" data-act="fmore">${full ? '▴ kevesebb' : '▾ több'}</button>`);
+  }
+}
+// ── címkeszűrő (🏷 Címkék gomb): oldalanként nyitva/zárva, kiválasztott címkék ──
+const ftf = new Map();
+const ftState = pid => { if (!ftf.has(pid)) ftf.set(pid, { open: false, sel: new Set() }); return ftf.get(pid); };
+async function tagFilterHtml(p, fm, sorting) {
+  const st = ftState(p.id);
+  if (!st.open) return '';
+  const rows = (await q(`SELECT ${FCOLS} FROM files WHERE page_id = ?`, [p.id])).map(fileObj);
+  const cnt = new Map();
+  for (const f of rows) for (const t of f.tags) { const k = t.toLowerCase(); const c = cnt.get(k) || { name: t, n: 0 }; c.n++; cnt.set(k, c); }
+  const tags = [...cnt.entries()].sort((a, b) => coll(a[1].name, b[1].name));
+  for (const k of [...st.sel]) if (!cnt.has(k)) st.sel.delete(k);
+  const chips = tags.length ? tags.map(([k, c]) => `<button class="ftchip${st.sel.has(k) ? ' on' : ''}" data-act="ftsel" data-tag="${esc(k)}">#${esc(c.name)} <small>${c.n}</small></button>`).join('')
+    : '<p class="hint" style="margin:0">Még nincs címke ezen az oldalon. Címkézni a fájl melletti 🏷 jellel vagy hosszú nyomással lehet.</p>';
+  let res = '';
+  if (st.sel.size) {
+    const hit = rows.filter(f => [...st.sel].every(k => f.tags.some(t => t.toLowerCase() === k))).sort((a, b) => coll(a.name, b.name));
+    const root = fm.get('') || { view: 'list' };
+    const grid = root.view === 'grid' && !sorting;
+    res = `<div class="fthits">${hit.length} találat</div>${hit.length ? `<div class="${grid ? 'fgrid' : 'list flist'}">${hit.map(f => (grid ? fileTileHtml(p, f) : fileRowHtml(p, f, true))).join('')}</div>` : ''}`;
+  }
+  return `<div class="ftbar">${chips}${st.sel.size ? '<button class="ftclr" data-act="ftclear">✕ Szűrés ki</button>' : ''}</div>${res}`;
 }
 function ftbHtml(rel, st) {
   const b = (act, k, v, l) => `<button data-act="${act}" data-${k}="${v}"${st[k === 'v' ? 'view' : 'smode'] === v ? ' class="on"' : ''}>${l}</button>`;
+  const on = m => st.smode === m;
+  // az aktív Név / Méret gombra újra koppintva megfordul a sorrend; a felirat mindig a mostani állapotot mutatja
+  const nl = on('name') ? (st.rev ? 'Név Z→A' : 'Név A→Z') : 'Név';
+  const sl = on('size') ? (st.rev ? 'Méret ↑' : 'Méret ↓') : 'Méret';
   return `<div class="ftb" data-fdir="${esc(rel)}"><span class="seg">${b('fview', 'v', 'list', '☰ Lista')}${b('fview', 'v', 'grid', '▦ Bélyegkép')}</span>
-    <span class="seg">${b('fsort', 'm', 'name', 'Név')}${b('fsort', 'm', 'size', 'Méret')}${b('fsort', 'm', 'custom', 'Egyéni')}</span></div>`;
+    <span class="seg">${b('fsort', 'm', 'name', nl)}${b('fsort', 'm', 'size', sl)}${b('fsort', 'm', 'custom', 'Egyéni')}</span></div>`;
 }
 const dirCountText = (sc, depth) => {
   const nd = depth < MAX_DEPTH ? sc.dirs.length : 0;
@@ -2470,8 +2548,8 @@ async function folderBodyHtml(p, rel, fm, sorting, sc) {
   if (!sc) sc = await scanDir(p, rel);
   const st = fm.get(rel) || { smode: 'name', view: 'list' };
   const depth = relDepth(rel);
-  const dirs = depth < MAX_DEPTH ? sortDirs(sc.dirs, st.smode, fm) : [];
-  const files = sortFiles(sc.files, st.smode);
+  const dirs = depth < MAX_DEPTH ? sortDirs(sc.dirs, st.smode, fm, st.rev) : [];
+  const files = sortFiles(sc.files, st.smode, st.rev);
   const grid = st.view === 'grid' && !sorting;
   let dh = '';
   for (const d of dirs) {
@@ -2496,6 +2574,7 @@ async function renderDirPage(sec, p) {
   try { await N.mkdirs({ path: pageDir(p) }); } catch (e) { console.warn(e); }
   const fm = await fdirMap(p.id);
   const body = await folderBodyHtml(p, '', fm, sorting);
+  const tf = await tagFilterHtml(p, fm, sorting);
   sec.classList.add('dirpage');
   sec.classList.toggle('sorting', sorting);
   sec.classList.toggle('pc', !!pc);
@@ -2504,9 +2583,12 @@ async function renderDirPage(sec, p) {
       <button class="upb" data-act="top" title="Az oldal tetejére">⬆</button>
       <span class="fpath" title="${esc(pageDir(p))}">📁 ${esc(p.dir)}</span><span class="fill"></span>
       <span class="switch${sorting ? ' on' : ''}" data-act="sort">↕ Rendezés: ${sorting ? 'BE' : 'KI'}</span></div>
-    <div class="quick fq"><button data-act="fnewdir">📁 Új mappa</button><button data-act="faddfile">＋ Fájl hozzáadása</button></div>
+    <div class="quick fq"><button data-act="fnewdir">📁 Új mappa</button><button data-act="faddfile">＋ Fájl</button>
+      <button data-act="ftfilter"${ftState(p.id).open ? ' class="on"' : ''}>🏷 Címkék</button></div>
+    ${tf}
     ${sorting ? '<p class="hint" style="margin:-4px 2px 8px">Nyomd meg és húzd a mappát vagy fájlt. Az új sorrend az adott mappában „Egyéni” rendezésként marad meg.</p>' : ''}
-    <div class="froot">${body}</div>`;
+    ${ftState(p.id).sel.size ? '' : `<div class="froot">${body}</div>`}`;
+  markMore(sec);
   sec.scrollTop = keepTop;
   sec.classList.toggle('scrolled', sec.scrollTop > 250);
   hydrateThumbs(sec);
@@ -2567,7 +2649,44 @@ async function folderClick(act, t, sec, p) {
     }
     case 'fopen': await openFileEl(p, t.closest('[data-fid]')); break;
     case 'fview': await setFdir(p.id, t.closest('[data-fdir]').dataset.fdir, { view: t.dataset.v }); await rerender(); break;
-    case 'fsort': await setFdir(p.id, t.closest('[data-fdir]').dataset.fdir, { smode: t.dataset.m }); await rerender(); break;
+    case 'fsort': {
+      const rel = t.closest('[data-fdir]').dataset.fdir;
+      const st = (await fdirMap(p.id)).get(rel) || { smode: 'name', rev: false };
+      const m = t.dataset.m;
+      if (st.smode === m && m !== 'custom') await setFdir(p.id, rel, { rev: st.rev ? 0 : 1 });
+      else await setFdir(p.id, rel, { smode: m, rev: 0 });
+      await rerender();
+      break;
+    }
+    case 'fmore': {                         // hosszú cím lenyitása / visszacsukása (nem nyitja meg a fájlt)
+      const row = t.closest('[data-fid]');
+      const fid = Number(row.dataset.fid);
+      const tt = row.querySelector('.fttl');
+      if (fullTitles.has(fid)) fullTitles.delete(fid); else fullTitles.add(fid);
+      tt.classList.toggle('full', fullTitles.has(fid));
+      t.textContent = fullTitles.has(fid) ? '▴ kevesebb' : '▾ több';
+      break;
+    }
+    case 'ftag': {                          // gyors címkézés
+      const f = await getFile(Number(t.closest('[data-fid]').dataset.fid));
+      if (f) { await editTags(f); await rerenderPageById(p.id); }
+      break;
+    }
+    case 'ftfilter': {
+      const st = ftState(p.id);
+      st.open = !st.open;
+      if (!st.open) st.sel.clear();
+      await rerender();
+      break;
+    }
+    case 'ftsel': {
+      const st = ftState(p.id);
+      const k = t.dataset.tag;
+      if (st.sel.has(k)) st.sel.delete(k); else st.sel.add(k);
+      await rerender();
+      break;
+    }
+    case 'ftclear': { const st = ftState(p.id); st.sel.clear(); st.open = false; await rerender(); break; }
     case 'fnewdir': await newSubdir(p, ''); break;
     case 'faddfile': await addFilesTo(p, ''); break;
     default:
@@ -2819,7 +2938,8 @@ async function allTags() {
   }
   return [...s.values()].sort(coll);
 }
-const cleanTag = s => String(s || '').replace(/^#+/, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+/** Egyszavas címkék: szóközzel, vesszővel elválasztva több címke lesz belőle; csak betű, szám, - és _ marad. */
+const cleanTags = s => String(s || '').split(/[\s,;]+/).map(x => x.replace(/^#+/, '').replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 40)).filter(Boolean);
 function editTags(f) {
   return new Promise(async resolve => {
     const all = await allTags();
@@ -2828,7 +2948,7 @@ function editTags(f) {
     const m = modal('🏷 Címkék', `<p class="hint" style="margin-top:0">${esc(f.name)}</p>
       <div class="tagpick" data-tp></div>
       <div class="hrow" style="margin-top:12px"><input data-f="nt" placeholder="Új címke…" enterkeyhint="done" style="flex:1;min-width:0"><button data-act="nt">➕ Hozzáad</button></div>
-      <p class="hint">Koppints egy címkére a be- vagy kikapcsoláshoz – egy fájlnak több címkéje is lehet. Mentés: a zöld ✓.</p>`, {
+      <p class="hint">Egy címke egy szó. Ha többet írsz be szóközzel vagy vesszővel elválasztva, mindegyik külön címke lesz. Koppints egy címkére a be- vagy kikapcsoláshoz. Mentés: a zöld ✓.</p>`, {
       ok: true,
       onClose: async () => {
         const tags = all.filter(x => on.has(x.toLowerCase()));
@@ -2843,12 +2963,12 @@ function editTags(f) {
     draw();
     const addNew = () => {
       const inp = mq(m, '[data-f=nt]');
-      const t = cleanTag(inp.value);
+      const ts = cleanTags(inp.value);
       inp.value = '';
-      if (!t) return;
-      const ex = all.find(a => a.toLowerCase() === t.toLowerCase());
-      if (!ex) all.push(t);
-      on.add(t.toLowerCase());
+      for (const t of ts) {
+        if (!all.some(a => a.toLowerCase() === t.toLowerCase())) all.push(t);
+        on.add(t.toLowerCase());
+      }
       draw();
     };
     m.el.addEventListener('click', e => {
@@ -3098,7 +3218,7 @@ async function renderTlPage(sec, p) {
       <span class="fill"></span><span class="tln">${items.length} db</span></div>
     <div class="quick tlq"><button class="tlchip" data-act="tlqdate" title="Az új esemény dátuma">📅 ${esc(fmtTl(qd, true))}</button><textarea rows="1" placeholder="Új esemény…"></textarea><button data-act="tladd" title="Hozzáadás">➕</button></div>
     <div class="tltb"><button data-act="tlstart">⤒ Eleje</button><button data-act="tlend">⤓ Vége</button><button data-act="tljump">🔎 Ugrás</button>
-      <button class="tlo" data-act="tlo" title="Sorrend váltása">${asc ? '⇅ Régi felül' : '⇅ Új felül'}</button></div>
+      <button class="tlo" data-act="tlo" title="Koppintásra megfordul">${asc ? '↑ Régi felül' : '↓ Régi alul'}</button></div>
     <div class="tlwrap"><div class="tlscrub"><div class="tlline"></div><div class="tlticks"></div><div class="tlthumb"></div><div class="tlbub"></div></div>
       <div class="tlbody">${body || '<div class="empty">Még üres. Fent állítsd be a dátumot (📅), írd be az esemény nevét, és ➕. Bővebb leírást a bejegyzés menüjében (➕ Hozzáadás a bejegyzésbe) tehetsz alá jegyzetként.</div>'}</div></div>`;
   hydrateImgs(sec);
@@ -3342,6 +3462,17 @@ async function openSettings() {
       <div class="fld"><label>🟢 Kellemes</label><div class="hrow"><input data-f="tlc_g" value="${esc(S.tlc_g)}" placeholder="#43a047" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tlc_g) || '#43a047')};pointer-events:none"></span><button data-savehex="tlc_g">✔ Alkalmaz</button></div></div>
       <div class="fld"><label>🟠 Semleges</label><div class="hrow"><input data-f="tlc_o" value="${esc(S.tlc_o)}" placeholder="#fb8c00" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tlc_o) || '#fb8c00')};pointer-events:none"></span><button data-savehex="tlc_o">✔ Alkalmaz</button></div></div>
       <div class="fld"><label>🔴 Szomorú</label><div class="hrow"><input data-f="tlc_r" value="${esc(S.tlc_r)}" placeholder="#e53935" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tlc_r) || '#e53935')};pointer-events:none"></span><button data-savehex="tlc_r">✔ Alkalmaz</button></div></div>
+      <h4 style="margin:14px 0 4px">📁 Mappás oldalak – fájlnevek és címkék</h4>
+      <div class="fld"><label>Fájlnév sorai – lista nézet</label><div class="hrow stp"><button data-step="fl_list" data-d="-1" data-min="1" data-max="5">−</button><span class="stv" data-stv="fl_list">${esc(S.fl_list)}</span><button data-step="fl_list" data-d="1" data-min="1" data-max="5">＋</button></div></div>
+      <div class="fld"><label>Fájlnév sorai – bélyegkép nézet</label><div class="hrow stp"><button data-step="fl_grid" data-d="-1" data-min="1" data-max="5">−</button><span class="stv" data-stv="fl_grid">${esc(S.fl_grid)}</span><button data-step="fl_grid" data-d="1" data-min="1" data-max="5">＋</button></div></div>
+      <p class="hint">A hosszabb név levágódik, alatta „▾ több” – arra koppintva lenyílik a teljes név.</p>
+      <div class="fld"><label>Címkék a fájlok alatt</label><div class="hrow"><button data-ftshow="1"${S.ftags_show !== '0' ? ' class="pri"' : ''}>Be</button><button data-ftshow="0"${S.ftags_show === '0' ? ' class="pri"' : ''}>Ki</button></div></div>
+      <div class="fld"><label>Címkék betűmérete (px)</label><div class="hrow stp"><button data-step="tag_fs" data-d="-1" data-min="9" data-max="20">−</button><span class="stv" data-stv="tag_fs">${esc(S.tag_fs)}</span><button data-step="tag_fs" data-d="1" data-min="9" data-max="20">＋</button></div></div>
+      <div class="fld"><label>🌙 Címke betűszíne – éjszakai</label><div class="hrow"><input data-f="tag_fg_n" value="${esc(S.tag_fg_n)}" placeholder="#9ecbff" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tag_fg_n) || 'transparent')};pointer-events:none"></span><button data-savehex="tag_fg_n">✔ Alkalmaz</button></div></div>
+      <div class="fld"><label>🌙 Címke háttérszíne – éjszakai</label><div class="hrow"><input data-f="tag_bg_n" value="${esc(S.tag_bg_n)}" placeholder="#1d2b3f" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tag_bg_n) || 'transparent')};pointer-events:none"></span><button data-savehex="tag_bg_n">✔ Alkalmaz</button></div><p class="hint" style="margin:2px 0 0">Üresen hagyva és ✔ Alkalmaz: nincs háttér.</p></div>
+      <div class="fld"><label>☀️ Címke betűszíne – nappali</label><div class="hrow"><input data-f="tag_fg_d" value="${esc(S.tag_fg_d)}" placeholder="#0b3d91" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tag_fg_d) || 'transparent')};pointer-events:none"></span><button data-savehex="tag_fg_d">✔ Alkalmaz</button></div></div>
+      <div class="fld"><label>☀️ Címke háttérszíne – nappali</label><div class="hrow"><input data-f="tag_bg_d" value="${esc(S.tag_bg_d)}" placeholder="#dbe7fb" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tag_bg_d) || 'transparent')};pointer-events:none"></span><button data-savehex="tag_bg_d">✔ Alkalmaz</button></div></div>
+      <div class="fld"><label>Minta</label><div><span class="ftag">#minta</span> <span class="ftag">#címke</span></div></div>
 </div>
     <div class="sec"><h3>🔔 Alapértékek az időzítéshez</h3>
       <div class="fld"><label>Előre jelzés</label><div class="hrow"><input type="number" min="0" data-f="lv" value="${lv}"><select data-f="lu">${unitOpts(lu)}</select><button data-save="lead">✔ Alkalmaz</button></div></div>
@@ -3372,9 +3503,24 @@ async function openSettings() {
   };
   drawPages();
   m.el.addEventListener('click', async e => {
-    const t = e.target.closest('[data-save],[data-act],[data-pa],[data-savehex],[data-bw]');
+    const t = e.target.closest('[data-save],[data-act],[data-pa],[data-savehex],[data-bw],[data-step],[data-ftshow]');
     if (!t) return;
     try {
+      if (t.dataset.step) {                    // − / ＋ léptető (csúszka helyett)
+        const k = t.dataset.step;
+        const v = Math.max(Number(t.dataset.min), Math.min(Number(t.dataset.max), num(S[k], 2) + Number(t.dataset.d)));
+        await setS({ [k]: String(v) });
+        m.el.querySelector(`[data-stv="${k}"]`).textContent = v;
+        applyCssVars();
+        await renderAll();
+        return;
+      }
+      if (t.dataset.ftshow) {
+        await setS({ ftags_show: t.dataset.ftshow });
+        m.el.querySelectorAll('[data-ftshow]').forEach(b => b.classList.toggle('pri', b === t));
+        await renderAll();
+        return;
+      }
       if (t.dataset.bw) {
         await setS({ border_w: t.dataset.bw });
         applyCssVars();
@@ -3384,10 +3530,11 @@ async function openSettings() {
       if (t.dataset.savehex) {
         const k = t.dataset.savehex;
         const v = normHex(f(k).value);
-        if (!v) { toast('Érvénytelen hexa kód (pl. #f5f3ee)'); return; }
-        await setS({ [k]: v });
-        f(k).value = v;
-        t.previousElementSibling.style.background = v;
+        const canEmpty = k.startsWith('tag_bg_');            // címke háttere: üresen = nincs háttér
+        if (!v && !(canEmpty && !f(k).value.trim())) { toast('Érvénytelen hexa kód (pl. #f5f3ee)'); return; }
+        await setS({ [k]: v || '' });
+        f(k).value = v || '';
+        t.previousElementSibling.style.background = v || 'transparent';
         applyTheme();
         await renderAll();
         toast('✔ Mentve');

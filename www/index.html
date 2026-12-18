@@ -268,7 +268,8 @@ textarea.ttl{resize:none}
 .fsub{margin-left:14px;border-left:2px solid var(--border2);padding:2px 0 2px 8px}
 .page.pc .fsub{border-left-color:var(--pc)}
 .frow{align-items:center;padding:8px 10px}
-.frow .t{font-size:15px;font-weight:500;white-space:normal}
+.frow .t{font-size:15px;font-weight:500;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--fll,2);overflow:hidden;overflow-wrap:anywhere}
+.fttl.full{display:block !important;-webkit-line-clamp:unset !important}
 .fth{flex-shrink:0;width:48px;height:48px;border-radius:8px;background:var(--bg) center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-size:26px;position:relative;overflow:hidden}
 .fth.has{color:transparent;font-size:0}
 .fth.vid.has::after{content:"▶";position:absolute;inset:auto auto 3px 4px;font-size:12px;color:#fff;background:#0008;border-radius:8px;padding:1px 5px}
@@ -276,10 +277,10 @@ textarea.ttl{resize:none}
 .ftile{background:var(--bg2);border:var(--bw,1px) solid var(--border);border-radius:var(--r2);padding:4px;min-width:0;position:relative;box-shadow:0 0 0 var(--bwx,0px) var(--bcol,var(--border))}
 .fth.big{width:100%;height:auto;aspect-ratio:1;font-size:40px}
 .fth.big.vid.has::after{font-size:14px}
-.ftile .fn{font-size:12px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--txt)}
+.ftile .fn{font-size:12px;margin-top:3px;overflow:hidden;color:var(--txt);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--flg,2);overflow-wrap:anywhere;line-height:1.25}
 .ftags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
-.ftag{font-size:12px;padding:1px 7px;border-radius:10px;background:var(--accent2);color:var(--txt)}
-.ftags.sm .ftag{font-size:10px;padding:0 5px}
+.ftag{font-size:var(--tagfs,12px);padding:1px 7px;border-radius:10px;background:var(--tagbg,var(--accent2));color:var(--tagfg,var(--txt));font-weight:600;white-space:nowrap}
+.ftags.sm .ftag{font-size:calc(var(--tagfs,12px) - 2px);padding:0 5px}
 .tagpick{display:flex;flex-wrap:wrap;gap:8px}
 .tgb{padding:7px 12px;border-radius:18px;font-size:14px}
 .tgb.on{background:var(--accent2);border-color:var(--accent);color:var(--txt);font-weight:600}
@@ -347,6 +348,27 @@ label.rad{display:block;margin:6px 0}
 .tlprev{font-size:17px;font-weight:600;min-height:22px}
 .tlq2{justify-content:center}
 .tlmk.on{border-color:var(--accent);background:var(--accent2)}
+/* v3.2 */
+.fmore{display:inline-block;width:auto;margin:2px 0 0;padding:1px 8px;font-size:12px;border-radius:10px;background:transparent;color:var(--accent);border:1px solid var(--border2)}
+.ftile .fmore{font-size:11px;padding:0 6px}
+.ftags.in{display:inline-flex;gap:4px;margin-left:6px;vertical-align:middle;flex-wrap:nowrap;overflow:hidden;max-width:100%}
+.frow .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ftmore{font-size:calc(var(--tagfs,12px) - 1px);color:var(--txt3);align-self:center}
+.ftline{white-space:nowrap;overflow:hidden;margin-top:2px}
+.ftline .ftags.in{margin-left:0}
+.ftline .ftag{font-size:calc(var(--tagfs,12px) - 2px);padding:0 5px}
+.ftq{flex:0 0 auto;width:34px;height:34px;padding:0;border-radius:50%;font-size:16px;background:transparent;border:1px solid var(--border);align-self:center;opacity:.8}
+.ftq.tl{position:absolute;top:7px;right:7px;width:28px;height:28px;font-size:13px;background:#000a;border:none;opacity:.9}
+.fq button.on{background:var(--accent2);border-color:var(--accent)}
+.ftbar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;padding:8px;border:1px dashed var(--border2);border-radius:var(--r2)}
+.ftchip{width:auto;padding:5px 10px;border-radius:16px;font-size:var(--tagfs,12px);color:var(--tagfg,var(--txt));background:var(--tagbg,transparent);border:1px solid var(--border2)}
+.ftchip small{color:var(--txt3);margin-left:3px}
+.ftchip.on{outline:2px solid var(--accent);font-weight:700}
+.ftclr{width:auto;padding:5px 10px;border-radius:16px;font-size:13px}
+.fthits{font-size:13px;color:var(--txt2);margin:0 2px 6px}
+.stp{align-items:center}
+.stp button{width:46px;height:40px;padding:0;font-size:20px}
+.stv{min-width:36px;text-align:center;font-size:20px;font-weight:700}
 </style>
 </head>
 <body>

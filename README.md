@@ -1,6 +1,9 @@
-# Norbi-Jegyzet (Android, v3.1)
+# Norbi-Jegyzet (Android, v3.2)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
+
+## Lapozás
+Az oldalak között húzással lapozhatsz, **körbe** is: az első oldalon (Visszaszámláló) jobbra húzva az utolsó jön, az utolsón balra húzva az első.
 
 ## Felső sor
 - **🔍 Keresés:** feljön egy keresőmező; **3 karaktertől** gépelés közben jelennek meg a találatok minden oldalról (bejegyzés- és sorcímek, jegyzetek, linkek neve és címe). Az ékezet és a kis-/nagybetű nem számít („kartya” = „Kártya”). Minden találatnál látszik a típusa és hogy hol van; rákoppintva az app odaugrik, lenyitja a bejegyzést és felvillantja az elemet. PIN nélkül a zárt tartalomban és a zárt oldalakon nem keres (a zárt bejegyzés címében igen, mert az látszik).
@@ -88,6 +91,11 @@ Egy oldal jegyzetek helyett **mappa** is lehet (pl. Videók, Fotók, Office). Be
 - **Címkék:** a fájlok neve és címkéi az adatbázisba kerülnek. Egy fájlnak több címkéje lehet; a meglévők közül választasz, vagy újat írsz. A 🔍 keresés a fájlnevekben és a címkékben is keres.
 - A címkék és az egyéni sorrend az appon belüli átnevezésnél és áthelyezésnél megmaradnak (a fájlkezelővel átnevezett fájl újként jelenik meg).
 - **Kivett fájlok (v3.0):** ha a fájlkezelővel kiveszel egy fájlt (pl. helyhiány miatt PC-re mented), az app nem felejti el: halványan, 📴 jellel a listában marad a nevével, címkéivel és bélyegképével („nincs a telefonon”). Ha később ugyanezzel a névvel visszamásolod – akár másik mappába –, magától újra élő lesz a címkéivel együtt. Koppintásra csak jelzi, hogy nincs a telefonon; hosszú nyomásra: 🏷 Címkék, ✏ Átnevezés (csak a bejegyzés), ⇄ Áthelyezés (másik mappa listájába), 🗑 Elfelejtés. Ha egy egész almappa tűnik el, a fájljai kivettként a felette lévő mappába kerülnek.
+- **Rendezés iránya (v3.2):** az aktív Név / Méret gombra újra koppintva megfordul a sorrend. A felirat a mostani állapotot mutatja: **Név A→Z / Z→A**, **Méret ↓** (a legnagyobb felül) / **Méret ↑** (a legkisebb felül). Mappánként megjegyzi.
+- **Hosszú fájlnevek (v3.2):** ⚙️ → Megjelenés → „Fájlnév sorai” (lista és bélyegkép külön, 1–5, − / ＋). A hosszabb név levágódik, alatta **▾ több** – koppintásra lenyílik a teljes név (▴ kevesebb: vissza). A „több” nem nyitja meg a fájlt.
+- **🏷 Címkék gomb (v3.2)** a mappás oldal tetején: megnyitja a címkesort (minden címke a darabszámmal). Egy vagy több címkére koppintva csak azok a fájlok látszanak (az összes almappából, a kivettek is), amelyeken mindegyik kiválasztott címke rajta van; **✕ Szűrés ki**: vissza a mappákhoz. Gyors címkézés: a fájl melletti / a bélyegkép sarkában lévő **🏷** jel.
+- **Egyszavas címkék:** szóközzel vagy vesszővel elválasztva több címke lesz belőle (pl. „tenger, nyár” → #tenger #nyár); a kis- és nagybetű nem számít.
+- **Címkék a fájlok alatt:** listában a méret és a dátum mellett (legfeljebb 3, a többi „+N”), bélyegképnél egy kis sorban – a sor nem lesz tőle magasabb. Kikapcsolható (⚙️ → Megjelenés). A címkék betűszíne és háttérszíne a nappali és az éjszakai módhoz külön állítható hexa kóddal (a háttér üresen: nincs háttér), a betűméret − / ＋ gombokkal.
 - Az appon belüli **🗑 Törlés végleges**: a fájl és minden adata (név, címkék, bélyegkép) törlődik.
 
 ## ⏳ Idővonal (v3.0)
@@ -95,7 +103,7 @@ Harmadik oldaltípus: ⚙️ → 📑 Oldalak → ➕ Új oldal → **Az oldal t
 - Minden esemény elején **dátum**, mellette a neve; alá (➕ Hozzáadás a bejegyzésbe) jegyzetben bővebb leírás, link, kép tehető, ugyanúgy, mint a jegyzetoldalon.
 - **Dátumállító:** az évszám minden számjegye külön ▲▼ (körbeforog: 9 után 0, 0 előtt 9), a hónap és a nap ▲▼, mindkettő elhagyható („–” – pl. csak „1241”). A nap csak a hónap hosszáig megy (szökőévvel). **i. sz. / i. e.** váltó. Gombok: 📅 Ma, Csak év, Mégse; mentés a zöld ✓-tel. Új esemény mindig a mai dátummal indul.
 - Felül: a 📅 dátumgomb (az új esemény dátuma), a név, ➕. A jobb alsó ＋ előbb a dátumot, aztán a nevet kéri.
-- **Automatikus időrend**; **⇅ Régi felül / Új felül** oldalanként átkapcsolható. Régi felül esetén az oldal megnyitáskor a legaljára, a legfrissebbekhez gördül. **⤒ Eleje / ⤓ Vége**, **🔎 Ugrás dátumra** (▲▼-val, billentyűzet nélkül).
+- **Automatikus időrend**; a sorrendgomb a mostani állapotot mutatja: **↑ Régi felül** vagy **↓ Régi alul** (koppintásra megfordul, oldalanként). Régi felül esetén az oldal megnyitáskor a legaljára, a legfrissebbekhez gördül. **⤒ Eleje / ⤓ Vége**, **🔎 Ugrás dátumra** (▲▼-val, billentyűzet nélkül).
 - **A bal oldali csík húzható:** végighúzva az ujjad gyorsan görget, buborékban mutatja, hol jársz, és megjelennek az évszázad- (évtized-) jelek. A skála egyenletes (az események egyenletesen oszlanak el rajta).
 - **Három nézet** (gombbal vagy **két ujjal**: széthúzás = részletesebb, összecsípés = áttekintőbb):
   - ▤ **Részletes:** dátum + téglalap, mint a jegyzetoldalon;
