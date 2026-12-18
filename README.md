@@ -1,9 +1,9 @@
-# Norbi-Jegyzet (Android, v3.2)
+# Norbi-Jegyzet (Android, v3.3)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
 ## Lapozás
-Az oldalak között húzással lapozhatsz, **körbe** is: az első oldalon (Visszaszámláló) jobbra húzva az utolsó jön, az utolsón balra húzva az első.
+Az oldalak között húzással lapozhatsz, **körbe** is: az első oldalon (Visszaszámláló) jobbra húzva az utolsó jön, az utolsón balra húzva az első. Ha a lapozás félúton megállna, az app magától a legközelebbi oldalra igazít.
 
 ## Felső sor
 - **🔍 Keresés:** feljön egy keresőmező; **3 karaktertől** gépelés közben jelennek meg a találatok minden oldalról (bejegyzés- és sorcímek, jegyzetek, linkek neve és címe). Az ékezet és a kis-/nagybetű nem számít („kartya” = „Kártya”). Minden találatnál látszik a típusa és hogy hol van; rákoppintva az app odaugrik, lenyitja a bejegyzést és felvillantja az elemet. PIN nélkül a zárt tartalomban és a zárt oldalakon nem keres (a zárt bejegyzés címében igen, mert az látszik).
@@ -92,6 +92,7 @@ Egy oldal jegyzetek helyett **mappa** is lehet (pl. Videók, Fotók, Office). Be
 - A címkék és az egyéni sorrend az appon belüli átnevezésnél és áthelyezésnél megmaradnak (a fájlkezelővel átnevezett fájl újként jelenik meg).
 - **Kivett fájlok (v3.0):** ha a fájlkezelővel kiveszel egy fájlt (pl. helyhiány miatt PC-re mented), az app nem felejti el: halványan, 📴 jellel a listában marad a nevével, címkéivel és bélyegképével („nincs a telefonon”). Ha később ugyanezzel a névvel visszamásolod – akár másik mappába –, magától újra élő lesz a címkéivel együtt. Koppintásra csak jelzi, hogy nincs a telefonon; hosszú nyomásra: 🏷 Címkék, ✏ Átnevezés (csak a bejegyzés), ⇄ Áthelyezés (másik mappa listájába), 🗑 Elfelejtés. Ha egy egész almappa tűnik el, a fájljai kivettként a felette lévő mappába kerülnek.
 - **Rendezés iránya (v3.2):** az aktív Név / Méret gombra újra koppintva megfordul a sorrend. A felirat a mostani állapotot mutatja: **Név A→Z / Z→A**, **Méret ↓** (a legnagyobb felül) / **Méret ↑** (a legkisebb felül). Mappánként megjegyzi.
+- **Bélyegképek egy sorban (v3.3):** ⚙️ → Megjelenés → Mappás oldalak: 1 / 2 / 3 (alapból 2). A Lista / Bélyegkép váltó ikon (☰ / ▦), így a gombsor minden szinten egy sorban marad.
 - **Hosszú fájlnevek (v3.2):** ⚙️ → Megjelenés → „Fájlnév sorai” (lista és bélyegkép külön, 1–5, − / ＋). A hosszabb név levágódik, alatta **▾ több** – koppintásra lenyílik a teljes név (▴ kevesebb: vissza). A „több” nem nyitja meg a fájlt.
 - **🏷 Címkék gomb (v3.2)** a mappás oldal tetején: megnyitja a címkesort (minden címke a darabszámmal). Egy vagy több címkére koppintva csak azok a fájlok látszanak (az összes almappából, a kivettek is), amelyeken mindegyik kiválasztott címke rajta van; **✕ Szűrés ki**: vissza a mappákhoz. Gyors címkézés: a fájl melletti / a bélyegkép sarkában lévő **🏷** jel.
 - **Egyszavas címkék:** szóközzel vagy vesszővel elválasztva több címke lesz belőle (pl. „tenger, nyár” → #tenger #nyár); a kis- és nagybetű nem számít.
@@ -105,10 +106,13 @@ Harmadik oldaltípus: ⚙️ → 📑 Oldalak → ➕ Új oldal → **Az oldal t
 - Felül: a 📅 dátumgomb (az új esemény dátuma), a név, ➕. A jobb alsó ＋ előbb a dátumot, aztán a nevet kéri.
 - **Automatikus időrend**; a sorrendgomb a mostani állapotot mutatja: **↑ Régi felül** vagy **↓ Régi alul** (koppintásra megfordul, oldalanként). Régi felül esetén az oldal megnyitáskor a legaljára, a legfrissebbekhez gördül. **⤒ Eleje / ⤓ Vége**, **🔎 Ugrás dátumra** (▲▼-val, billentyűzet nélkül).
 - **A bal oldali csík húzható:** végighúzva az ujjad gyorsan görget, buborékban mutatja, hol jársz, és megjelennek az évszázad- (évtized-) jelek. A skála egyenletes (az események egyenletesen oszlanak el rajta).
-- **Három nézet** (gombbal vagy **két ujjal**: széthúzás = részletesebb, összecsípés = áttekintőbb):
+- **Nézetek (v3.3)** – a fejlécben a **👁 Nézet** gomb, vagy **két ujjal** (széthúzás = részletesebb, összecsípés = áttekintőbb):
   - ▤ **Részletes:** dátum + téglalap, mint a jegyzetoldalon;
-  - ≡ **Tömör:** soronként „1526.08.29. Mohácsi csata” – egy képernyőn 25–30 esemény; koppintásra részletes nézet az eseménynél;
-  - ▦ **Áttekintő:** évszázadonként / évtizedenként / évenként csoportosítva (a terjedelemtől függően) a darabszámmal és az első nevekkel; koppintásra tömör nézet a csoport elejénél.
+  - ≡ **Tömör:** soronként dátum (a nap rövidítésével) és név – koppintásra részletes nézet az eseménynél;
+  - 🗓 **Hetek**, 📆 **Hónapok**, 📅 **Évek:** egy-egy keret egy hét / hónap / év (pl. „2026. 51. hét · dec. 14–20.”, „2026. december · 12 esemény”); a kereten belül tömör sorok, **a kereten belül görgethetők**. A keret fejlécére koppintva teljes magasságra nyílik, újra koppintva visszacsukódik. A keret magassága (hány sor látszik) a 👁 Nézet ablakban − / ＋ – az utolsó beállítás marad.
+- **A napok neve:** teljes dátumnál a hét napja is látszik: H, K, Sze, Cs, P, Szo, V (pl. „2026.12.14. H”).
+- **Üres napok** (a 👁 Nézet ablakban, oldalanként Be / Ki; a Tömör, Hetek, Hónapok nézetben): a bejegyzés nélküli napok is megjelennek halványan, csak dátummal; 14 napnál hosszabb szünet egy sorban („⋯ 143 nap bejegyzés nélkül”), koppintásra kinyílik. Ilyenkor minden eseménynél látszik, hány nap telt el az előző óta (**+N nap**).
+- **Kiegészítés gépelés közben:** az „Új esemény…” mezőben (és a ＋ gombos új eseménynél) 2 betűtől a mező alatt legfeljebb 5 javaslat jelenik meg az oldal korábbi bejegyzéseiből (a legutóbbiak elöl, ékezet nélkül is talál). Koppintásra a mezőbe kerül, a vége átírható.
 - **Hosszú nyomás:** 📅 Dátum, 🎨 Jelölés (🟢 kellemes, 🟠 semleges, 🔴 szomorú, ⚪ nincs), ➕ Hozzáadás, ⇄ Áthelyezés, 🔒 Zárolás, 🗑 Törlés. A jelölés színe a csíkon lévő pöttyön és a kereten látszik; a három szín a ⚙️ → Megjelenés alatt hexa kóddal átírható. A dátumra koppintva is módosítható.
 - A 🔍 keresés a dátumot is mutatja. Jegyzetoldalról áthelyezett bejegyzés a mai dátumot kapja. A zárolás (elemenként vagy az egész oldal) itt is működik.
 

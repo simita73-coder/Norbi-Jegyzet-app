@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '3.2';
+const VERSION = '3.3';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -30,7 +30,7 @@ const DEFAULTS = {
   cd_mode: 'mix', last_backup: '0', tab_h: '46', img_h: '45', hold_sec: '2', lock_min: '10',
   theme: 'night', bg_day: '#f5f3ee', bg_night: '#101219', border_w: 'mid',
   tlc_g: '#43a047', tlc_o: '#fb8c00', tlc_r: '#e53935',
-  fl_list: '2', fl_grid: '2', ftags_show: '1', tag_fs: '12',
+  fl_list: '2', fl_grid: '2', ftags_show: '1', tag_fs: '12', fgrid_cols: '2', tl_box: '3',
   tag_fg_n: '#9ecbff', tag_bg_n: '#1d2b3f', tag_fg_d: '#0b3d91', tag_bg_d: '#dbe7fb',
 };
 /**
@@ -119,6 +119,7 @@ function applyCssVars() {
   document.documentElement.style.setProperty('--bwx', bwx);
   document.documentElement.style.setProperty('--fll', String(Math.max(1, Math.min(5, num(S.fl_list, 2)))));
   document.documentElement.style.setProperty('--flg', String(Math.max(1, Math.min(5, num(S.fl_grid, 2)))));
+  document.documentElement.style.setProperty('--fcols', String(Math.max(1, Math.min(3, num(S.fgrid_cols, 2)))));
   document.documentElement.style.setProperty('--tagfs', Math.max(9, Math.min(20, num(S.tag_fs, 12))) + 'px');
   applyTheme();
 }
@@ -290,9 +291,9 @@ async function setS(obj) {
   await batch(Object.entries(obj).map(([k, v]) => ({ sql: 'INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)', params: [k, String(v)] })));
 }
 async function loadPages() {
-  pages = (await q('SELECT id, name, icon, sort, fg, bd, cmode, plk, ptype, dir, tlo, tlz FROM pages ORDER BY sort, id'))
+  pages = (await q('SELECT id, name, icon, sort, fg, bd, cmode, plk, ptype, dir, tlo, tlz, tle FROM pages ORDER BY sort, id'))
     .map(r => ({ id: r[0], name: r[1], icon: r[2] || '', sort: r[3], fg: r[4] || '', bd: r[5] || '', cmode: r[6] || '', plk: !!r[7], ptype: r[8] || '', dir: r[9] || '',
-      tlo: r[10] || 'asc', tlz: r[11] || 'full' }));
+      tlo: r[10] || 'asc', tlz: r[11] || 'full', tle: r[12] ? 1 : 0 }));
 }
 
 function rowToItem(r) {
@@ -1871,13 +1872,19 @@ function siblingImgs(img) {
 // ── oldal-események ───────────────────────────────────────────────────────────
 function bindPager() {
   const pager = $('pager');
-  let st = null;
+  let st = null, touching = false;
+  pager.addEventListener('touchstart', () => { touching = true; }, { passive: true, capture: true });
+  pager.addEventListener('touchend', () => { touching = false; }, { passive: true, capture: true });
+  pager.addEventListener('touchcancel', () => { touching = false; }, { passive: true, capture: true });
   pager.addEventListener('scroll', () => {
     clearTimeout(st);
     st = setTimeout(() => {
-      const idx = Math.round(pager.scrollLeft / Math.max(1, pager.clientWidth));
+      const W = Math.max(1, pager.clientWidth);
+      const idx = Math.round(pager.scrollLeft / W);
       if (idx !== curIdx) { curIdx = idx; renderPageBtn(); updateFab(); }
-    }, 80);
+      // ha a beugrás félúton elakadt (pl. frissülő oldal miatt), az app maga igazítja a helyére
+      if (!touching && !pager.classList.contains('nosnap') && Math.abs(pager.scrollLeft - idx * W) > 2) pager.scrollTo({ left: idx * W, behavior: 'smooth' });
+    }, 140);
   });
   // körbegördülés: az első oldalon jobbra húzva az utolsó jön, az utolsón balra húzva az első
   let sw = null;
@@ -2128,7 +2135,7 @@ function bindPager() {
           break;
         }
         case 'unlock': await unlockFlow(); break;
-        case 'tlz': case 'tlo': case 'tlqdate': case 'tladd': case 'tlstart': case 'tlend': case 'tljump': case 'tldate': case 'tlopen': case 'tlgrp':
+        case 'tlzpick': case 'tlbox': case 'tlgap': case 'tlz': case 'tlo': case 'tlqdate': case 'tladd': case 'tlstart': case 'tlend': case 'tljump': case 'tldate': case 'tlopen': case 'tlgrp':
           await tlClick(t.dataset.act, t, sec, pageById(pid));
           break;
         case 'fexp': case 'fopen': case 'fview': case 'fsort': case 'fnewdir': case 'faddfile': case 'fmore': case 'ftag': case 'ftfilter': case 'ftsel': case 'ftclear':
@@ -2338,6 +2345,7 @@ async function ensureFolderTables() {
   const haveP2 = (await q('PRAGMA table_info(pages)')).map(r => r[1]);
   if (!haveP2.includes('tlo')) await exec("ALTER TABLE pages ADD COLUMN tlo TEXT DEFAULT 'asc'");
   if (!haveP2.includes('tlz')) await exec("ALTER TABLE pages ADD COLUMN tlz TEXT DEFAULT 'full'");
+  if (!haveP2.includes('tle')) await exec('ALTER TABLE pages ADD COLUMN tle INTEGER DEFAULT 0');   // v3.3: üres napok
   const haveI = (await q('PRAGMA table_info(items)')).map(r => r[1]);
   if (!haveI.includes('tly')) await exec('ALTER TABLE items ADD COLUMN tly INTEGER');
   if (!haveI.includes('tlm')) await exec('ALTER TABLE items ADD COLUMN tlm INTEGER DEFAULT 0');
@@ -2464,11 +2472,13 @@ function sortDirs(list, mode, fm, rev = false) {
 
 // ── megjelenítés ──
 /** Bélyegkép: élő fájlnál a natív oldal készíti (lusta betöltés), kivett fájlnál a korábban elkészült marad meg. */
-function thAttrs(p, f) {
+function thAttrs(p, f, big = false) {
   const k = ftype(f.name);
   if (k !== 'img' && k !== 'vid') return '';
   if (f.gone) return f.thumb ? ` style="background-image:url(&quot;${esc(fileSrc(f.thumb))}&quot;)"` : '';
-  return ` data-th="${esc(absOf(p, f.rel))}" data-k="${k}"`;
+  const cols = Math.max(1, Math.min(3, num(S.fgrid_cols, 2)));
+  const sz = big ? (cols === 1 ? 720 : cols === 2 ? 420 : 256) : 192;   // nagyobb bélyegkép, ha kevesebb van egy sorban
+  return ` data-th="${esc(absOf(p, f.rel))}" data-k="${k}" data-sz="${sz}"`;
 }
 const thCls = f => (f.gone && f.thumb && ['img', 'vid'].includes(ftype(f.name)) ? ' has' : '');
 const goneAttr = f => (f.gone ? ' gone' : '');
@@ -2490,7 +2500,7 @@ function fileRowHtml(p, f, showPath = false) {
 function fileTileHtml(p, f) {
   const k = ftype(f.name);
   return `<div class="el ftile${goneAttr(f)}" data-fid="${f.id}" data-rel="${esc(f.rel)}" data-ft="${k}" data-act="fopen" data-hold>
-    <div class="fth big ${k}${thCls(f)}"${thAttrs(p, f)}>${ficon(f.name)}</div><button class="ftq tl" data-act="ftag" title="Címkék">🏷</button>
+    <div class="fth big ${k}${thCls(f)}"${thAttrs(p, f, true)}>${ficon(f.name)}</div><button class="ftq tl" data-act="ftag" title="Címkék">🏷</button>
     <div class="fn fttl${fullTitles.has(f.id) ? ' full' : ''}">${f.gone ? '📴 ' : ''}${esc(f.name)}</div>${S.ftags_show === '0' ? '' : `<div class="ftline">${tagsInline(f.tags)}</div>`}</div>`;
 }
 /** A levágott (több soros) címek alá „▾ több” gomb – csak ahol tényleg nem fér ki. */
@@ -2531,7 +2541,7 @@ function ftbHtml(rel, st) {
   // az aktív Név / Méret gombra újra koppintva megfordul a sorrend; a felirat mindig a mostani állapotot mutatja
   const nl = on('name') ? (st.rev ? 'Név Z→A' : 'Név A→Z') : 'Név';
   const sl = on('size') ? (st.rev ? 'Méret ↑' : 'Méret ↓') : 'Méret';
-  return `<div class="ftb" data-fdir="${esc(rel)}"><span class="seg">${b('fview', 'v', 'list', '☰ Lista')}${b('fview', 'v', 'grid', '▦ Bélyegkép')}</span>
+  return `<div class="ftb" data-fdir="${esc(rel)}"><span class="seg fvs">${b('fview', 'v', 'list', '☰')}${b('fview', 'v', 'grid', '▦')}</span>
     <span class="seg">${b('fsort', 'm', 'name', nl)}${b('fsort', 'm', 'size', sl)}${b('fsort', 'm', 'custom', 'Egyéni')}</span></div>`;
 }
 const dirCountText = (sc, depth) => {
@@ -2623,7 +2633,7 @@ function pumpThumbs() {
     const path = el.dataset.th;
     el.removeAttribute('data-th');
     thBusy++;
-    N.thumb({ path, video: el.dataset.k === 'vid', size: 256 })
+    N.thumb({ path, video: el.dataset.k === 'vid', size: Number(el.dataset.sz) || 256 })
       .then(r => {
         if (!r || !r.path) return;
         if (el.isConnected) { el.style.backgroundImage = `url("${fileSrc(r.path)}")`; el.classList.add('has'); }
@@ -3051,18 +3061,32 @@ const TL_MARKS = {
   o: { name: 'Semleges', dot: '🟠', key: 'tlc_o' },
   r: { name: 'Szomorú', dot: '🔴', key: 'tlc_r' },
 };
-const TL_LEVELS = ['over', 'compact', 'full'];           // kevésbé → jobban részletezett
+const TL_LEVELS = ['year', 'month', 'week', 'compact', 'full'];   // kevésbé → jobban részletezett
+const TL_LABELS = { full: '▤ Részletes', compact: '≡ Tömör', week: '🗓 Hetek', month: '📆 Hónapok', year: '📅 Évek' };
+const tlLevel = p => (TL_LEVELS.includes(p.tlz) ? p.tlz : p.tlz === 'over' ? 'month' : 'full');
+const WD = ['V', 'H', 'K', 'Sze', 'Cs', 'P', 'Szo'];
+/** A nap sorszáma (napokban, 1970-től), csak teljes dátumnál (i. sz.); különben null. */
+function dayNum(it) {
+  if (!it || it.tly == null || !it.tlm || !it.tld || it.tly < 1) return null;
+  const d = new Date(Date.UTC(2000, 0, 1));
+  d.setUTCFullYear(it.tly, it.tlm - 1, it.tld);
+  return Math.round(d.getTime() / 86400000);
+}
+function fromDayNum(n) { const d = new Date(n * 86400000); return { tly: d.getUTCFullYear(), tlm: d.getUTCMonth() + 1, tld: d.getUTCDate() }; }
+/** A hét napjának rövidítése (H, K, Sze, Cs, P, Szo, V) – csak teljes dátumnál, a Gergely-naptár óta (1583-tól). */
+function wdOf(it) { const n = dayNum(it); return n == null || it.tly < 1583 ? '' : WD[new Date(n * 86400000).getUTCDay()]; }
 const markColor = c => (TL_MARKS[c] ? normHex(S[TL_MARKS[c].key]) || DEFAULTS[TL_MARKS[c].key] : '');
 const tlKey = it => (it.tly == null ? -Infinity : it.tly * 10000 + (it.tlm || 0) * 100 + (it.tld || 0));
 const z2 = n => String(n).padStart(2, '0');
 const fmtYear = y => (y < 0 ? `i. e. ${-y}` : String(y));
 /** Dátum szövegesen: „1526. aug. 29.”, „1241. március”, „1241”, „i. e. 44. márc. 15.”; röviden: „1526.08.29.” */
-function fmtTl(it, short = false) {
+function fmtTl(it, short = false, wd = true) {
   if (!it || it.tly == null) return '';
   const y = fmtYear(it.tly);
   if (!it.tlm) return y;
   if (!it.tld) return short ? `${y}.${z2(it.tlm)}.` : `${y}. ${MONTHS[it.tlm - 1]}`;
-  return short ? `${y}.${z2(it.tlm)}.${z2(it.tld)}.` : `${y}. ${MON_SH[it.tlm - 1]} ${it.tld}.`;
+  const w = wd ? wdOf(it) : '';
+  return (short ? `${y}.${z2(it.tlm)}.${z2(it.tld)}.` : `${y}. ${MON_SH[it.tlm - 1]} ${it.tld}.`) + (w ? ` ${w}` : '');
 }
 const todayTl = () => { const d = new Date(); return { tly: d.getFullYear(), tlm: d.getMonth() + 1, tld: d.getDate() }; };
 /** Napok száma (proleptikus Gergely-naptár; i. e. 1 = csillagászati 0. év, szökőév). */
@@ -3074,6 +3098,9 @@ function daysIn(y, m) {
 }
 async function setTl(id, v) { await run('UPDATE items SET tly = ?, tlm = ?, tld = ? WHERE id = ?', [v.tly, v.tlm || 0, v.tld || 0, id]); }
 async function setTodayIfNone(id) { const t = todayTl(); await run('UPDATE items SET tly = ?, tlm = ?, tld = ? WHERE id = ? AND tly IS NULL', [t.tly, t.tlm, t.tld, id]); }
+const tlBoxOpen = new Set();      // teljes magasságra nyitott keretek: `${pid}|${kulcs}`
+const tlGapOpen = new Set();      // kinyitott hosszú üres szakaszok
+const TL_GAP_MAX = 14;            // ennél hosszabb üres szakasz egy sorban
 const tlQuick = new Map();        // oldalanként a gyorsbevitel dátuma (alapból a mai nap; az app újraindításáig megmarad)
 const tlOpened = new Set();       // az első megjelenítéskor (régi felül) a legaljára, a legfrissebbekhez görget
 
@@ -3150,6 +3177,61 @@ function pickTlMark(id) {
 }
 
 // ── megjelenítés ──
+/** Csoportkulcsok a keretes nézetekhez. */
+function tlKeyYear(it) { return it.tly == null ? { k: 'none', lab: 'Dátum nélkül' } : { k: 'y' + it.tly, lab: fmtYear(it.tly) }; }
+function tlKeyMonth(it) {
+  if (it.tly == null) return { k: 'none', lab: 'Dátum nélkül' };
+  if (!it.tlm) return { k: `y${it.tly}m0`, lab: `${fmtYear(it.tly)} – hónap nélkül` };
+  return { k: `y${it.tly}m${it.tlm}`, lab: `${fmtYear(it.tly)}. ${MONTHS[it.tlm - 1]}` };
+}
+function tlKeyWeek(it) {
+  const n = dayNum(it);
+  if (n == null) { const g = tlKeyMonth(it); return it.tlm && it.tly != null ? { k: g.k, lab: g.lab + ' (nap nélkül)' } : g; }
+  const d = new Date(n * 86400000);
+  const dow = (d.getUTCDay() + 6) % 7;            // hétfő = 0
+  const mon = n - dow;
+  const th = new Date((mon + 3) * 86400000);       // a hét csütörtökje dönti el az évet (ISO hét)
+  const y = th.getUTCFullYear();
+  const j4 = new Date(Date.UTC(2000, 0, 4)); j4.setUTCFullYear(y);
+  const j4n = Math.round(j4.getTime() / 86400000);
+  const w = 1 + Math.floor((mon - (j4n - ((j4.getUTCDay() + 6) % 7))) / 7);
+  const a = fromDayNum(mon), b = fromDayNum(mon + 6);
+  const rng = a.tlm === b.tlm ? `${MON_SH[a.tlm - 1]} ${a.tld}–${b.tld}.` : `${MON_SH[a.tlm - 1]} ${a.tld}. – ${MON_SH[b.tlm - 1]} ${b.tld}.`;
+  return { k: `w${y}-${w}`, lab: `${y}. ${w}. hét · ${rng}` };
+}
+/** Minden teljes dátumú eseményhez: hány nap telt el az előző (időben korábbi) teljes dátumú esemény óta. */
+function tlSinceMap(items) {
+  const m = new Map();
+  const list = items.map(i => [i, dayNum(i)]).filter(x => x[1] != null).sort((a, b) => a[1] - b[1] || a[0].id - b[0].id);
+  for (let i = 1; i < list.length; i++) { const d = list[i][1] - list[i - 1][1]; if (d > 0) m.set(list[i][0].id, d); }
+  return m;
+}
+function tlCompactRow(it, p, o) {
+  const sn = o.since && o.since.get(it.id);
+  return `<div class="tlc el${it.done ? ' done' : ''}" data-tid="${it.id}" data-id="${it.id}" data-lab="${esc(fmtTl(it, true) || '–')}" data-act="tlopen" data-hold style="--dot:${o.dotOf(it)}">
+    <span class="tlcd">${esc(fmtTl(it, true) || '–')}${sn ? `<span class="tlsince">+${sn} nap</span>` : ''}</span><span class="tlct">${esc(tlTitle(it))}</span></div>`;
+}
+/** Tömör sorok; bekapcsolt „üres napok” mellett a bejegyzés nélküli napok is (14 napnál hosszabb szünet egy sorban). */
+function tlRowsHtml(list, p, o, top) {
+  let h = '', prev = null;
+  for (const it of list) {
+    const n = dayNum(it);
+    if (o.empty && n != null && prev != null && Math.abs(n - prev) > 1) {
+      const step = n > prev ? 1 : -1;
+      const gap = Math.abs(n - prev) - 1;
+      const gk = `${p.id}|${Math.min(n, prev)}|${Math.max(n, prev)}`;
+      if (gap <= TL_GAP_MAX || tlGapOpen.has(gk)) {
+        for (let x = prev + step; x !== n; x += step) h += `<div class="tlc tlempty"><span class="tlcd">${esc(fmtTl(fromDayNum(x), true))}</span><span class="tlct">–</span></div>`;
+      } else {
+        const a = fromDayNum(prev + step), b = fromDayNum(n - step);
+        h += `<div class="tlc tlgap" data-act="tlgap" data-g="${gk}"><span class="tlct">⋯ ${gap} nap bejegyzés nélkül (${esc(fmtTl(a, true, false))} – ${esc(fmtTl(b, true, false))})</span></div>`;
+      }
+    }
+    h += tlCompactRow(it, p, o);
+    if (n != null) prev = n;
+  }
+  return top ? h : h || '';
+}
 const tlTitle = it => (it.hidden ? '🔒 Zárt elem' : isEntry(it) ? (it.title || '(üres)').split('\n')[0]
   : it.kind === 'note' ? '📝 ' + (it.note || '').split('\n')[0] : it.kind === 'link' ? '🔗 ' + ((it.links[0] || {}).name || shortUrl((it.links[0] || {}).url)) : '🖼 Kép');
 /** Csoportosítás az áttekintőhöz és a csík jeleihez: a dátumok terjedelmétől függően évszázad, évtized vagy év. */
@@ -3172,49 +3254,49 @@ async function renderTlPage(sec, p) {
   const cc = await childCounts(p.id);
   const asc = p.tlo !== 'desc';
   items.sort((a, b) => (tlKey(a) - tlKey(b)) * (asc ? 1 : -1) || a.id - b.id);
-  const z = TL_LEVELS.includes(p.tlz) ? p.tlz : 'full';
+  const z = tlLevel(p);
   const pc = pageColor(p);
   const keepTop = sec.scrollTop;
   const colOf = it => markColor(it.tlc) || effColor(it, p);
   const dotOf = it => markColor(it.tlc) || effColor(it, p) || pc || 'var(--accent)';
   const qd = tlQuick.get(p.id) || todayTl();
+  const o = { sorting: false, sub: false, p, cc, colFn: colOf, dotOf, empty: !!p.tle, asc, since: p.tle ? tlSinceMap(items) : null };
   let body = '';
   if (z === 'full') {
-    const o = { sorting: false, sub: false, p, cc, colFn: colOf };
     for (const it of items) {
+      const sn = o.since && o.since.get(it.id);
       body += `<div class="tlblk" data-tid="${it.id}" data-lab="${esc(fmtTl(it, true) || '–')}" style="--dot:${dotOf(it)}">
-        <div class="tldate" data-act="tldate">${it.tly != null ? esc(fmtTl(it)) : '📅 nincs dátum – koppints'}</div>
+        <div class="tldate" data-act="tldate">${it.tly != null ? esc(fmtTl(it)) : '📅 nincs dátum – koppints'}${sn ? ` <span class="tlsince">+${sn} nap</span>` : ''}</div>
         <div class="list">${await elsHtml([it], o)}</div></div>`;
     }
   } else if (z === 'compact') {
-    for (const it of items) {
-      body += `<div class="tlc el${it.done ? ' done' : ''}" data-tid="${it.id}" data-id="${it.id}" data-lab="${esc(fmtTl(it, true) || '–')}" data-act="tlopen" data-hold style="--dot:${dotOf(it)}">
-        <span class="tlcd">${esc(fmtTl(it, true) || '–')}</span><span class="tlct">${esc(tlTitle(it))}</span></div>`;
-    }
+    body = tlRowsHtml(items, p, o, true);
   } else {
-    const u = tlUnit(items);
+    // keretek: hetek / hónapok / évek – a kereten belül görgethető tömör lista, a fejlécre koppintva teljes magasság
+    const kf = z === 'year' ? tlKeyYear : z === 'month' ? tlKeyMonth : tlKeyWeek;
     const groups = [];
     for (const it of items) {
-      const b = tlBucket(it.tly, u);
-      if (!groups.length || groups[groups.length - 1].b !== b) groups.push({ b, list: [] });
+      const g = kf(it);
+      if (!groups.length || groups[groups.length - 1].k !== g.k) groups.push({ ...g, list: [] });
       groups[groups.length - 1].list.push(it);
     }
+    const H = Math.max(1, Math.min(30, num(S.tl_box, 3)));
     for (const g of groups) {
+      const open = tlBoxOpen.has(`${p.id}|${g.k}`);
       const marks = Object.keys(TL_MARKS).map(k => [k, g.list.filter(i => i.tlc === k).length]).filter(x => x[1]);
-      body += `<div class="tlg el" data-tid="${g.list[0].id}" data-lab="${esc(tlBucketLabel(g.b, u))}" data-act="tlgrp" style="--dot:${dotOf(g.list[0])}">
-        <div class="tlgt">${esc(tlBucketLabel(g.b, u))} <span class="cnt">· ${g.list.length} esemény</span>
-          ${marks.map(([k, n]) => `<span class="tlmc" style="color:${markColor(k)}">●${n}</span>`).join('')}</div>
-        <div class="tlgs">${g.list.slice(0, 3).map(i => esc(tlTitle(i))).join(' · ')}${g.list.length > 3 ? ' …' : ''}</div></div>`;
+      body += `<div class="tlbox" data-tid="${g.list[0].id}" data-lab="${esc(g.lab)}" style="--dot:${dotOf(g.list[0])}">
+        <div class="tlbh" data-act="tlbox" data-gk="${esc(g.k)}"><span class="tlbt">${esc(g.lab)}</span><span class="cnt">${g.list.length} esemény</span>
+          ${marks.map(([k, n]) => `<span class="tlmc" style="color:${markColor(k)}">●${n}</span>`).join('')}<span class="car">${open ? '▴' : '▾'}</span></div>
+        <div class="tlbb${open ? ' open' : ''}" style="${open ? '' : `max-height:calc(${H} * var(--tlrow) + 8px)`}">${tlRowsHtml(g.list, p, { ...o, empty: o.empty && z !== 'year' }, false)}</div></div>`;
     }
   }
   sec.classList.remove('dirpage', 'sorting');
   sec.classList.add('tlpage');
   sec.classList.toggle('pc', !!pc);
   sec.style.cssText = pc ? `--pc:${pc};--pcink:${inkFor(pc)}` : '';
-  const zb = (k, l) => `<button data-act="tlz" data-z="${k}"${z === k ? ' class="on"' : ''}>${l}</button>`;
   sec.innerHTML = `<div class="ph"${pc ? ` style="border-bottom:3px solid ${pc}"` : ''}>
       <button class="upb" data-act="top" title="Az oldal tetejére">⬆</button>
-      <span class="seg tlzs">${zb('full', '▤ Részletes')}${zb('compact', '≡ Tömör')}${zb('over', '▦ Áttekintő')}</span>
+      <button class="tlzb" data-act="tlzpick" title="Nézet választása">👁 ${TL_LABELS[z]} ▾</button>
       <span class="fill"></span><span class="tln">${items.length} db</span></div>
     <div class="quick tlq"><button class="tlchip" data-act="tlqdate" title="Az új esemény dátuma">📅 ${esc(fmtTl(qd, true))}</button><textarea rows="1" placeholder="Új esemény…"></textarea><button data-act="tladd" title="Hozzáadás">➕</button></div>
     <div class="tltb"><button data-act="tlstart">⤒ Eleje</button><button data-act="tlend">⤓ Vége</button><button data-act="tljump">🔎 Ugrás</button>
@@ -3225,6 +3307,8 @@ async function renderTlPage(sec, p) {
   const first = !tlOpened.has(p.id);
   tlOpened.add(p.id);
   tlSetupScrub(sec, items, z);
+  const qta = sec.querySelector('.tlq textarea');
+  if (qta) tlSuggestList(p.id).then(list => attachSuggest(qta, list, sec.querySelector('.tlq'))).catch(() => {});
   sec.scrollTop = keepTop;
   if (first && asc) tlScrollEnd(sec, false);
   sec.classList.toggle('scrolled', sec.scrollTop > 250);
@@ -3337,7 +3421,7 @@ function bindTlGestures(sec) {
     g.done = true;
     const p = pageById(Number(sec.dataset.pid));
     if (!p) return;
-    const k = TL_LEVELS.indexOf(TL_LEVELS.includes(p.tlz) ? p.tlz : 'full');
+    const k = TL_LEVELS.indexOf(tlLevel(p));
     const nk = Math.max(0, Math.min(TL_LEVELS.length - 1, k + (r > 1 ? 1 : -1)));
     if (nk === k) return;
     await setTlLevel(sec, p, TL_LEVELS[nk], true);
@@ -3365,6 +3449,19 @@ async function tlClick(act, t, sec, p) {
   if (!p) return;
   switch (act) {
     case 'tlz': await setTlLevel(sec, p, t.dataset.z); break;
+    case 'tlzpick': await tlViewMenu(sec, p); break;
+    case 'tlbox': {
+      const k = `${p.id}|${t.dataset.gk}`;
+      if (tlBoxOpen.has(k)) tlBoxOpen.delete(k); else tlBoxOpen.add(k);
+      await renderPage(sec, p);
+      break;
+    }
+    case 'tlgap': {
+      const k = t.dataset.g;
+      if (tlGapOpen.has(k)) tlGapOpen.delete(k); else tlGapOpen.add(k);
+      await renderPage(sec, p);
+      break;
+    }
     case 'tlo': {
       p.tlo = p.tlo === 'desc' ? 'asc' : 'desc';
       await run('UPDATE pages SET tlo = ? WHERE id = ?', [p.tlo, p.id]);
@@ -3398,7 +3495,6 @@ async function tlClick(act, t, sec, p) {
       const k = tlKey(v);
       items.sort((a, b) => tlKey(a) - tlKey(b) || a.id - b.id);
       const hit = items.find(i => tlKey(i) >= k) || items[items.length - 1];
-      if (p.tlz === 'over') { p.tlz = 'compact'; await run('UPDATE pages SET tlz = ? WHERE id = ?', ['compact', p.id]); }
       revealId = hit.id;
       await renderPage(sec, p);
       break;
@@ -3411,15 +3507,73 @@ async function tlClick(act, t, sec, p) {
       await renderPage(sec, p);
       break;
     }
-    case 'tlgrp': {                     // áttekintőből: tömör nézet, a csoport elejénél
-      revealId = Number(t.closest('[data-tid]').dataset.tid);
-      p.tlz = 'compact';
-      await run('UPDATE pages SET tlz = ? WHERE id = ?', ['compact', p.id]);
-      await renderPage(sec, p);
-      break;
-    }
     default:
   }
+}
+/** Nézetválasztó: öt nézet, üres napok be/ki (oldalanként), keretmagasság (sor; az utolsó beállítás marad). */
+function tlViewMenu(sec, p) {
+  return new Promise(resolve => {
+    const z = tlLevel(p);
+    const m = modal('👁 Nézet', `<div class="menu">${['full', 'compact', 'week', 'month', 'year'].map(k => `<button class="mi${k === z ? ' on' : ''}" data-z="${k}"><span class="mil">${TL_LABELS[k]}</span></button>`).join('')}</div>
+      <div class="fld" style="margin-top:12px"><label>Üres napok (Tömör, Hetek, Hónapok)</label><div class="hrow"><button data-tle="1"${p.tle ? ' class="pri"' : ''}>Be</button><button data-tle="0"${p.tle ? '' : ' class="pri"'}>Ki</button></div>
+        <p class="hint">Bekapcsolva a bejegyzés nélküli napok is látszanak (14 napnál hosszabb szünet egy sorban, koppintásra kinyílik), és minden bejegyzésnél, hogy hány nap telt el az előző óta (+N nap). Oldalanként külön.</p></div>
+      <div class="fld"><label>Keret magassága (sor) – Hetek, Hónapok, Évek</label><div class="hrow stp"><button data-tlb="-1">−</button><span class="stv" data-tlbv>${esc(S.tl_box)}</span><button data-tlb="1">＋</button></div></div>`,
+    { ok: true, onClose: async () => { await renderPage(sec, p); resolve(); } });
+    m.el.addEventListener('click', async e => {
+      const b = e.target.closest('[data-z],[data-tle],[data-tlb]');
+      if (!b) return;
+      if (b.dataset.z) { p.tlz = b.dataset.z; await run('UPDATE pages SET tlz = ? WHERE id = ?', [p.tlz, p.id]); await m.close(); return; }
+      if (b.dataset.tle) {
+        p.tle = b.dataset.tle === '1' ? 1 : 0;
+        await run('UPDATE pages SET tle = ? WHERE id = ?', [p.tle, p.id]);
+        m.el.querySelectorAll('[data-tle]').forEach(x => x.classList.toggle('pri', x === b));
+        return;
+      }
+      const v = Math.max(1, Math.min(30, num(S.tl_box, 3) + Number(b.dataset.tlb)));
+      await setS({ tl_box: String(v) });
+      mq(m, '[data-tlbv]').textContent = v;
+    });
+  });
+}
+// ── kiegészítés gépelés közben: az oldal korábbi bejegyzéseiből (mint az Excel) ──
+const sugNorm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+/** Javaslatlista: az oldal eseményeinek első sora, a legutóbbiak elöl, ismétlés nélkül. */
+async function tlSuggestList(pid) {
+  const items = (await pageItems(pid)).filter(i => isEntry(i) && !i.hidden && (i.title || '').trim());
+  items.sort((a, b) => tlKey(b) - tlKey(a) || b.id - a.id);
+  const seen = new Set(), out = [];
+  for (const i of items) { const t = i.title.split('\n')[0].trim(); const k = sugNorm(t); if (!seen.has(k)) { seen.add(k); out.push(t); } }
+  return out;
+}
+/** A beviteli mező alá legfeljebb 5 javaslat (2 betűtől); koppintásra a mezőbe kerül, a kurzor a végére. */
+function attachSuggest(inp, list, after) {
+  if (!inp || inp._sug) return;
+  inp._sug = true;
+  const box = document.createElement('div');
+  box.className = 'sug';
+  after.insertAdjacentElement('afterend', box);
+  let cur = [];
+  const draw = () => {
+    const v = sugNorm(inp.value.trim());
+    if (v.length < 2) { box.innerHTML = ''; cur = []; return; }
+    const pre = list.filter(t => sugNorm(t).startsWith(v));
+    const mid = list.filter(t => !sugNorm(t).startsWith(v) && sugNorm(t).includes(' ' + v));
+    cur = [...pre, ...mid].filter(t => sugNorm(t) !== v).slice(0, 5);
+    box.innerHTML = cur.map((t, i) => `<button data-si="${i}">${esc(t)}</button>`).join('');
+  };
+  inp.addEventListener('input', draw);
+  // pointerdown: a billentyűzet nyitva marad
+  box.addEventListener('pointerdown', e => {
+    const b = e.target.closest('[data-si]');
+    if (!b) return;
+    e.preventDefault();
+    inp.value = cur[Number(b.dataset.si)];
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    box.innerHTML = '';
+    inp.focus();
+    try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch { /* nem végzetes */ }
+  });
+  box.addEventListener('click', e => e.stopPropagation());
 }
 async function addTlEvent(p, title, date) {
   const id = await newEntry(p.id, title, null, 'end');
@@ -3432,7 +3586,11 @@ async function newTlEvent(p) {
   const v = await tlPicker(tlQuick.get(p.id) || todayTl(), '📅 Az új esemény dátuma');
   if (!v) return;
   tlQuick.set(p.id, v);
-  const t = await askText(`⏳ Új esemény – ${fmtTl(v)}`, { placeholder: 'Az esemény neve', multi: true });
+  const list = await tlSuggestList(p.id);
+  const pr = askText(`⏳ Új esemény – ${fmtTl(v)}`, { placeholder: 'Az esemény neve', multi: true });
+  const ta = document.querySelector('.ov:last-child [data-f=t]');
+  if (ta) attachSuggest(ta, list, ta);
+  const t = await pr;
   if (!t || !t.trim()) { await rerenderPageById(p.id); return; }
   await addTlEvent(p, t.replace(/^\s*\n/, '').replace(/\s+$/, ''), v);
 }
@@ -3466,6 +3624,7 @@ async function openSettings() {
       <div class="fld"><label>Fájlnév sorai – lista nézet</label><div class="hrow stp"><button data-step="fl_list" data-d="-1" data-min="1" data-max="5">−</button><span class="stv" data-stv="fl_list">${esc(S.fl_list)}</span><button data-step="fl_list" data-d="1" data-min="1" data-max="5">＋</button></div></div>
       <div class="fld"><label>Fájlnév sorai – bélyegkép nézet</label><div class="hrow stp"><button data-step="fl_grid" data-d="-1" data-min="1" data-max="5">−</button><span class="stv" data-stv="fl_grid">${esc(S.fl_grid)}</span><button data-step="fl_grid" data-d="1" data-min="1" data-max="5">＋</button></div></div>
       <p class="hint">A hosszabb név levágódik, alatta „▾ több” – arra koppintva lenyílik a teljes név.</p>
+      <div class="fld"><label>Bélyegképek egy sorban</label><div class="hrow">${[1, 2, 3].map(n => `<button data-fcols="${n}"${String(n) === String(S.fgrid_cols) ? ' class="pri"' : ''}>${n}</button>`).join('')}</div></div>
       <div class="fld"><label>Címkék a fájlok alatt</label><div class="hrow"><button data-ftshow="1"${S.ftags_show !== '0' ? ' class="pri"' : ''}>Be</button><button data-ftshow="0"${S.ftags_show === '0' ? ' class="pri"' : ''}>Ki</button></div></div>
       <div class="fld"><label>Címkék betűmérete (px)</label><div class="hrow stp"><button data-step="tag_fs" data-d="-1" data-min="9" data-max="20">−</button><span class="stv" data-stv="tag_fs">${esc(S.tag_fs)}</span><button data-step="tag_fs" data-d="1" data-min="9" data-max="20">＋</button></div></div>
       <div class="fld"><label>🌙 Címke betűszíne – éjszakai</label><div class="hrow"><input data-f="tag_fg_n" value="${esc(S.tag_fg_n)}" placeholder="#9ecbff" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tag_fg_n) || 'transparent')};pointer-events:none"></span><button data-savehex="tag_fg_n">✔ Alkalmaz</button></div></div>
@@ -3503,9 +3662,16 @@ async function openSettings() {
   };
   drawPages();
   m.el.addEventListener('click', async e => {
-    const t = e.target.closest('[data-save],[data-act],[data-pa],[data-savehex],[data-bw],[data-step],[data-ftshow]');
+    const t = e.target.closest('[data-save],[data-act],[data-pa],[data-savehex],[data-bw],[data-step],[data-ftshow],[data-fcols]');
     if (!t) return;
     try {
+      if (t.dataset.fcols) {
+        await setS({ fgrid_cols: t.dataset.fcols });
+        m.el.querySelectorAll('[data-fcols]').forEach(b => b.classList.toggle('pri', b === t));
+        applyCssVars();
+        await renderAll();
+        return;
+      }
       if (t.dataset.step) {                    // − / ＋ léptető (csúszka helyett)
         const k = t.dataset.step;
         const v = Math.max(Number(t.dataset.min), Math.min(Number(t.dataset.max), num(S[k], 2) + Number(t.dataset.d)));
