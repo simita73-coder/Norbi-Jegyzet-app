@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '3.4';
+const VERSION = '3.6';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -30,7 +30,7 @@ const DEFAULTS = {
   cd_mode: 'mix', last_backup: '0', tab_h: '46', img_h: '45', hold_sec: '2', lock_min: '10',
   theme: 'night', bg_day: '#f5f3ee', bg_night: '#101219', border_w: 'mid',
   tlc_g: '#43a047', tlc_o: '#fb8c00', tlc_r: '#e53935',
-  fl_list: '2', fl_grid: '2', ftags_show: '1', tag_fs: '12', fgrid_cols: '2', tl_box: '3',
+  fl_list: '2', fl_grid: '2', ftags_show: '1', tag_fs: '12', fgrid_cols: '2', tl_box: '3', tl_side: 'right',
   tag_fg_n: '#9ecbff', tag_bg_n: '#1d2b3f', tag_fg_d: '#0b3d91', tag_bg_d: '#dbe7fb',
 };
 /**
@@ -2135,7 +2135,7 @@ function bindPager() {
           break;
         }
         case 'unlock': await unlockFlow(); break;
-        case 'tlzpick': case 'tlbox': case 'tlgap': case 'tlz': case 'tlo': case 'tlqdate': case 'tladd': case 'tlstart': case 'tlend': case 'tljump': case 'tldate': case 'tlopen': case 'tlgrp':
+        case 'tlempty': case 'tlzpick': case 'tlbox': case 'tlgap': case 'tlz': case 'tlo': case 'tlqdate': case 'tladd': case 'tlstart': case 'tlend': case 'tljump': case 'tldate': case 'tlopen': case 'tlgrp':
           await tlClick(t.dataset.act, t, sec, pageById(pid));
           break;
         case 'fexp': case 'fopen': case 'fview': case 'fsort': case 'fnewdir': case 'faddfile': case 'fmore': case 'ftag': case 'ftfilter': case 'ftsel': case 'ftclear':
@@ -3099,6 +3099,7 @@ function daysIn(y, m) {
 async function setTl(id, v) { await run('UPDATE items SET tly = ?, tlm = ?, tld = ? WHERE id = ?', [v.tly, v.tlm || 0, v.tld || 0, id]); }
 async function setTodayIfNone(id) { const t = todayTl(); await run('UPDATE items SET tly = ?, tlm = ?, tld = ? WHERE id = ? AND tly IS NULL', [t.tly, t.tlm, t.tld, id]); }
 const tlBoxOpen = new Set();      // teljes magasságra nyitott keretek: `${pid}|${kulcs}`
+const tlBoxShut = new Set();      // üres napok mellett (amikor minden keret nyitva van) kézzel becsukott keretek
 const tlGapOpen = new Set();      // kinyitott hosszú üres szakaszok
 const TL_GAP_MAX = 14;            // ennél hosszabb üres szakasz egy sorban
 const tlQuick = new Map();        // oldalanként a gyorsbevitel dátuma (alapból a mai nap; az app újraindításáig megmarad)
@@ -3292,8 +3293,10 @@ async function renderTlPage(sec, p) {
       groups[groups.length - 1].list.push(it);
     }
     const H = Math.max(1, Math.min(30, num(S.tl_box, 3)));
+    const autoOpen = o.empty && z !== 'year';      // üres napokkal az egész keret egyben látszik
     for (const g of groups) {
-      const open = tlBoxOpen.has(`${p.id}|${g.k}`);
+      const key = `${p.id}|${g.k}`;
+      const open = autoOpen ? !tlBoxShut.has(key) : tlBoxOpen.has(key);
       const marks = Object.keys(TL_MARKS).map(k => [k, g.list.filter(i => i.tlc === k).length]).filter(x => x[1]);
       body += `<div class="tlbox" data-tid="${g.list[0].id}" data-lab="${esc(g.lab)}" style="--dot:${dotOf(g.list[0])}">
         <div class="tlbh" data-act="tlbox" data-gk="${esc(g.k)}"><span class="tlbt">${esc(g.lab)}</span><span class="cnt">${g.list.length} esemény</span>
@@ -3303,11 +3306,13 @@ async function renderTlPage(sec, p) {
   }
   sec.classList.remove('dirpage', 'sorting');
   sec.classList.add('tlpage');
+  sec.classList.toggle('tlr', S.tl_side !== 'left');          // a csík a jobb oldalon (hüvelykujjal elérhető)
   sec.classList.toggle('pc', !!pc);
   sec.style.cssText = pc ? `--pc:${pc};--pcink:${inkFor(pc)}` : '';
   sec.innerHTML = `<div class="ph"${pc ? ` style="border-bottom:3px solid ${pc}"` : ''}>
       <button class="upb" data-act="top" title="Az oldal tetejére">⬆</button>
-      <button class="tlzb" data-act="tlzpick" title="Nézet választása">👁 ${TL_LABELS[z]} ▾</button>
+      <button class="tlzb" data-act="tlzpick" title="Nézet választása">👁 ${TL_LABELS[z].replace(/^\S+ /, '')} ▾</button>
+      <button class="tleb${p.tle ? ' on' : ''}" data-act="tlempty" title="Bejegyzés nélküli napok is">${p.tle ? '☑' : '☐'} Üres napok</button>
       <span class="fill"></span><span class="tln">${items.length} db</span></div>
     <div class="quick tlq"><button class="tlchip" data-act="tlqdate" title="Az új esemény dátuma">📅 ${esc(fmtTl(qd, true))}</button><textarea rows="1" placeholder="Új esemény…"></textarea><button data-act="tladd" title="Hozzáadás">➕</button></div>
     <div class="tltb"><button data-act="tlstart">⤒ Eleje</button><button data-act="tlend">⤓ Vége</button><button data-act="tljump">🔎 Ugrás</button>
@@ -3317,6 +3322,8 @@ async function renderTlPage(sec, p) {
   hydrateImgs(sec);
   const first = !tlOpened.has(p.id);
   tlOpened.add(p.id);
+  // a keret csak akkor görget belül, ha tényleg nem fér ki a tartalma (különben az egész oldal görögjön)
+  sec.querySelectorAll('.tlbb:not(.open)').forEach(b => b.classList.toggle('fits', b.scrollHeight <= b.clientHeight + 1));
   tlSetupScrub(sec, items, z);
   const qta = sec.querySelector('.tlq textarea');
   if (qta) tlSuggestList(p.id).then(list => attachSuggest(qta, list, sec.querySelector('.tlq'))).catch(() => {});
@@ -3346,10 +3353,13 @@ function tlSetupScrub(sec, items, z) {
   const units = [...sec.querySelectorAll('.tlbody > [data-tid]')];
   if (!scrub) return;
   const ph = sec.querySelector('.ph');
-  const top = ph ? ph.offsetHeight : 0;
+  // a ragadós fejléc alja (a fejléc maga is lejjebb ragadhat, ezért a „top” értékét is hozzá kell adni)
+  const top = ph ? (parseFloat(getComputedStyle(ph).top) || 0) + ph.offsetHeight : 0;
   // a csík a látható részen belül marad, és nem hosszabb a listánál (különben fölöslegesen görgethető lenne az oldal)
   const bodyH = (sec.querySelector('.tlbody') || { offsetHeight: 0 }).offsetHeight;
-  const H = Math.max(60, Math.min(sec.clientHeight - top - 16, bodyH));
+  // az oldal alsó belső margója (a ＋ gomb helye) is levonódik, különben a lista végén a csík teteje a fejléc alá csúszna
+  const padB = parseFloat(getComputedStyle(sec).paddingBottom) || 0;
+  const H = Math.max(60, Math.min(sec.clientHeight - top - 16 - padB, bodyH));
   scrub.style.top = `${top + 6}px`;
   scrub.style.height = `${H}px`;
   scrub.classList.toggle('off', units.length < 2);
@@ -3461,9 +3471,17 @@ async function tlClick(act, t, sec, p) {
   switch (act) {
     case 'tlz': await setTlLevel(sec, p, t.dataset.z); break;
     case 'tlzpick': await tlViewMenu(sec, p); break;
+    case 'tlempty': {
+      p.tle = p.tle ? 0 : 1;
+      await run('UPDATE pages SET tle = ? WHERE id = ?', [p.tle, p.id]);
+      tlBoxShut.clear();
+      await renderPage(sec, p);
+      break;
+    }
     case 'tlbox': {
       const k = `${p.id}|${t.dataset.gk}`;
-      if (tlBoxOpen.has(k)) tlBoxOpen.delete(k); else tlBoxOpen.add(k);
+      const st = p.tle && tlLevel(p) !== 'year' ? tlBoxShut : tlBoxOpen;
+      if (st.has(k)) st.delete(k); else st.add(k);
       await renderPage(sec, p);
       break;
     }
@@ -3526,20 +3544,12 @@ function tlViewMenu(sec, p) {
   return new Promise(resolve => {
     const z = tlLevel(p);
     const m = modal('👁 Nézet', `<div class="menu">${['full', 'compact', 'week', 'month', 'year'].map(k => `<button class="mi${k === z ? ' on' : ''}" data-z="${k}"><span class="mil">${TL_LABELS[k]}</span></button>`).join('')}</div>
-      <div class="fld" style="margin-top:12px"><label>Üres napok (Tömör, Hetek, Hónapok)</label><div class="hrow"><button data-tle="1"${p.tle ? ' class="pri"' : ''}>Be</button><button data-tle="0"${p.tle ? '' : ' class="pri"'}>Ki</button></div>
-        <p class="hint">Bekapcsolva a bejegyzés nélküli napok is látszanak (a heti és havi keretben az időszak összes napja a mai napig; 14 napnál hosszabb szünet egy sorban, koppintásra kinyílik). Oldalanként külön.</p></div>
       <div class="fld"><label>Keret magassága (sor) – Hetek, Hónapok, Évek</label><div class="hrow stp"><button data-tlb="-1">−</button><span class="stv" data-tlbv>${esc(S.tl_box)}</span><button data-tlb="1">＋</button></div></div>`,
     { ok: true, onClose: async () => { await renderPage(sec, p); resolve(); } });
     m.el.addEventListener('click', async e => {
-      const b = e.target.closest('[data-z],[data-tle],[data-tlb]');
+      const b = e.target.closest('[data-z],[data-tlb]');
       if (!b) return;
       if (b.dataset.z) { p.tlz = b.dataset.z; await run('UPDATE pages SET tlz = ? WHERE id = ?', [p.tlz, p.id]); await m.close(); return; }
-      if (b.dataset.tle) {
-        p.tle = b.dataset.tle === '1' ? 1 : 0;
-        await run('UPDATE pages SET tle = ? WHERE id = ?', [p.tle, p.id]);
-        m.el.querySelectorAll('[data-tle]').forEach(x => x.classList.toggle('pri', x === b));
-        return;
-      }
       const v = Math.max(1, Math.min(30, num(S.tl_box, 3) + Number(b.dataset.tlb)));
       await setS({ tl_box: String(v) });
       mq(m, '[data-tlbv]').textContent = v;
@@ -3627,7 +3637,9 @@ async function openSettings() {
       <div class="fld"><label>☀️ Nappali háttér (hexa kód)</label><div class="hrow"><input data-f="bg_day" value="${esc(S.bg_day)}" placeholder="#f5f3ee" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.bg_day) || '#f5f3ee')};pointer-events:none"></span><button data-savehex="bg_day">✔ Alkalmaz</button></div></div>
       <div class="fld"><label>🌙 Éjszakai háttér (hexa kód)</label><div class="hrow"><input data-f="bg_night" value="${esc(S.bg_night)}" placeholder="#101219" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.bg_night) || '#101219')};pointer-events:none"></span><button data-savehex="bg_night">✔ Alkalmaz</button></div>
         <p class="hint">Váltás a két mód között: felül a ☀️ / 🌙 gomb. A betűk és a bejegyzések háttere a háttérhez igazodik (világos háttéren a betű fekete).</p></div>
-      <h4 style="margin:14px 0 4px">⏳ Idővonal – jelölőszínek</h4>
+      <h4 style="margin:14px 0 4px">⏳ Idővonal</h4>
+      <div class="fld"><label>A csík (görgető) helye</label><div class="hrow"><button data-tlside="left"${S.tl_side === 'left' ? ' class="pri"' : ''}>◀ Bal</button><button data-tlside="right"${S.tl_side !== 'left' ? ' class="pri"' : ''}>Jobb ▶</button></div></div>
+      <p class="hint" style="margin:4px 0 0">Jelölőszínek:</p>
       <div class="fld"><label>🟢 Kellemes</label><div class="hrow"><input data-f="tlc_g" value="${esc(S.tlc_g)}" placeholder="#43a047" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tlc_g) || '#43a047')};pointer-events:none"></span><button data-savehex="tlc_g">✔ Alkalmaz</button></div></div>
       <div class="fld"><label>🟠 Semleges</label><div class="hrow"><input data-f="tlc_o" value="${esc(S.tlc_o)}" placeholder="#fb8c00" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tlc_o) || '#fb8c00')};pointer-events:none"></span><button data-savehex="tlc_o">✔ Alkalmaz</button></div></div>
       <div class="fld"><label>🔴 Szomorú</label><div class="hrow"><input data-f="tlc_r" value="${esc(S.tlc_r)}" placeholder="#e53935" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tlc_r) || '#e53935')};pointer-events:none"></span><button data-savehex="tlc_r">✔ Alkalmaz</button></div></div>
@@ -3673,9 +3685,15 @@ async function openSettings() {
   };
   drawPages();
   m.el.addEventListener('click', async e => {
-    const t = e.target.closest('[data-save],[data-act],[data-pa],[data-savehex],[data-bw],[data-step],[data-ftshow],[data-fcols]');
+    const t = e.target.closest('[data-save],[data-act],[data-pa],[data-savehex],[data-bw],[data-step],[data-ftshow],[data-fcols],[data-tlside]');
     if (!t) return;
     try {
+      if (t.dataset.tlside) {
+        await setS({ tl_side: t.dataset.tlside });
+        m.el.querySelectorAll('[data-tlside]').forEach(b => b.classList.toggle('pri', b === t));
+        await renderAll();
+        return;
+      }
       if (t.dataset.fcols) {
         await setS({ fgrid_cols: t.dataset.fcols });
         m.el.querySelectorAll('[data-fcols]').forEach(b => b.classList.toggle('pri', b === t));

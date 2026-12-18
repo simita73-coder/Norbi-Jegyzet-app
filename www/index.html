@@ -388,7 +388,8 @@ label.rad{display:block;margin:6px 0}
 .tlbt{font-weight:700;font-size:15px}
 .tlbh .cnt{color:var(--txt2);font-size:13px}
 .tlbh .car{margin-left:auto;color:var(--txt2)}
-.tlbb{overflow-y:auto;padding:0 8px 6px;overscroll-behavior:contain}
+.tlbb{overflow-y:auto;padding:0 8px 6px}
+.tlbb.open,.tlbb.fits{overflow:visible}
 .tlbb .tlc{height:34px;margin:0 0 3px;box-sizing:border-box;border-left:3px solid var(--dot) !important;align-items:center}
 .tlbb .tlc::before{display:none}
 .tlbb .tlc.tlempty{height:auto;min-height:22px;border-left:3px solid transparent !important}
@@ -397,6 +398,20 @@ label.rad{display:block;margin:6px 0}
 .sug:empty{display:none}
 .sug button{width:auto;max-width:100%;padding:6px 10px;border-radius:14px;font-size:14px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-color:var(--accent)}
 .ov .sug{margin:8px 0 0}
+/* v3.5 – a csík a jobb oldalon */
+.tlpage.tlr .tlscrub{float:right;margin-left:0;margin-right:-6px}
+.tlpage.tlr .tlbody{margin-left:0;margin-right:30px}
+.tlpage.tlr .tlblk::before,.tlpage.tlr .tlc::before,.tlpage.tlr .tlg::before,.tlpage.tlr .tlbox::before{left:auto;right:-26px}
+.tlpage.tlr .tlc::before{right:-30px}
+.tlpage.tlr .tlc.tlempty::before{right:-27px}
+.tlpage.tlr .tltk span{left:auto;right:18px}
+.tlpage.tlr .tlbub{left:auto;right:34px}
+/* v3.6 */
+.tleb{padding:5px 9px;font-size:13px;white-space:nowrap}
+.tleb.on{background:var(--accent2);border-color:var(--accent);font-weight:600}
+.tlpage .ph .tlzb{padding:5px 9px}
+.tlpage .ph .tln{white-space:nowrap;overflow:hidden;min-width:0;flex-shrink:1}
+.tlpage .ph .tlzb,.tlpage .ph .tleb{flex-shrink:0}
 </style>
 </head>
 <body>
