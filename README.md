@@ -1,9 +1,12 @@
-# Norbi-Jegyzet (Android, v3.6)
+# Norbi-Jegyzet (Android, v3.7)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
 ## Lapozás
 Az oldalak között húzással lapozhatsz, **körbe** is: az első oldalon (Visszaszámláló) jobbra húzva az utolsó jön, az utolsón balra húzva az első. Ha a lapozás félúton megállna, az app magától a legközelebbi oldalra igazít.
+
+## Beállítások (v3.7)
+A ⚙️ ablak tetején hat gomb: ⏰ Általános (visszaszámláló, időzítés alapértékei, engedélyek), 🖥 Megjelenés, 📑 Oldalak, ⏳ Idővonal, 📁 Mappák, 🔒 Zár, mentés (zárolás, mentések, névjegy). Egyszerre egy rész látszik; az utoljára nyitott marad meg.
 
 ## Felső sor
 - **🔍 Keresés:** feljön egy keresőmező; **3 karaktertől** gépelés közben jelennek meg a találatok minden oldalról (bejegyzés- és sorcímek, jegyzetek, linkek neve és címe). Az ékezet és a kis-/nagybetű nem számít („kartya” = „Kártya”). Minden találatnál látszik a típusa és hogy hol van; rákoppintva az app odaugrik, lenyitja a bejegyzést és felvillantja az elemet. PIN nélkül a zárt tartalomban és a zárt oldalakon nem keres (a zárt bejegyzés címében igen, mert az látszik).
@@ -94,7 +97,7 @@ Egy oldal jegyzetek helyett **mappa** is lehet (pl. Videók, Fotók, Office). Be
 - **Rendezés iránya (v3.2):** az aktív Név / Méret gombra újra koppintva megfordul a sorrend. A felirat a mostani állapotot mutatja: **Név A→Z / Z→A**, **Méret ↓** (a legnagyobb felül) / **Méret ↑** (a legkisebb felül). Mappánként megjegyzi.
 - **Bélyegképek egy sorban (v3.3):** ⚙️ → Megjelenés → Mappás oldalak: 1 / 2 / 3 (alapból 2). A Lista / Bélyegkép váltó ikon (☰ / ▦), így a gombsor minden szinten egy sorban marad.
 - **Hosszú fájlnevek (v3.2):** ⚙️ → Megjelenés → „Fájlnév sorai” (lista és bélyegkép külön, 1–5, − / ＋). A hosszabb név levágódik, alatta **▾ több** – koppintásra lenyílik a teljes név (▴ kevesebb: vissza). A „több” nem nyitja meg a fájlt.
-- **🏷 Címkék gomb (v3.2)** a mappás oldal tetején: megnyitja a címkesort (minden címke a darabszámmal). Egy vagy több címkére koppintva csak azok a fájlok látszanak (az összes almappából, a kivettek is), amelyeken mindegyik kiválasztott címke rajta van; **✕ Szűrés ki**: vissza a mappákhoz. Gyors címkézés: a fájl melletti / a bélyegkép sarkában lévő **🏷** jel.
+- **🏷 Címkék gomb (v3.2)** a mappás oldal tetején: megnyitja a címkesort (minden címke a darabszámmal). Egy vagy több címkére koppintva csak azok a fájlok látszanak (az összes almappából, a kivettek is), amelyeken mindegyik kiválasztott címke rajta van; **✕ Szűrés ki**: vissza a mappákhoz.
 - **Egyszavas címkék:** szóközzel vagy vesszővel elválasztva több címke lesz belőle (pl. „tenger, nyár” → #tenger #nyár); a kis- és nagybetű nem számít.
 - **Címkék a fájlok alatt:** listában a méret és a dátum mellett (legfeljebb 3, a többi „+N”), bélyegképnél egy kis sorban – a sor nem lesz tőle magasabb. Kikapcsolható (⚙️ → Megjelenés). A címkék betűszíne és háttérszíne a nappali és az éjszakai módhoz külön állítható hexa kóddal (a háttér üresen: nincs háttér), a betűméret − / ＋ gombokkal.
 - Az appon belüli **🗑 Törlés végleges**: a fájl és minden adata (név, címkék, bélyegkép) törlődik.

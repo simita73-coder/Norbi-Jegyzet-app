@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '3.6';
+const VERSION = '3.7';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -2494,13 +2494,12 @@ function fileRowHtml(p, f, showPath = false) {
   return `<div class="row el frow${goneAttr(f)}" data-fid="${f.id}" data-rel="${esc(f.rel)}" data-ft="${k}" data-act="fopen" data-hold>
     <div class="fth ${k}${thCls(f)}"${thAttrs(p, f)}>${ficon(f.name)}</div>
     <div class="body"><div class="t fttl${fullTitles.has(f.id) ? ' full' : ''}">${f.gone ? '📴 ' : ''}${esc(f.name)}</div>
-      <div class="sub">${path}${f.gone ? 'nincs a telefonon · ' : ''}${fmtSize(f.size)}${f.mtime ? ` · ${fmtDay(f.mtime)}` : ''}${tagsInline(f.tags)}</div></div>
-    <button class="ftq" data-act="ftag" title="Címkék">🏷</button></div>`;
+      <div class="sub">${path}${f.gone ? 'nincs a telefonon · ' : ''}${fmtSize(f.size)}${f.mtime ? ` · ${fmtDay(f.mtime)}` : ''}${tagsInline(f.tags)}</div></div></div>`;
 }
 function fileTileHtml(p, f) {
   const k = ftype(f.name);
   return `<div class="el ftile${goneAttr(f)}" data-fid="${f.id}" data-rel="${esc(f.rel)}" data-ft="${k}" data-act="fopen" data-hold>
-    <div class="fth big ${k}${thCls(f)}"${thAttrs(p, f, true)}>${ficon(f.name)}</div><button class="ftq tl" data-act="ftag" title="Címkék">🏷</button>
+    <div class="fth big ${k}${thCls(f)}"${thAttrs(p, f, true)}>${ficon(f.name)}</div>
     <div class="fn fttl${fullTitles.has(f.id) ? ' full' : ''}">${f.gone ? '📴 ' : ''}${esc(f.name)}</div>${S.ftags_show === '0' ? '' : `<div class="ftline">${tagsInline(f.tags)}</div>`}</div>`;
 }
 /** A levágott (több soros) címek alá „▾ több” gomb – csak ahol tényleg nem fér ki. */
@@ -3617,6 +3616,8 @@ async function newTlEvent(p) {
 }
 
 // ── beállítások ───────────────────────────────────────────────────────────────
+const SET_TABS = [['gen', '⏰ Általános'], ['look', '🖥 Megjelenés'], ['pages', '📑 Oldalak'], ['tl', '⏳ Idővonal'], ['dir', '📁 Mappák'], ['safe', '🔒 Zár, mentés']];
+let settingsTab = 'gen';
 async function openSettings() {
   const ns = await notifState();
   const [lv, lu] = splitMinutes(num(S.def_lead, 1440));
@@ -3624,10 +3625,11 @@ async function openSettings() {
   const backups = await listBackups();
   const secReady = SEC.securityReady(S);
   const m = modal('⚙️ Beállítások', `
-    <h3>⏰ Visszaszámláló</h3>
+    <div class="stabs">${SET_TABS.map(([k, l]) => `<button data-tab="${k}">${l}</button>`).join('')}</div>
+    <div class="sec" data-pane="gen"><h3>⏰ Visszaszámláló</h3>
     <div class="fld"><label>Főoldalon látható bejegyzések</label><div class="hrow"><input type="number" min="1" max="100" data-f="cd_count" value="${esc(S.cd_count)}"><button data-save="cd_count">✔ Alkalmaz</button></div></div>
-    <div class="fld"><label>Piros, ha kevesebb idő van hátra, mint (óra)</label><div class="hrow"><input type="number" min="0" data-f="red_hours" value="${esc(S.red_hours)}"><button data-save="red_hours">✔ Alkalmaz</button></div></div>
-    <div class="sec"><h3>🖥 Megjelenés</h3>
+    <div class="fld"><label>Piros, ha kevesebb idő van hátra, mint (óra)</label><div class="hrow"><input type="number" min="0" data-f="red_hours" value="${esc(S.red_hours)}"><button data-save="red_hours">✔ Alkalmaz</button></div></div></div>
+    <div class="sec" data-pane="look"><h3>🖥 Megjelenés</h3>
       <div class="fld"><label>Oldalválasztó gombok magassága (képpont)</label><div class="hrow"><input type="number" min="28" max="120" data-f="tab_h" value="${esc(S.tab_h)}"><button data-save="tab_h">✔ Alkalmaz</button></div></div>
       <div class="fld"><label>Menü megnyitása: ennyi másodpercig kell nyomva tartani</label><div class="hrow"><input type="number" min="0.3" max="5" step="0.1" data-f="hold_sec" value="${esc(S.hold_sec)}"><button data-save="hold_sec">✔ Alkalmaz</button></div>
         <p class="hint">Rövid koppintás: bejegyzésnél a tartalma lenyílik / visszacsukódik, sornál a menü jön, jegyzetnél a szerkesztő, linknél a böngésző, képnél a teljes képernyő.</p></div>
@@ -3637,13 +3639,15 @@ async function openSettings() {
       <div class="fld"><label>☀️ Nappali háttér (hexa kód)</label><div class="hrow"><input data-f="bg_day" value="${esc(S.bg_day)}" placeholder="#f5f3ee" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.bg_day) || '#f5f3ee')};pointer-events:none"></span><button data-savehex="bg_day">✔ Alkalmaz</button></div></div>
       <div class="fld"><label>🌙 Éjszakai háttér (hexa kód)</label><div class="hrow"><input data-f="bg_night" value="${esc(S.bg_night)}" placeholder="#101219" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.bg_night) || '#101219')};pointer-events:none"></span><button data-savehex="bg_night">✔ Alkalmaz</button></div>
         <p class="hint">Váltás a két mód között: felül a ☀️ / 🌙 gomb. A betűk és a bejegyzések háttere a háttérhez igazodik (világos háttéren a betű fekete).</p></div>
-      <h4 style="margin:14px 0 4px">⏳ Idővonal</h4>
+    </div>
+    <div class="sec" data-pane="tl"><h3>⏳ Idővonal</h3>
       <div class="fld"><label>A csík (görgető) helye</label><div class="hrow"><button data-tlside="left"${S.tl_side === 'left' ? ' class="pri"' : ''}>◀ Bal</button><button data-tlside="right"${S.tl_side !== 'left' ? ' class="pri"' : ''}>Jobb ▶</button></div></div>
       <p class="hint" style="margin:4px 0 0">Jelölőszínek:</p>
       <div class="fld"><label>🟢 Kellemes</label><div class="hrow"><input data-f="tlc_g" value="${esc(S.tlc_g)}" placeholder="#43a047" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tlc_g) || '#43a047')};pointer-events:none"></span><button data-savehex="tlc_g">✔ Alkalmaz</button></div></div>
       <div class="fld"><label>🟠 Semleges</label><div class="hrow"><input data-f="tlc_o" value="${esc(S.tlc_o)}" placeholder="#fb8c00" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tlc_o) || '#fb8c00')};pointer-events:none"></span><button data-savehex="tlc_o">✔ Alkalmaz</button></div></div>
       <div class="fld"><label>🔴 Szomorú</label><div class="hrow"><input data-f="tlc_r" value="${esc(S.tlc_r)}" placeholder="#e53935" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tlc_r) || '#e53935')};pointer-events:none"></span><button data-savehex="tlc_r">✔ Alkalmaz</button></div></div>
-      <h4 style="margin:14px 0 4px">📁 Mappás oldalak – fájlnevek és címkék</h4>
+    </div>
+    <div class="sec" data-pane="dir"><h3>📁 Mappás oldalak – fájlnevek és címkék</h3>
       <div class="fld"><label>Fájlnév sorai – lista nézet</label><div class="hrow stp"><button data-step="fl_list" data-d="-1" data-min="1" data-max="5">−</button><span class="stv" data-stv="fl_list">${esc(S.fl_list)}</span><button data-step="fl_list" data-d="1" data-min="1" data-max="5">＋</button></div></div>
       <div class="fld"><label>Fájlnév sorai – bélyegkép nézet</label><div class="hrow stp"><button data-step="fl_grid" data-d="-1" data-min="1" data-max="5">−</button><span class="stv" data-stv="fl_grid">${esc(S.fl_grid)}</span><button data-step="fl_grid" data-d="1" data-min="1" data-max="5">＋</button></div></div>
       <p class="hint">A hosszabb név levágódik, alatta „▾ több” – arra koppintva lenyílik a teljes név.</p>
@@ -3656,27 +3660,37 @@ async function openSettings() {
       <div class="fld"><label>☀️ Címke háttérszíne – nappali</label><div class="hrow"><input data-f="tag_bg_d" value="${esc(S.tag_bg_d)}" placeholder="#dbe7fb" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tag_bg_d) || 'transparent')};pointer-events:none"></span><button data-savehex="tag_bg_d">✔ Alkalmaz</button></div></div>
       <div class="fld"><label>Minta</label><div><span class="ftag">#minta</span> <span class="ftag">#címke</span></div></div>
 </div>
-    <div class="sec"><h3>🔔 Alapértékek az időzítéshez</h3>
+    <div class="sec" data-pane="gen"><h3>🔔 Alapértékek az időzítéshez</h3>
       <div class="fld"><label>Előre jelzés</label><div class="hrow"><input type="number" min="0" data-f="lv" value="${lv}"><select data-f="lu">${unitOpts(lu)}</select><button data-save="lead">✔ Alkalmaz</button></div></div>
       <div class="fld"><label>Újrajelzés, amíg ki nem pipálod (0 = nincs)</label><div class="hrow"><input type="number" min="0" data-f="rv" value="${rv}"><select data-f="ru">${unitOpts(ru)}</select><button data-save="renot">✔ Alkalmaz</button></div></div>
       <p class="hint">Csak azokra hat, amelyeknél „alapérték” van bejelölve.</p></div>
-    <div class="sec"><h3>📑 Oldalak</h3><div class="plist" data-plist></div><button data-act="newpage">➕ Új oldal</button></div>
-    <div class="sec"><h3>🔒 Zárolás</h3>${secReady ? `
+    <div class="sec" data-pane="pages"><h3>📑 Oldalak</h3><div class="plist" data-plist></div><button data-act="newpage">➕ Új oldal</button></div>
+    <div class="sec" data-pane="safe"><h3>🔒 Zárolás</h3>${secReady ? `
       <p class="hint">A zárt bejegyzések tartalma titkosítva van. A kulcsot a telefon biztonsági chipje őrzi, a 6 jegyű PIN nyitja. Bejegyzést hosszan nyomva, a menüben (🔒 Zárolás) zárolhatsz.</p>
       <div class="fld"><label>Automatikus visszazárás ennyi perc tétlenség után (0 = azonnal, amikor kilépsz az appból)</label><div class="hrow"><input type="number" min="0" max="1440" data-f="lock_min" value="${esc(S.lock_min)}"><button data-save="lock_min">✔ Alkalmaz</button></div></div>
       <p class="hint">Kézzel a felső sorban, a ⚙️ melletti 🔓 gombbal zárhatod.</p>
       <div class="hrow"><button data-act="chpin">PIN módosítása</button><button data-act="recover">🔑 Helyreállító kóddal</button></div>`
     : '<p class="hint">Még nincs beállítva. Az első bejegyzés zárolásakor (hosszú nyomás → 🔒 Zárolás) kérem a PIN-t, és kapsz egy helyreállító kódot.</p>'}</div>
-    <div class="sec"><h3>💾 Mentés</h3>
+    <div class="sec" data-pane="safe"><h3>💾 Mentés</h3>
       <p class="hint">A mentések helye: ${esc(P.bak)}<br>(Ezt a mappát állítsd be az Autosyncben azonnali feltöltésre. Az élő adatbázis mappáját ne szinkronizáld.)</p>
       <div class="fld"><label>Megtartott mentések száma</label><div class="hrow"><input type="number" min="1" max="100" data-f="backup_keep" value="${esc(S.backup_keep)}"><button data-save="backup_keep">✔ Alkalmaz</button></div></div>
       <p class="hint">Utolsó mentés: ${+S.last_backup ? esc(fmtDateTime(+S.last_backup)) : 'még nincs'} · ${backups.length} mentés</p>
       <div class="hrow"><button data-act="backup">💾 Mentés most</button><button data-act="restore">↩ Visszaállítás mentésből</button></div></div>
-    <div class="sec"><h3>🔔 Engedélyek</h3>
+    <div class="sec" data-pane="gen"><h3>🔔 Engedélyek</h3>
       <p class="hint">Értesítések: <b>${ns.display === 'granted' ? '✔ engedélyezve' : '✘ ' + esc(ns.display)}</b> · Pontos időzítés: <b>${ns.exact === 'granted' ? '✔' : '✘ ' + esc(ns.exact)}</b></p>
       <div class="hrow"><button data-act="perm">🔔 Engedélyek kérése</button><button data-act="appset">⚙ Az app Android-beállításai</button></div>
       <p class="hint">Xiaomi telefonon: az app beállításaiban az <b>Akkumulátor</b> legyen „Nincs korlátozás”, és az <b>Automatikus indítás</b> legyen bekapcsolva – különben a rendszer elnémíthatja az értesítéseket.</p></div>
-    <div class="sec"><h3>ℹ️ Névjegy</h3><p class="hint">Norbi-Jegyzet v${VERSION}<br>Adatbázis: ${esc(P.db)}<br>Képek: ${esc(P.img)}</p></div>`);
+    <div class="sec" data-pane="safe"><h3>ℹ️ Névjegy</h3><p class="hint">Norbi-Jegyzet v${VERSION}<br>Adatbázis: ${esc(P.db)}<br>Képek: ${esc(P.img)}</p></div>`);
+  // részekre bontva: felül gombok, egyszerre egy rész látszik (az utoljára nyitott marad)
+  const showTab = k => {
+    settingsTab = SET_TABS.some(t => t[0] === k) ? k : 'gen';
+    m.el.querySelectorAll('[data-pane]').forEach(e => { e.style.display = e.dataset.pane === settingsTab ? '' : 'none'; });
+    m.el.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === settingsTab));
+    const body = m.el.querySelector('.mb');
+    if (body) body.scrollTop = 0;
+  };
+  m.el.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) showTab(b.dataset.tab); });
+  showTab(settingsTab);
   const f = k => mq(m, `[data-f=${k}]`);
   const drawPages = () => {
     mq(m, '[data-plist]').innerHTML = pages.map((p, i) => `<div class="pi" data-pid="${p.id}" style="${pgStyle(p)}"><span class="pn">${esc(pageLabel(p))}${isDirPage(p) ? ' <small class="pdir">📁 mappa</small>' : isTlPage(p) ? ' <small class="pdir">⏳ idővonal</small>' : ''}</span>
