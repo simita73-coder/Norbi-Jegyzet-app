@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '3.7';
+const VERSION = '3.8';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -63,7 +63,7 @@ const ICONS = ('✅ 📝 🛒 🗂 🎂 ⏰ 📅 📞 📱 💻 🖥 💳 💰 �
   .split(' ').filter(Boolean);
 
 const ICOLS = 'id, page_id, title, note, links, images, enc, due_at, lead_min, renotify_min, recur, recur_n, anchor_day, ' +
-  'done, done_at, parked_until, sort, created, updated, parent_id, kind, shown, fg, bd, lk, olk, voice, tly, tlm, tld, tlc';
+  'done, done_at, parked_until, sort, created, updated, parent_id, kind, shown, fg, bd, lk, olk, voice, tly, tlm, tld, tlc, buy';
 
 // ── hangfelvételek (Norbi/Jegyzet/Hangok) ──────────────────────────────────────
 const AUDIO_EXT = ['m4a', 'mp3', 'wav', 'ogg', 'oga', 'opus', 'aac', 'amr', '3gp', 'flac', 'webm', 'mp4'];
@@ -291,21 +291,21 @@ async function setS(obj) {
   await batch(Object.entries(obj).map(([k, v]) => ({ sql: 'INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)', params: [k, String(v)] })));
 }
 async function loadPages() {
-  pages = (await q('SELECT id, name, icon, sort, fg, bd, cmode, plk, ptype, dir, tlo, tlz, tle FROM pages ORDER BY sort, id'))
+  pages = (await q('SELECT id, name, icon, sort, fg, bd, cmode, plk, ptype, dir, tlo, tlz, tle, shop FROM pages ORDER BY sort, id'))
     .map(r => ({ id: r[0], name: r[1], icon: r[2] || '', sort: r[3], fg: r[4] || '', bd: r[5] || '', cmode: r[6] || '', plk: !!r[7], ptype: r[8] || '', dir: r[9] || '',
-      tlo: r[10] || 'asc', tlz: r[11] || 'full', tle: r[12] ? 1 : 0 }));
+      tlo: r[10] || 'asc', tlz: r[11] || 'full', tle: r[12] ? 1 : 0, shop: r[13] ? 1 : 0 }));
 }
 
 function rowToItem(r) {
   const [id, page_id, title, note, links, images, enc, due_at, lead_min, renotify_min, recur, recur_n, anchor_day,
-    done, done_at, parked_until, sort, created, updated, parent_id, kind, , fg, bd, lk, olk, voice, tly, tlm, tld, tlc] = r;
+    done, done_at, parked_until, sort, created, updated, parent_id, kind, , fg, bd, lk, olk, voice, tly, tlm, tld, tlc, buy] = r;
   let L = [], I = [];
   try { L = JSON.parse(links || '[]'); } catch { L = []; }
   try { I = JSON.parse(images || '[]'); } catch { I = []; }
   return { id, page_id, title: title || '', note: note || '', links: normLinks(L), images: Array.isArray(I) ? I : [], enc: enc || '', due: due_at || null,
     lead_min, renotify_min, recur: recur || '', recur_n: recur_n || 1, anchor_day, done: !!done, done_at, parked_until, sort: sort || 0,
     created, updated, parent_id: parent_id || null, kind: kind || '', fg: fg || '', bd: bd || '', lk: !!lk, olk: !!olk, voice: voice || '',
-    tly: tly == null ? null : Number(tly), tlm: Number(tlm) || 0, tld: Number(tld) || 0, tlc: tlc || '' };
+    tly: tly == null ? null : Number(tly), tlm: Number(tlm) || 0, tld: Number(tld) || 0, tlc: tlc || '', buy: Number(buy) || 0 };
 }
 const normLinks = L => (Array.isArray(L) ? L : []).map(l => (typeof l === 'string' ? { url: l, name: '' } : { url: l.url || '', name: l.name || '' })).filter(l => l.url);
 
@@ -584,6 +584,7 @@ function entryHtml(it, o) {
   const parked = isParked(it);
   return `<div class="row el${o.sub ? ' sub' : ''}${it.done ? ' done' : ''}${parked ? ' parked' : ''}${colCls(o.col)}" data-id="${it.id}"${it.lk ? ' data-lk="1"' : ''}${colVar(o.col)}>
     <div class="body" data-act="${o.sub ? 'menu' : 'tap'}" data-hold><div class="t">${esc(it.title || '(üres)')}${!o.sub && it.olk ? ' <span class="lkm">🔒</span>' : ''}</div>${dueLine(it)}${o.sub ? '' : expBtn(it, o.cc)}</div>
+    ${o.shop && o.sub && !o.sorting && !it.hidden ? `<button class="buyb${it.buy ? ' on' : ''}" data-act="${it.buy ? 'unbuy' : 'buy'}" title="${it.buy ? 'Megvan (vissza a helyére)' : 'Venni kell'}">${it.buy ? '☑' : '☐'}</button>` : ''}
     ${o.sorting && !it.done ? mvHtml(o, !parked) : ''}
   </div>`;
 }
@@ -652,6 +653,24 @@ async function elsHtml(list, o) {
   return h;
 }
 
+/** 🛒 „Most venni” keret: a bejelölt alsorok a bejelölés sorrendjében. */
+async function shopBoxHtml(p) {
+  const rows = (await openAll(await q(`SELECT ${ICOLS} FROM items WHERE page_id = ? AND buy > 0 AND parent_id IS NOT NULL ORDER BY buy, id`, [p.id])))
+    .filter(it => isEntry(it) && !it.hidden);
+  if (!rows.length) return '';
+  return `<div class="shopbox"><div class="shoph">🛒 Most venni <span class="cnt">(${rows.length})</span></div>
+    <div class="list">${rows.map(it => `<div class="row el sub shoprow" data-id="${it.id}"><div class="body" data-act="menu" data-hold><div class="t">${esc(it.title || '(üres)')}</div></div><button class="buyb on" data-act="unbuy" title="Megvan (vissza a helyére)">☑</button></div>`).join('')}</div></div>`;
+}
+/** Alsó sáv „↩ Visszavonás” gombbal (néhány másodpercig). */
+function showUndo(msg, fn, ms = 5000) {
+  let bar = document.getElementById('undobar');
+  if (!bar) { bar = document.createElement('div'); bar.id = 'undobar'; document.body.appendChild(bar); }
+  bar.innerHTML = `<span>${esc(msg)}</span><button>↩ Visszavonás</button>`;
+  bar.classList.add('show');
+  clearTimeout(showUndo._t);
+  showUndo._t = setTimeout(() => bar.classList.remove('show'), ms);
+  bar.querySelector('button').onclick = async () => { bar.classList.remove('show'); clearTimeout(showUndo._t); try { await fn(); } catch (e) { toast('❌ ' + errText(e)); } };
+}
 function splitItems(items, now = Date.now()) {
   const active = [], parked = [], done = [];
   for (const it of items) (it.done ? done : isParked(it, now) ? parked : active).push(it);
@@ -662,9 +681,12 @@ function splitItems(items, now = Date.now()) {
 
 const addBtns = (one, oneTitle) => `<button data-act="${one}" title="${oneTitle}">${one === 'addrow' ? '＋' : '📄'}</button>`;
 async function subsHtml(parent, sorting, col) {
-  const kids = await rowsOf(parent.id);
+  const pp = pageById(parent.page_id);
+  const shop = !!(pp && pp.shop);
+  // bevásárló listán a bejelölt („venni kell”) sorok a felső „Most venni” keretben vannak, a helyükön nem
+  const kids = (await rowsOf(parent.id)).filter(k => !(shop && k.buy && isEntry(k)));
   const { active, parked, done } = splitItems(kids);
-  const o = { sorting, sub: true, col };
+  const o = { sorting, sub: true, col, shop };
   const rest = [...parked, ...done];
   return `<div class="subs${colCls(col)}" data-parent="${parent.id}"${colVar(col)}>
     <div class="list" data-list="rows" data-parent="${parent.id}">${await elsHtml(active, o)}</div>
@@ -674,17 +696,18 @@ async function subsHtml(parent, sorting, col) {
 }
 
 async function renderPage(sec, p) {
-  if (isDirPage(p)) { sec.classList.remove('tlpage'); return renderDirPage(sec, p); }
+  if (isDirPage(p)) { sec.classList.remove('tlpage', 'gympage'); return renderDirPage(sec, p); }
   sec.classList.remove('dirpage');
   if (pageClosed(p)) {                     // zárt oldal PIN nélkül: csak a lakat
-    sec.classList.remove('sorting', 'pc', 'scrolled', 'tlpage');
+    sec.classList.remove('sorting', 'pc', 'scrolled', 'tlpage', 'gympage');
     sec.style.cssText = '';
     sec.innerHTML = `<div class="pglock"><div class="big">🔒</div><div>Ez az oldal zárolva van</div>
       <button class="pri" data-act="unlock">🔓 Feloldás</button></div>`;
     return;
   }
-  if (isTlPage(p)) return renderTlPage(sec, p);
-  sec.classList.remove('tlpage');
+  if (isTlPage(p)) { sec.classList.remove('gympage'); return renderTlPage(sec, p); }
+  if (isGymPage(p)) return renderGymPage(sec, p);
+  sec.classList.remove('tlpage', 'gympage');
   const sorting = sortMode.has(p.id);
   if (p.cmode === 'rnd') await assignColors(p.id);
   const items = await pageItems(p.id);
@@ -703,6 +726,7 @@ async function renderPage(sec, p) {
       <span class="fill"></span>
       <span class="switch${sorting ? ' on' : ''}" data-act="sort">↕ Rendezés: ${sorting ? 'BE' : 'KI'}</span></div>
     <div class="quick"><textarea rows="1" placeholder="Új bejegyzés…"></textarea><button data-act="quick" title="Bejegyzés">📄</button><button data-act="qnote" title="Jegyzet">📝</button><button data-act="qlink" title="Link">🔗</button><button data-act="qimg" title="Kép">🖼</button></div>
+    ${p.shop && !sorting ? await shopBoxHtml(p) : ''}
     <div class="list" data-list="items">${(await elsHtml(active, o)) || '<div class="empty">Még üres. Írj fent egy bejegyzést, vagy adj hozzá jegyzetet 📝, linket 🔗, képet 🖼.</div>'}</div>
     ${parked.length ? `<div class="sep">Kész ebben a körben (ismétlődő)</div><div class="list">${await elsHtml(parked, o)}</div>` : ''}
     ${done.length ? `<div class="sep">Kész <button class="ghost" data-act="cleardone" style="font-size:12px;padding:2px 6px;color:var(--txt3)">🗑 készek törlése</button></div><div class="list">${await elsHtml(done, o)}</div>` : ''}`;
@@ -1794,6 +1818,7 @@ function newMenu() {
   const p = pages[curIdx - 1];
   if (isDirPage(p)) { dirNewMenu(p); return; }
   if (isTlPage(p)) { newTlEvent(p).catch(e => toast('❌ ' + errText(e), 4000)); return; }
+  if (isGymPage(p)) { gymNewEx(p).catch(e => toast('❌ ' + errText(e), 4000)); return; }
   if (p) addChooser(p.id, null, 'end', false);
 }
 
@@ -1923,7 +1948,7 @@ function bindPager() {
   pager.addEventListener('pointerdown', e => {
     const b = e.target.closest('[data-hold]');
     if (!b || e.target.closest('.exp') || e.target.closest('.page.sorting')) return;   // rendezés közben nincs menü, csak húzás
-    const el = b.closest('[data-id],[data-fid],[data-dir]');
+    const el = b.closest('[data-id],[data-fid],[data-dir],[data-gid]');
     if (!el) return;
     endHold();
     const box = el;
@@ -1937,7 +1962,8 @@ function bindPager() {
       try {
         const pg = el.closest('.page');
         const fp = pg ? pageById(Number(pg.dataset.pid)) : null;
-        if (el.dataset.fid) await openFileMenu(fp, Number(el.dataset.fid));
+        if (el.dataset.gid) await openGymExMenu(fp, Number(el.dataset.gid));
+        else if (el.dataset.fid) await openFileMenu(fp, Number(el.dataset.fid));
         else if (el.dataset.dir != null) await openDirMenu(fp, el.dataset.dir);
         else await openMenu(Number(el.dataset.id));
       } catch (er) { toast('❌ ' + errText(er), 4000); }
@@ -2076,6 +2102,19 @@ function bindPager() {
           viewImages(imgs.map(x => x.getAttribute('src')), Math.max(0, imgs.indexOf(t)));
           break;
         }
+        case 'buy': {                            // 🛒 venni kell → fel a „Most venni” keretbe
+          await run('UPDATE items SET buy = ? WHERE id = ?', [Date.now(), id]);
+          await rerender();
+          break;
+        }
+        case 'unbuy': {                          // megvan → vissza a helyére (visszavonható)
+          const it = await getItem(id);
+          if (!it) break;
+          await run('UPDATE items SET buy = 0 WHERE id = ?', [id]);
+          await rerender();
+          showUndo(`✔ Megvan: ${it.title || ''}`, async () => { await run('UPDATE items SET buy = ? WHERE id = ?', [it.buy || Date.now(), id]); await rerenderPageById(it.page_id); });
+          break;
+        }
         case 'chk': {
           const it = await getItem(id);
           if (it) { await toggleDone(it); await rerenderPageById(it.page_id); }
@@ -2135,10 +2174,13 @@ function bindPager() {
           break;
         }
         case 'unlock': await unlockFlow(); break;
+        case 'gadd': case 'gopen': case 'gstat':
+          await gymClick(t.dataset.act, t, sec, pageById(pid));
+          break;
         case 'tlempty': case 'tlzpick': case 'tlbox': case 'tlgap': case 'tlz': case 'tlo': case 'tlqdate': case 'tladd': case 'tlstart': case 'tlend': case 'tljump': case 'tldate': case 'tlopen': case 'tlgrp':
           await tlClick(t.dataset.act, t, sec, pageById(pid));
           break;
-        case 'fexp': case 'fopen': case 'fview': case 'fsort': case 'fnewdir': case 'faddfile': case 'fmore': case 'ftag': case 'ftfilter': case 'ftsel': case 'ftclear':
+        case 'fexp': case 'fopen': case 'fview': case 'fsort': case 'fnewdir': case 'faddfile': case 'fmore': case 'fcols': case 'ftag': case 'ftfilter': case 'ftsel': case 'ftclear':
           await folderClick(t.dataset.act, t, sec, pageById(pid));
           break;
         case 'cleardone': {
@@ -2346,6 +2388,9 @@ async function ensureFolderTables() {
   if (!haveP2.includes('tlo')) await exec("ALTER TABLE pages ADD COLUMN tlo TEXT DEFAULT 'asc'");
   if (!haveP2.includes('tlz')) await exec("ALTER TABLE pages ADD COLUMN tlz TEXT DEFAULT 'full'");
   if (!haveP2.includes('tle')) await exec('ALTER TABLE pages ADD COLUMN tle INTEGER DEFAULT 0');   // v3.3: üres napok
+  if (!haveP2.includes('shop')) await exec('ALTER TABLE pages ADD COLUMN shop INTEGER DEFAULT 0');  // v3.8: bevásárló lista
+  if (!(await q('PRAGMA table_info(items)')).map(r => r[1]).includes('buy')) await exec('ALTER TABLE items ADD COLUMN buy INTEGER DEFAULT 0');  // bejelölés ideje
+  await ensureGymTables();
   const haveI = (await q('PRAGMA table_info(items)')).map(r => r[1]);
   if (!haveI.includes('tly')) await exec('ALTER TABLE items ADD COLUMN tly INTEGER');
   if (!haveI.includes('tlm')) await exec('ALTER TABLE items ADD COLUMN tlm INTEGER DEFAULT 0');
@@ -2358,7 +2403,9 @@ async function ensureFolderTables() {
   await exec(`CREATE TABLE IF NOT EXISTS fdirs (page_id INTEGER NOT NULL, rel TEXT NOT NULL, smode TEXT DEFAULT 'name',
     view TEXT DEFAULT 'list', sort REAL DEFAULT 0, PRIMARY KEY (page_id, rel))`);
   // v3.2: rendezés iránya (0: Név A→Z, Méret ↓ – a legnagyobb felül; 1: fordítva)
-  if (!(await q('PRAGMA table_info(fdirs)')).map(r => r[1]).includes('rev')) await exec('ALTER TABLE fdirs ADD COLUMN rev INTEGER DEFAULT 0');
+  const haveD = (await q('PRAGMA table_info(fdirs)')).map(r => r[1]);
+  if (!haveD.includes('rev')) await exec('ALTER TABLE fdirs ADD COLUMN rev INTEGER DEFAULT 0');
+  if (!haveD.includes('cols')) await exec('ALTER TABLE fdirs ADD COLUMN cols INTEGER DEFAULT 0');   // v3.8: bélyegkép oszlopok mappánként (0 = alapérték)
 }
 const fileObj = r => ({ id: r[0], page_id: r[1], rel: r[2], name: relBase(r[2]), size: Number(r[3]) || 0, mtime: Number(r[4]) || 0, sort: Number(r[5]) || 0,
   tags: parseTags(r[6]), gone: !!r[7], thumb: r[8] || '' });
@@ -2366,7 +2413,7 @@ const FCOLS = 'id, page_id, rel, size, mtime, sort, tags, gone, thumb';
 async function getFile(fid) { const r = await q(`SELECT ${FCOLS} FROM files WHERE id = ?`, [fid]); return r.length ? fileObj(r[0]) : null; }
 async function fdirMap(pid) {
   const m = new Map();
-  for (const [rel, smode, view, sort, rev] of await q('SELECT rel, smode, view, sort, rev FROM fdirs WHERE page_id = ?', [pid])) m.set(rel, { smode: smode || 'name', view: view || 'list', sort: Number(sort) || 0, rev: !!rev });
+  for (const [rel, smode, view, sort, rev, cols] of await q('SELECT rel, smode, view, sort, rev, cols FROM fdirs WHERE page_id = ?', [pid])) m.set(rel, { smode: smode || 'name', view: view || 'list', sort: Number(sort) || 0, rev: !!rev, cols: Number(cols) || 0 });
   return m;
 }
 const fdirOps = (pid, rel, obj) => [{ sql: 'INSERT OR IGNORE INTO fdirs (page_id, rel) VALUES (?, ?)', params: [pid, rel] },
@@ -2472,11 +2519,13 @@ function sortDirs(list, mode, fm, rev = false) {
 
 // ── megjelenítés ──
 /** Bélyegkép: élő fájlnál a natív oldal készíti (lusta betöltés), kivett fájlnál a korábban elkészült marad meg. */
-function thAttrs(p, f, big = false) {
+/** Bélyegképek egy sorban: a mappa saját beállítása, különben az alapérték (⚙️ → Mappák). */
+const colsOf = st => Math.max(1, Math.min(3, (st && st.cols) || num(S.fgrid_cols, 2)));
+function thAttrs(p, f, big = false, colsIn = 0) {
   const k = ftype(f.name);
   if (k !== 'img' && k !== 'vid') return '';
   if (f.gone) return f.thumb ? ` style="background-image:url(&quot;${esc(fileSrc(f.thumb))}&quot;)"` : '';
-  const cols = Math.max(1, Math.min(3, num(S.fgrid_cols, 2)));
+  const cols = colsIn || Math.max(1, Math.min(3, num(S.fgrid_cols, 2)));
   const sz = big ? (cols === 1 ? 720 : cols === 2 ? 420 : 256) : 192;   // nagyobb bélyegkép, ha kevesebb van egy sorban
   return ` data-th="${esc(absOf(p, f.rel))}" data-k="${k}" data-sz="${sz}"`;
 }
@@ -2496,10 +2545,10 @@ function fileRowHtml(p, f, showPath = false) {
     <div class="body"><div class="t fttl${fullTitles.has(f.id) ? ' full' : ''}">${f.gone ? '📴 ' : ''}${esc(f.name)}</div>
       <div class="sub">${path}${f.gone ? 'nincs a telefonon · ' : ''}${fmtSize(f.size)}${f.mtime ? ` · ${fmtDay(f.mtime)}` : ''}${tagsInline(f.tags)}</div></div></div>`;
 }
-function fileTileHtml(p, f) {
+function fileTileHtml(p, f, cols = 0) {
   const k = ftype(f.name);
   return `<div class="el ftile${goneAttr(f)}" data-fid="${f.id}" data-rel="${esc(f.rel)}" data-ft="${k}" data-act="fopen" data-hold>
-    <div class="fth big ${k}${thCls(f)}"${thAttrs(p, f, true)}>${ficon(f.name)}</div>
+    <div class="fth big ${k}${thCls(f)}"${thAttrs(p, f, true, cols)}>${ficon(f.name)}</div>
     <div class="fn fttl${fullTitles.has(f.id) ? ' full' : ''}">${f.gone ? '📴 ' : ''}${esc(f.name)}</div>${S.ftags_show === '0' ? '' : `<div class="ftline">${tagsInline(f.tags)}</div>`}</div>`;
 }
 /** A levágott (több soros) címek alá „▾ több” gomb – csak ahol tényleg nem fér ki. */
@@ -2530,7 +2579,8 @@ async function tagFilterHtml(p, fm, sorting) {
     const hit = rows.filter(f => [...st.sel].every(k => f.tags.some(t => t.toLowerCase() === k))).sort((a, b) => coll(a.name, b.name));
     const root = fm.get('') || { view: 'list' };
     const grid = root.view === 'grid' && !sorting;
-    res = `<div class="fthits">${hit.length} találat</div>${hit.length ? `<div class="${grid ? 'fgrid' : 'list flist'}">${hit.map(f => (grid ? fileTileHtml(p, f) : fileRowHtml(p, f, true))).join('')}</div>` : ''}`;
+    const nc = colsOf(root);
+    res = `<div class="fthits">${hit.length} találat</div>${hit.length ? `<div class="${grid ? 'fgrid' : 'list flist'}"${grid ? ` style="--fcols:${nc}"` : ''}>${hit.map(f => (grid ? fileTileHtml(p, f, nc) : fileRowHtml(p, f, true))).join('')}</div>` : ''}`;
   }
   return `<div class="ftbar">${chips}${st.sel.size ? '<button class="ftclr" data-act="ftclear">✕ Szűrés ki</button>' : ''}</div>${res}`;
 }
@@ -2540,7 +2590,9 @@ function ftbHtml(rel, st) {
   // az aktív Név / Méret gombra újra koppintva megfordul a sorrend; a felirat mindig a mostani állapotot mutatja
   const nl = on('name') ? (st.rev ? 'Név Z→A' : 'Név A→Z') : 'Név';
   const sl = on('size') ? (st.rev ? 'Méret ↑' : 'Méret ↓') : 'Méret';
-  return `<div class="ftb" data-fdir="${esc(rel)}"><span class="seg fvs">${b('fview', 'v', 'list', '☰')}${b('fview', 'v', 'grid', '▦')}</span>
+  const nc = colsOf(st);
+  const cb = n => `<button data-act="fcols" data-n="${n}"${st.view === 'grid' && nc === n ? ' class="on"' : ''} title="${n} bélyegkép egy sorban">${n}</button>`;
+  return `<div class="ftb" data-fdir="${esc(rel)}"><span class="seg fvs">${b('fview', 'v', 'list', '☰')}${cb(1)}${cb(2)}${cb(3)}</span>
     <span class="seg">${b('fsort', 'm', 'name', nl)}${b('fsort', 'm', 'size', sl)}${b('fsort', 'm', 'custom', 'Egyéni')}</span></div>`;
 }
 const dirCountText = (sc, depth) => {
@@ -2568,11 +2620,12 @@ async function folderBodyHtml(p, rel, fm, sorting, sc) {
       <div class="t">${open ? '📂' : '📁'} ${esc(d.name)}</div><div class="sub">${dirCountText(sub, depth + 1)}</div></div><span class="car">${open ? '▾' : '▸'}</span></div>
       ${open ? `<div class="fsub">${await folderBodyHtml(p, d.rel, fm, sorting, sub)}</div>` : ''}</div>`;
   }
-  const fh = files.map(f => (grid ? fileTileHtml(p, f) : fileRowHtml(p, f))).join('');
+  const nc = colsOf(st);
+  const fh = files.map(f => (grid ? fileTileHtml(p, f, nc) : fileRowHtml(p, f))).join('');
   const empty = !dirs.length && !files.length;
   return `${ftbHtml(rel, st)}
     ${dirs.length ? `<div class="list dlist" data-list="dirs" data-fdir="${esc(rel)}">${dh}</div>` : ''}
-    ${files.length ? `<div class="${grid ? 'fgrid' : 'list flist'}" data-list="files" data-fdir="${esc(rel)}">${fh}</div>` : ''}
+    ${files.length ? `<div class="${grid ? 'fgrid' : 'list flist'}" data-list="files" data-fdir="${esc(rel)}"${grid ? ` style="--fcols:${nc}"` : ''}>${fh}</div>` : ''}
     ${empty ? `<div class="empty">${rel ? 'Üres mappa.' : 'Még üres. Fájlt a ＋ Fájl gombbal, a telefon Megosztás menüjéből vagy a fájlkezelővel tehetsz ide.'}</div>` : ''}`;
 }
 
@@ -2658,6 +2711,7 @@ async function folderClick(act, t, sec, p) {
     }
     case 'fopen': await openFileEl(p, t.closest('[data-fid]')); break;
     case 'fview': await setFdir(p.id, t.closest('[data-fdir]').dataset.fdir, { view: t.dataset.v }); await rerender(); break;
+    case 'fcols': await setFdir(p.id, t.closest('[data-fdir]').dataset.fdir, { view: 'grid', cols: Number(t.dataset.n) }); await rerender(); break;
     case 'fsort': {
       const rel = t.closest('[data-fdir]').dataset.fdir;
       const st = (await fdirMap(p.id)).get(rel) || { smode: 'name', rev: false };
@@ -3615,6 +3669,247 @@ async function newTlEvent(p) {
   await addTlEvent(p, t.replace(/^\s*\n/, '').replace(/\s+$/, ''), v);
 }
 
+// ── 🏋 edzés oldal ────────────────────────────────────────────────────────────
+// Gyakorlatok (gym_ex) és sorozatok (gym_sets: nap, ismétlés, súly, szorzó ×1/×2). Megmozgatott súly = ismétlés × súly × szorzó.
+const isGymPage = p => !!p && p.ptype === 'gym';
+async function ensureGymTables() {
+  await exec(`CREATE TABLE IF NOT EXISTS gym_ex (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, name TEXT NOT NULL,
+    sort REAL DEFAULT 0, two INTEGER DEFAULT 0, l_sets INTEGER DEFAULT 1, l_reps INTEGER DEFAULT 10, l_kg REAL DEFAULT 0, created INTEGER)`);
+  await exec(`CREATE TABLE IF NOT EXISTS gym_sets (id INTEGER PRIMARY KEY AUTOINCREMENT, ex_id INTEGER NOT NULL, day INTEGER NOT NULL,
+    reps INTEGER NOT NULL, kg REAL DEFAULT 0, mult INTEGER DEFAULT 1, created INTEGER)`);
+  await exec('CREATE INDEX IF NOT EXISTS idx_gym_sets ON gym_sets(ex_id, day)');
+}
+const gnum = n => Math.round(Number(n) || 0).toLocaleString('hu-HU');
+const gkg = (kg, mult) => (mult > 1 ? `${mult}×${gnum(kg)} kg` : `${gnum(kg)} kg`);
+const gday = d => fmtTl(fromDayNum(d), true);
+const todayDn = () => dayNum(todayTl());
+const gexObj = r => ({ id: r[0], page_id: r[1], name: r[2], sort: Number(r[3]) || 0, two: !!r[4], l_sets: Number(r[5]) || 1, l_reps: Number(r[6]) || 10, l_kg: Number(r[7]) || 0 });
+const GEXCOLS = 'id, page_id, name, sort, two, l_sets, l_reps, l_kg';
+async function gymExList(pid) { return (await q(`SELECT ${GEXCOLS} FROM gym_ex WHERE page_id = ? ORDER BY sort, id`, [pid])).map(gexObj); }
+async function gymEx(id) { const r = await q(`SELECT ${GEXCOLS} FROM gym_ex WHERE id = ?`, [id]); return r.length ? gexObj(r[0]) : null; }
+/** Összesítés: sorozat, ismétlés, megmozgatott súly, edzésnapok; szűrhető gyakorlatra és napokra. */
+async function gymSum(where, params) {
+  const r = (await q(`SELECT COUNT(*), SUM(reps), SUM(reps * kg * mult), COUNT(DISTINCT day) FROM gym_sets s WHERE ${where}`, params))[0] || [];
+  return { sets: Number(r[0]) || 0, reps: Number(r[1]) || 0, kg: Number(r[2]) || 0, days: Number(r[3]) || 0 };
+}
+const gsumText = s => `${s.sets} sorozat · ${gnum(s.reps)} ismétlés · ${gnum(s.kg)} kg`;
+
+async function renderGymPage(sec, p) {
+  const keepTop = sec.scrollTop;
+  const pc = pageColor(p);
+  const exs = await gymExList(p.id);
+  const today = todayDn();
+  let cards = '';
+  for (const x of exs) {
+    const last = (await q('SELECT MAX(day) FROM gym_sets WHERE ex_id = ?', [x.id]))[0][0];
+    const s = last != null ? await gymSum('ex_id = ? AND day = ?', [x.id, last]) : null;
+    cards += `<div class="row el gex" data-gid="${x.id}" data-act="gopen" data-hold><div class="body">
+      <div class="t">${esc(x.name)}${x.two ? ' <small class="g2">×2</small>' : ''}${last === today ? ' <small class="gtoday">✔ ma</small>' : ''}</div>
+      <div class="sub">${s ? `Utoljára: ${esc(gday(last))} · ${gsumText(s)}` : 'Még nincs rögzített edzés'}</div></div><span class="car">›</span></div>`;
+  }
+  const t = await gymSum('day = ? AND ex_id IN (SELECT id FROM gym_ex WHERE page_id = ?)', [today, p.id]);
+  sec.classList.remove('dirpage', 'tlpage', 'sorting');
+  sec.classList.add('gympage');
+  sec.classList.toggle('pc', !!pc);
+  sec.style.cssText = pc ? `--pc:${pc};--pcink:${inkFor(pc)}` : '';
+  sec.innerHTML = `<div class="ph"${pc ? ` style="border-bottom:3px solid ${pc}"` : ''}>
+      <button class="upb" data-act="top" title="Az oldal tetejére">⬆</button><span class="fpath">🏋 ${esc(p.name)}</span><span class="fill"></span>
+      <button class="gstatb" data-act="gstat">📊 Statisztika</button></div>
+    <div class="quick gq"><textarea rows="1" placeholder="Új gyakorlat (pl. Fekvenyomás)…"></textarea><button data-act="gadd" title="Hozzáadás">➕</button></div>
+    ${t.sets ? `<div class="gtodayl">Ma: ${gsumText(t)}</div>` : ''}
+    <div class="list">${cards || '<div class="empty">Még nincs gyakorlat. Írd be fent a nevét (pl. Fekvenyomás), és ➕. Utána a gyakorlatra koppintva rögzítheted a sorozatokat.</div>'}</div>`;
+  sec.scrollTop = keepTop;
+  sec.classList.toggle('scrolled', sec.scrollTop > 250);
+}
+
+async function gymAddEx(p, name) {
+  const n = String(name || '').replace(/\s+/g, ' ').trim();
+  if (!n) return;
+  const mx = num(await qVal('SELECT MAX(sort) FROM gym_ex WHERE page_id = ?', [p.id]), 0);
+  await run('INSERT INTO gym_ex (page_id, name, sort, created) VALUES (?, ?, ?, ?)', [p.id, n, mx + 1, Date.now()]);
+  await rerenderPageById(p.id);
+}
+async function gymNewEx(p) {
+  const n = await askText('🏋 Új gyakorlat', { placeholder: 'pl. Fekvenyomás' });
+  if (n) await gymAddEx(p, n);
+}
+async function gymClick(act, t, sec, p) {
+  if (!p) return;
+  switch (act) {
+    case 'gadd': {
+      const ta = sec.querySelector('.gq textarea');
+      const v = ta.value.trim();
+      if (!v) { ta.focus(); break; }
+      ta.value = '';
+      await gymAddEx(p, v);
+      break;
+    }
+    case 'gopen': await gymLogger(p, Number(t.closest('[data-gid]').dataset.gid)); break;
+    case 'gstat': await gymStats(p); break;
+    default:
+  }
+}
+async function openGymExMenu(p, id) {
+  const x = await gymEx(id);
+  if (!x) return;
+  const m = modal(`🏋 ${esc(x.name)}`, `<div class="menu">${mbtn('go', '📋', 'Rögzítés / előzmények')}${mbtn('gr', '✏', 'Átnevezés')}
+    ${mbtn('gu', '⬆', 'Feljebb')}${mbtn('gd', '⬇', 'Lejjebb')}${mbtn('gx', '🗑', 'Törlés', 'az összes sorozatával együtt')}</div>`, { ok: true });
+  m.el.querySelector('.md').classList.add('menusheet');
+  m.el.addEventListener('click', async e => {
+    const b = e.target.closest('.menu [data-act]');
+    if (!b) return;
+    try {
+      switch (b.dataset.act) {
+        case 'go': await m.close(); await gymLogger(p, id); break;
+        case 'gr': {
+          await m.close();
+          const n = await askText('✏ Gyakorlat átnevezése', { value: x.name });
+          if (n && n.trim()) await run('UPDATE gym_ex SET name = ? WHERE id = ?', [n.replace(/\s+/g, ' ').trim(), id]);
+          await rerenderPageById(p.id);
+          break;
+        }
+        case 'gu': case 'gd': {
+          await m.close();
+          const list = await gymExList(p.id);
+          const i = list.findIndex(e2 => e2.id === id);
+          const j = i + (b.dataset.act === 'gu' ? -1 : 1);
+          if (i < 0 || j < 0 || j >= list.length) break;
+          [list[i], list[j]] = [list[j], list[i]];
+          await batch(list.map((e2, k) => ({ sql: 'UPDATE gym_ex SET sort = ? WHERE id = ?', params: [k + 1, e2.id] })));
+          await rerenderPageById(p.id);
+          break;
+        }
+        case 'gx': {
+          const s = await gymSum('ex_id = ?', [id]);
+          if (!confirm(`Törlöd a(z) „${x.name}” gyakorlatot${s.sets ? ` és az összes (${s.sets}) sorozatát` : ''}? Nem vonható vissza.`)) break;
+          await m.close();
+          await batch([{ sql: 'DELETE FROM gym_sets WHERE ex_id = ?', params: [id] }, { sql: 'DELETE FROM gym_ex WHERE id = ?', params: [id] }]);
+          await rerenderPageById(p.id);
+          toast('🗑 Gyakorlat törölve');
+          break;
+        }
+        default:
+      }
+    } catch (er) { toast('❌ ' + errText(er), 4000); }
+  });
+}
+
+/** Rögzítő: dátum, sorozat / ismétlés / súly léptetők, két kézi ×2, a nap sorozatai, előzmények, a gyakorlat statisztikája. */
+async function gymLogger(p, id) {
+  const x = await gymEx(id);
+  if (!x) return;
+  const st = { day: todayDn(), sets: x.l_sets, reps: x.l_reps, kg: x.l_kg, two: x.two };
+  const m = modal(`🏋 ${esc(x.name)}`, '<div class="glog" data-glog></div>', { full: true, ok: true, onClose: () => rerenderPageById(p.id) });
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const draw = async () => {
+    const sets = await q('SELECT id, reps, kg, mult FROM gym_sets WHERE ex_id = ? AND day = ? ORDER BY id', [id, st.day]);
+    const daySum = await gymSum('ex_id = ? AND day = ?', [id, st.day]);
+    const hist = await q('SELECT day, COUNT(*), SUM(reps), SUM(reps * kg * mult), MAX(kg * mult) FROM gym_sets WHERE ex_id = ? GROUP BY day ORDER BY day DESC LIMIT 60', [id]);
+    const td = todayDn();
+    const per = [['Ezen a héten', td - ((new Date(td * 86400000).getUTCDay() + 6) % 7)], ['Ebben a hónapban', dayNum({ ...todayTl(), tld: 1 })], ['Ebben az évben', dayNum({ tly: todayTl().tly, tlm: 1, tld: 1 })], ['Összesen', -1e9]];
+    let stats = '';
+    for (const [lab, from] of per) { const s = await gymSum('ex_id = ? AND day >= ?', [id, from]); stats += `<tr><td>${lab}</td><td>${s.sets}</td><td>${gnum(s.reps)}</td><td>${gnum(s.kg)}</td><td>${s.days}</td></tr>`; }
+    const rec = (await q('SELECT MAX(kg * mult), MAX(reps) FROM gym_sets WHERE ex_id = ?', [id]))[0] || [];
+    const kgTxt = st.two ? `2×${gnum(st.kg)} kg` : `${gnum(st.kg)} kg`;
+    mq(m, '[data-glog]').innerHTML = `
+      <div class="hrow gtop"><button data-g="date">📅 ${esc(gday(st.day))}${st.day === td ? ' (ma)' : ''} ▾</button>
+        <label class="g2l"><input type="checkbox" data-g="two"${st.two ? ' checked' : ''}> Két kézi (×2)</label></div>
+      <div class="gstep"><span class="gl">Sorozat</span><button data-g="s" data-d="-1">−</button><span class="gv">${st.sets}</span><button data-g="s" data-d="1">＋</button></div>
+      <div class="gstep"><span class="gl">Ismétlés</span><button data-g="r" data-d="-1">−</button><span class="gv">${st.reps}</span><button data-g="r" data-d="1">＋</button></div>
+      <div class="gstep kg"><span class="gl">Súly${st.two ? ' (kezenként)' : ''}</span><button data-g="k" data-d="-5">−5</button><button data-g="k" data-d="-1">−1</button><span class="gv">${gnum(st.kg)} kg</span><button data-g="k" data-d="1">＋1</button><button data-g="k" data-d="5">＋5</button></div>
+      <button class="pri gaddb" data-g="add">✔ Hozzáadás: ${st.sets} × ${st.reps} × ${kgTxt}</button>
+      <h4>${st.day === td ? 'Mai sorozatok' : `Sorozatok – ${esc(gday(st.day))}`}</h4>
+      <div class="gsets">${sets.length ? sets.map((s, i) => `<div class="gset"><span>${i + 1}.</span><span class="gsx">${s[1]} × ${gkg(s[2], s[3])}</span><span class="gsk">${gnum(s[1] * s[2] * s[3])} kg</span><button data-g="del" data-sid="${s[0]}" title="Törlés">🗑</button></div>`).join('')
+        : '<p class="hint">Még nincs sorozat ezen a napon.</p>'}</div>
+      ${daySum.sets ? `<div class="gsum">Összesen: ${gsumText(daySum)}</div>` : ''}
+      <h4>📊 Statisztika – ${esc(x.name)}</h4>
+      <table class="gtab"><tr><th></th><th>Sorozat</th><th>Ismétlés</th><th>kg</th><th>Nap</th></tr>${stats}</table>
+      ${rec[0] != null ? `<p class="hint">Rekord: legnagyobb súly ${gnum(rec[0])} kg · legtöbb ismétlés egy sorozatban ${gnum(rec[1])}</p>` : ''}
+      <h4>Előzmények</h4>
+      <div class="ghist">${hist.length ? hist.map(h => `<button class="gh${h[0] === st.day ? ' on' : ''}" data-g="day" data-day="${h[0]}"><b>${esc(gday(h[0]))}</b> · ${h[1]} sorozat · ${gnum(h[2])} ismétlés · ${gnum(h[3])} kg</button>`).join('')
+        : '<p class="hint">Még nincs előzmény.</p>'}</div>`;
+  };
+  await draw();
+  m.el.addEventListener('click', async e => {
+    const b = e.target.closest('[data-g]');
+    if (!b || b.matches('input')) return;
+    try {
+      switch (b.dataset.g) {
+        case 's': st.sets = clamp(st.sets + Number(b.dataset.d), 1, 20); break;
+        case 'r': st.reps = clamp(st.reps + Number(b.dataset.d), 1, 500); break;
+        case 'k': st.kg = clamp(st.kg + Number(b.dataset.d), 0, 999); break;
+        case 'date': { const v = await tlPicker(fromDayNum(st.day), '📅 Az edzés napja'); if (v) { const n = dayNum({ tly: v.tly, tlm: v.tlm || 1, tld: v.tld || 1 }); if (n != null) st.day = n; } break; }
+        case 'day': st.day = Number(b.dataset.day); break;
+        case 'add': {
+          const now = Date.now();
+          const ops = [];
+          for (let i = 0; i < st.sets; i++) ops.push({ sql: 'INSERT INTO gym_sets (ex_id, day, reps, kg, mult, created) VALUES (?, ?, ?, ?, ?, ?)', params: [id, st.day, st.reps, st.kg, st.two ? 2 : 1, now + i] });
+          ops.push({ sql: 'UPDATE gym_ex SET l_sets = ?, l_reps = ?, l_kg = ?, two = ? WHERE id = ?', params: [st.sets, st.reps, st.kg, st.two ? 1 : 0, id] });
+          await batch(ops);
+          toast(`✔ ${st.sets} sorozat hozzáadva`, 1500);
+          break;
+        }
+        case 'del': {
+          const sid = Number(b.dataset.sid);
+          const r = (await q('SELECT ex_id, day, reps, kg, mult, created FROM gym_sets WHERE id = ?', [sid]))[0];
+          await run('DELETE FROM gym_sets WHERE id = ?', [sid]);
+          if (r) showUndo('🗑 Sorozat törölve', async () => { await run('INSERT INTO gym_sets (ex_id, day, reps, kg, mult, created) VALUES (?, ?, ?, ?, ?, ?)', r); await draw(); });
+          break;
+        }
+        default: return;
+      }
+      await draw();
+    } catch (er) { toast('❌ ' + errText(er), 4000); }
+  });
+  m.el.addEventListener('change', async e => {
+    if (e.target.matches('[data-g=two]')) { st.two = e.target.checked; await run('UPDATE gym_ex SET two = ? WHERE id = ?', [st.two ? 1 : 0, id]); await draw(); }
+  });
+}
+
+/** Az oldal statisztikája: időszak (hét / hónap / év / összes), gyakorlatonként és összesen; havi oszlopok az utolsó 12 hónapra. */
+async function gymStats(p) {
+  const st = { per: 'month', metric: 'kg' };
+  const m = modal(`📊 Statisztika – ${esc(p.name)}`, '<div data-gst></div>', { full: true, ok: true });
+  const draw = async () => {
+    const td = todayDn();
+    const tt = todayTl();
+    const from = st.per === 'week' ? td - ((new Date(td * 86400000).getUTCDay() + 6) % 7)
+      : st.per === 'month' ? dayNum({ ...tt, tld: 1 }) : st.per === 'year' ? dayNum({ tly: tt.tly, tlm: 1, tld: 1 }) : -1e9;
+    const exs = await gymExList(p.id);
+    const rows = [];
+    for (const x of exs) rows.push({ x, s: await gymSum('ex_id = ? AND day >= ?', [x.id, from]), rec: (await q('SELECT MAX(kg * mult) FROM gym_sets WHERE ex_id = ?', [x.id]))[0][0] });
+    rows.sort((a, b) => b.s.kg - a.s.kg || b.s.reps - a.s.reps);
+    const tot = await gymSum('day >= ? AND ex_id IN (SELECT id FROM gym_ex WHERE page_id = ?)', [from, p.id]);
+    // havi oszlopok
+    const months = [];
+    for (let k = 11; k >= 0; k--) {
+      let y = tt.tly, mo = tt.tlm - k;
+      while (mo < 1) { mo += 12; y--; }
+      const a = dayNum({ tly: y, tlm: mo, tld: 1 }), b2 = a + daysIn(y, mo) - 1;
+      months.push({ lab: `${MON_SH[mo - 1]}`, y, s: await gymSum('day >= ? AND day <= ? AND ex_id IN (SELECT id FROM gym_ex WHERE page_id = ?)', [a, b2, p.id]) });
+    }
+    const val = s => (st.metric === 'kg' ? s.kg : st.metric === 'reps' ? s.reps : s.sets);
+    const mx = Math.max(1, ...months.map(x => val(x.s)));
+    const pb = (k, l) => `<button data-per="${k}"${st.per === k ? ' class="on"' : ''}>${l}</button>`;
+    const mb = (k, l) => `<button data-met="${k}"${st.metric === k ? ' class="on"' : ''}>${l}</button>`;
+    mq(m, '[data-gst]').innerHTML = `
+      <div class="seg gseg">${pb('week', 'Hét')}${pb('month', 'Hónap')}${pb('year', 'Év')}${pb('all', 'Összes')}</div>
+      <div class="gtot"><div><b>${tot.sets}</b><small>sorozat</small></div><div><b>${gnum(tot.reps)}</b><small>ismétlés</small></div><div><b>${gnum(tot.kg)}</b><small>kg</small></div><div><b>${tot.days}</b><small>edzésnap</small></div></div>
+      <table class="gtab"><tr><th>Gyakorlat</th><th>Sor.</th><th>Ism.</th><th>kg</th><th>Rekord</th></tr>
+        ${rows.map(r => `<tr><td>${esc(r.x.name)}</td><td>${r.s.sets}</td><td>${gnum(r.s.reps)}</td><td>${gnum(r.s.kg)}</td><td>${r.rec != null ? gnum(r.rec) + ' kg' : '–'}</td></tr>`).join('')}</table>
+      <h4>Az utolsó 12 hónap</h4>
+      <div class="seg gseg">${mb('kg', 'kg')}${mb('reps', 'Ismétlés')}${mb('sets', 'Sorozat')}</div>
+      <div class="gbars">${months.map(x => `<div class="gbar"><span class="gbl">${x.lab}</span><span class="gbt"><span style="width:${(val(x.s) / mx) * 100}%"></span></span><span class="gbv">${gnum(val(x.s))}</span></div>`).join('')}</div>`;
+  };
+  await draw();
+  m.el.addEventListener('click', async e => {
+    const b = e.target.closest('[data-per],[data-met]');
+    if (!b) return;
+    if (b.dataset.per) st.per = b.dataset.per; else st.metric = b.dataset.met;
+    await draw();
+  });
+}
+
 // ── beállítások ───────────────────────────────────────────────────────────────
 const SET_TABS = [['gen', '⏰ Általános'], ['look', '🖥 Megjelenés'], ['pages', '📑 Oldalak'], ['tl', '⏳ Idővonal'], ['dir', '📁 Mappák'], ['safe', '🔒 Zár, mentés']];
 let settingsTab = 'gen';
@@ -3651,7 +3946,7 @@ async function openSettings() {
       <div class="fld"><label>Fájlnév sorai – lista nézet</label><div class="hrow stp"><button data-step="fl_list" data-d="-1" data-min="1" data-max="5">−</button><span class="stv" data-stv="fl_list">${esc(S.fl_list)}</span><button data-step="fl_list" data-d="1" data-min="1" data-max="5">＋</button></div></div>
       <div class="fld"><label>Fájlnév sorai – bélyegkép nézet</label><div class="hrow stp"><button data-step="fl_grid" data-d="-1" data-min="1" data-max="5">−</button><span class="stv" data-stv="fl_grid">${esc(S.fl_grid)}</span><button data-step="fl_grid" data-d="1" data-min="1" data-max="5">＋</button></div></div>
       <p class="hint">A hosszabb név levágódik, alatta „▾ több” – arra koppintva lenyílik a teljes név.</p>
-      <div class="fld"><label>Bélyegképek egy sorban</label><div class="hrow">${[1, 2, 3].map(n => `<button data-fcols="${n}"${String(n) === String(S.fgrid_cols) ? ' class="pri"' : ''}>${n}</button>`).join('')}</div></div>
+      <div class="fld"><label>Bélyegképek egy sorban – alapérték (mappánként a gombsor 1 | 2 | 3 gombjával is állítható)</label><div class="hrow">${[1, 2, 3].map(n => `<button data-fcols="${n}"${String(n) === String(S.fgrid_cols) ? ' class="pri"' : ''}>${n}</button>`).join('')}</div></div>
       <div class="fld"><label>Címkék a fájlok alatt</label><div class="hrow"><button data-ftshow="1"${S.ftags_show !== '0' ? ' class="pri"' : ''}>Be</button><button data-ftshow="0"${S.ftags_show === '0' ? ' class="pri"' : ''}>Ki</button></div></div>
       <div class="fld"><label>Címkék betűmérete (px)</label><div class="hrow stp"><button data-step="tag_fs" data-d="-1" data-min="9" data-max="20">−</button><span class="stv" data-stv="tag_fs">${esc(S.tag_fs)}</span><button data-step="tag_fs" data-d="1" data-min="9" data-max="20">＋</button></div></div>
       <div class="fld"><label>🌙 Címke betűszíne – éjszakai</label><div class="hrow"><input data-f="tag_fg_n" value="${esc(S.tag_fg_n)}" placeholder="#9ecbff" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tag_fg_n) || 'transparent')};pointer-events:none"></span><button data-savehex="tag_fg_n">✔ Alkalmaz</button></div></div>
@@ -3693,7 +3988,7 @@ async function openSettings() {
   showTab(settingsTab);
   const f = k => mq(m, `[data-f=${k}]`);
   const drawPages = () => {
-    mq(m, '[data-plist]').innerHTML = pages.map((p, i) => `<div class="pi" data-pid="${p.id}" style="${pgStyle(p)}"><span class="pn">${esc(pageLabel(p))}${isDirPage(p) ? ' <small class="pdir">📁 mappa</small>' : isTlPage(p) ? ' <small class="pdir">⏳ idővonal</small>' : ''}</span>
+    mq(m, '[data-plist]').innerHTML = pages.map((p, i) => `<div class="pi" data-pid="${p.id}" style="${pgStyle(p)}"><span class="pn">${esc(pageLabel(p))}${isDirPage(p) ? ' <small class="pdir">📁 mappa</small>' : isTlPage(p) ? ' <small class="pdir">⏳ idővonal</small>' : isGymPage(p) ? ' <small class="pdir">🏋 edzés</small>' : p.shop ? ' <small class="pdir">🛒 bevásárló</small>' : ''}</span>
       <button data-pa="up"${i === 0 ? ' disabled' : ''}>▲</button><button data-pa="dn"${i === pages.length - 1 ? ' disabled' : ''}>▼</button>
       <button data-pa="ren">✏</button><button data-pa="del">🗑</button></div>`).join('');
   };
@@ -3778,6 +4073,14 @@ async function openSettings() {
           }
           case 'ren': await editPage(p); break;
           case 'del': {
+            if (isGymPage(p)) {
+              const n = num(await qVal('SELECT COUNT(*) FROM gym_ex WHERE page_id = ?', [p.id]), 0);
+              if (!confirm(`Törlöd a(z) „${p.name}” edzés oldalt${n ? ` a ${n} gyakorlattal és az összes sorozatukkal` : ''}? Nem vonható vissza.`)) return;
+              await batch([{ sql: 'DELETE FROM gym_sets WHERE ex_id IN (SELECT id FROM gym_ex WHERE page_id = ?)', params: [p.id] },
+                { sql: 'DELETE FROM gym_ex WHERE page_id = ?', params: [p.id] }, { sql: 'DELETE FROM pages WHERE id = ?', params: [p.id] }]);
+              toast('🗑 Oldal törölve');
+              break;
+            }
             if (isDirPage(p)) {
               if (!(await deleteDirPage(p))) return;
               toast('🗑 Oldal törölve');
@@ -3823,7 +4126,8 @@ function editPage(p) {
     let bd = p ? p.bd : '', fg = p ? p.fg : '';
     const isDir = isDirPage(p);
     // típusválasztás: új oldalnál, vagy üres jegyzetoldalnál (mappás oldalból már nem lehet jegyzetoldal)
-    const canType = !p || (!isDir && !num(await qVal('SELECT COUNT(*) FROM items WHERE page_id = ?', [p.id]), 0));
+    const canType = !p || (!isDir && !num(await qVal('SELECT COUNT(*) FROM items WHERE page_id = ?', [p.id]), 0)
+      && !num(await qVal('SELECT COUNT(*) FROM gym_ex WHERE page_id = ?', [p.id]), 0));
     const m = modal(p ? '✏ Oldal szerkesztése' : '➕ Új oldal', `
       <div class="fld"><label>Ikon</label><div class="hrow"><input data-f="icon" value="${esc(p ? p.icon : '')}" maxlength="8" style="width:80px;font-size:22px;text-align:center"><span class="hint">Válassz lent, vagy írd be a billentyűzet emoji gombjával</span></div></div>
       <div class="iconpick">${ICONS.map(ic => `<button data-ic="${esc(ic)}">${esc(ic)}</button>`).join('')}</div>
@@ -3831,10 +4135,14 @@ function editPage(p) {
       ${canType ? `<div class="fld"><label>Az oldal típusa</label>
         <label class="rad"><input type="radio" name="ptype" value=""${isDir || isTlPage(p) ? '' : ' checked'}> 📝 Jegyzetoldal <span class="hint">(bejegyzések, jegyzetek, linkek, képek)</span></label>
         <label class="rad"><input type="radio" name="ptype" value="tl"${isTlPage(p) ? ' checked' : ''}> ⏳ Idővonal <span class="hint">(dátumos események időrendben: történelem, napló…)</span></label>
+        <label class="rad"><input type="radio" name="ptype" value="gym"${isGymPage(p) ? ' checked' : ''}> 🏋 Edzés <span class="hint">(gyakorlatok, sorozat / ismétlés / súly, statisztika)</span></label>
         <label class="rad"><input type="radio" name="ptype" value="dir"${isDir ? ' checked' : ''}> 📁 Mappa <span class="hint">(fájlok a telefonon: videók, fotók, dokumentumok…)</span></label>
         <p class="hint">Mappánál a telefonon a Norbi/Jegyzet mappában létrejön egy ugyanilyen nevű mappa (ha már van ilyen, azt használja). Almappák és fájlok az appban vagy a fájlkezelővel is hozzáadhatók.</p></div>`
     : isDir ? `<p class="hint">📁 Mappás oldal – a mappa a telefonon: Norbi/Jegyzet/${esc(p.dir)}. Átnevezéskor a mappa is átnevez.</p>`
-    : isTlPage(p) ? '<p class="hint">⏳ Idővonalas oldal (dátumos események időrendben).</p>' : ''}
+    : isTlPage(p) ? '<p class="hint">⏳ Idővonalas oldal (dátumos események időrendben).</p>'
+    : isGymPage(p) ? '<p class="hint">🏋 Edzés oldal (gyakorlatok és sorozatok).</p>' : ''}
+      ${!p || (!isDir && !isTlPage(p) && !isGymPage(p)) ? `<div class="fld"><label><input type="checkbox" data-f="shop"${p && p.shop ? ' checked' : ''}> 🛒 Bevásárló lista</label>
+        <p class="hint">Jegyzetoldalon: az alsorok végén pipa; a bejelöltek felkerülnek a „🛒 Most venni” keretbe, levételkor vissza a helyükre.</p></div>` : ''}
       <div class="lbl">Szín (keret és betű) – az oldal minden gombja és eleme ezt kapja („🎨 Oldal” módban)</div><div data-sw></div>
       ${p && !isDir ? `<div class="fld" style="margin-top:12px"><label><input type="checkbox" data-f="plk"${p.plk ? ' checked' : ''}> 🔒 Az egész oldal zárolása (PIN)</label>
         <p class="hint">PIN nélkül az oldal neve látszik a lapválasztóban (🔒 jellel), de a tartalma helyett csak egy lakat. Minden szöveg és kép titkosítva lesz. Az időzített bejegyzések címe a ⏰ oldalon és az értesítésben ilyenkor is látszik.</p></div>` : ''}
@@ -3875,7 +4183,10 @@ function editPage(p) {
       const rt = m.el.querySelector('input[name=ptype]:checked');
       const wantDir = rt ? rt.value === 'dir' : isDir;
       const wantTl = rt ? rt.value === 'tl' : isTlPage(p);
-      const ptype = wantDir ? 'dir' : wantTl ? 'tl' : '';
+      const wantGym = rt ? rt.value === 'gym' : isGymPage(p);
+      const ptype = wantDir ? 'dir' : wantTl ? 'tl' : wantGym ? 'gym' : '';
+      const shopEl = m.el.querySelector('[data-f=shop]');
+      const shop = !ptype && shopEl && shopEl.checked ? 1 : 0;
       let dir = '';
       if (wantDir) {
         dir = dirNameFor(name, p ? p.id : null);
@@ -3885,8 +4196,8 @@ function editPage(p) {
         } catch (e) { toast('❌ ' + errText(e), 4000); return; }
       }
       if (p) {
-        await run('UPDATE pages SET name = ?, icon = ?, fg = ?, bd = ?, updated = ?, ptype = ?, dir = ? WHERE id = ?',
-          [name, icon, safeColor(fg), safeColor(bd), now, ptype, dir, p.id]);
+        await run('UPDATE pages SET name = ?, icon = ?, fg = ?, bd = ?, updated = ?, ptype = ?, dir = ?, shop = ? WHERE id = ?',
+          [name, icon, safeColor(fg), safeColor(bd), now, ptype, dir, shop, p.id]);
         if (wantDir && p.plk) await run('UPDATE pages SET plk = 0 WHERE id = ?', [p.id]);
         const pl = mq(m, '[data-f=plk]');
         if (pl && !wantDir) {
@@ -3896,8 +4207,8 @@ function editPage(p) {
       }
       else {
         const mx = num(await qVal('SELECT MAX(sort) FROM pages'), 0);
-        await run('INSERT INTO pages (name, icon, sort, locked, created, updated, fg, bd, ptype, dir) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?)',
-          [name, icon, mx + 1, now, now, safeColor(fg), safeColor(bd), ptype, dir]);
+        await run('INSERT INTO pages (name, icon, sort, locked, created, updated, fg, bd, ptype, dir, shop) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)',
+          [name, icon, mx + 1, now, now, safeColor(fg), safeColor(bd), ptype, dir, shop]);
       }
       m.close();
     };

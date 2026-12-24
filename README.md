@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v3.7)
+# Norbi-Jegyzet (Android, v3.8)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -95,12 +95,26 @@ Egy oldal jegyzetek helyett **mappa** is lehet (pl. Videók, Fotók, Office). Be
 - A címkék és az egyéni sorrend az appon belüli átnevezésnél és áthelyezésnél megmaradnak (a fájlkezelővel átnevezett fájl újként jelenik meg).
 - **Kivett fájlok (v3.0):** ha a fájlkezelővel kiveszel egy fájlt (pl. helyhiány miatt PC-re mented), az app nem felejti el: halványan, 📴 jellel a listában marad a nevével, címkéivel és bélyegképével („nincs a telefonon”). Ha később ugyanezzel a névvel visszamásolod – akár másik mappába –, magától újra élő lesz a címkéivel együtt. Koppintásra csak jelzi, hogy nincs a telefonon; hosszú nyomásra: 🏷 Címkék, ✏ Átnevezés (csak a bejegyzés), ⇄ Áthelyezés (másik mappa listájába), 🗑 Elfelejtés. Ha egy egész almappa tűnik el, a fájljai kivettként a felette lévő mappába kerülnek.
 - **Rendezés iránya (v3.2):** az aktív Név / Méret gombra újra koppintva megfordul a sorrend. A felirat a mostani állapotot mutatja: **Név A→Z / Z→A**, **Méret ↓** (a legnagyobb felül) / **Méret ↑** (a legkisebb felül). Mappánként megjegyzi.
-- **Bélyegképek egy sorban (v3.3):** ⚙️ → Megjelenés → Mappás oldalak: 1 / 2 / 3 (alapból 2). A Lista / Bélyegkép váltó ikon (☰ / ▦), így a gombsor minden szinten egy sorban marad.
+- **Bélyegképek egy sorban (v3.8):** a mappa gombsorában ☰ (lista) | 1 | 2 | 3 – egy koppintással állítható, mappánként megjegyzi. Az alapérték: ⚙️ → 📁 Mappák (alapból 2). A bélyegképeket méretenként csak egyszer készíti el.
 - **Hosszú fájlnevek (v3.2):** ⚙️ → Megjelenés → „Fájlnév sorai” (lista és bélyegkép külön, 1–5, − / ＋). A hosszabb név levágódik, alatta **▾ több** – koppintásra lenyílik a teljes név (▴ kevesebb: vissza). A „több” nem nyitja meg a fájlt.
 - **🏷 Címkék gomb (v3.2)** a mappás oldal tetején: megnyitja a címkesort (minden címke a darabszámmal). Egy vagy több címkére koppintva csak azok a fájlok látszanak (az összes almappából, a kivettek is), amelyeken mindegyik kiválasztott címke rajta van; **✕ Szűrés ki**: vissza a mappákhoz.
 - **Egyszavas címkék:** szóközzel vagy vesszővel elválasztva több címke lesz belőle (pl. „tenger, nyár” → #tenger #nyár); a kis- és nagybetű nem számít.
 - **Címkék a fájlok alatt:** listában a méret és a dátum mellett (legfeljebb 3, a többi „+N”), bélyegképnél egy kis sorban – a sor nem lesz tőle magasabb. Kikapcsolható (⚙️ → Megjelenés). A címkék betűszíne és háttérszíne a nappali és az éjszakai módhoz külön állítható hexa kóddal (a háttér üresen: nincs háttér), a betűméret − / ＋ gombokkal.
 - Az appon belüli **🗑 Törlés végleges**: a fájl és minden adata (név, címkék, bélyegkép) törlődik.
+
+## 🛒 Bevásárló lista (v3.8)
+Jegyzetoldalon bekapcsolható: ⚙️ → 📑 Oldalak → ✏ → **🛒 Bevásárló lista**. Ilyenkor minden alsor végén egy ☐ jelölő van.
+- Bejelölve a sor felkerül az oldal tetején lévő **🛒 Most venni (N)** keretbe (a bejelölés sorrendjében), a saját helyéről addig eltűnik.
+- A boltban a ☑-ra koppintva a sor visszamegy a helyére; alul pár másodpercig **↩ Visszavonás**. Ha minden megvan, a keret eltűnik.
+- A jelölés megmarad az app bezárása után is.
+
+## 🏋 Edzés (v3.8)
+Új oldaltípus: ⚙️ → 📑 Oldalak → ➕ Új oldal → **🏋 Edzés**.
+- Felül „Új gyakorlat…” mező + ➕ (vagy a jobb alsó ＋). A gyakorlatok kártyáin az utolsó edzés összesítése látszik; felül a mai összesítés.
+- A gyakorlatra koppintva a **rögzítő**: 📅 nap (alapból a mai), **Sorozat** − / ＋, **Ismétlés** − / ＋, **Súly** −5 | −1 | ＋1 | ＋5 (0 kg = súly nélkül), **Két kézi (×2)** – ilyenkor a súly kezenként értendő, a statisztikában duplán számít. **✔ Hozzáadás** a beállított számú sorozatot egyszerre veszi fel. Az utolsó beállítást gyakorlatonként megjegyzi.
+- Alatta a nap sorozatai (🗑 törlés, visszavonható), a gyakorlat statisztikája (hét / hónap / év / összes, rekord) és az előzmények naponként (koppintásra az a nap nyílik meg).
+- **📊 Statisztika** (a fejlécben): időszak (Hét / Hónap / Év / Összes), összesen sorozat, ismétlés, megmozgatott súly (ismétlés × súly × szorzó), edzésnapok; gyakorlatonként rekorddal; az utolsó 12 hónap oszlopai (kg / ismétlés / sorozat).
+- Hosszú nyomás egy gyakorlaton: átnevezés, feljebb / lejjebb, törlés (az összes sorozatával).
 
 ## ⏳ Idővonal (v3.0)
 Harmadik oldaltípus: ⚙️ → 📑 Oldalak → ➕ Új oldal → **Az oldal típusa: ⏳ Idővonal** (pl. Történelem, Napló). Üres oldal is átállítható.

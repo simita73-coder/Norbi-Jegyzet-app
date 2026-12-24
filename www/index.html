@@ -417,6 +417,61 @@ label.rad{display:block;margin:6px 0}
 .stabs button{padding:9px 4px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stabs button.on{background:var(--accent2);border-color:var(--accent);font-weight:700}
 .stabs + .sec{border-top:none;margin-top:0;padding-top:0}
+/* v3.8 – bevásárló lista, edzés */
+.row:has(> .buyb){align-items:center;padding-top:3px;padding-bottom:3px}
+.buyb{flex:0 0 auto;width:40px;height:36px;padding:0;font-size:24px;line-height:1;background:transparent;border:none;align-self:center;color:var(--txt2)}
+.buyb.on{color:var(--accent)}
+.shopbox{margin:0 0 12px;padding:8px;border:2px solid var(--pc,var(--accent));border-radius:var(--r2);background:var(--bg2)}
+.shoph{font-weight:700;font-size:16px;margin:2px 4px 8px}
+.shoph .cnt{color:var(--txt2);font-weight:400}
+.shopbox .list{gap:6px}
+#undobar{position:fixed;left:12px;right:12px;bottom:calc(96px + var(--safe-bot));z-index:60;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--bg3);border:1px solid var(--accent);box-shadow:0 4px 16px #0008;transform:translateY(30px);opacity:0;pointer-events:none;transition:all .2s}
+#undobar.show{transform:none;opacity:1;pointer-events:auto}
+#undobar span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#undobar button{width:auto;padding:7px 12px;white-space:nowrap}
+.ftb .fvs button{min-width:30px}
+.gstatb{padding:5px 10px;font-size:13px;white-space:nowrap}
+.gex{align-items:center}
+.gex .t{font-size:17px}
+.gex .car{color:var(--txt2);font-size:22px;padding:0 4px}
+.g2{color:var(--txt2);font-weight:400}
+.gtoday{color:#43a047;font-weight:600}
+.gtodayl{margin:-2px 2px 10px;font-size:14px;color:var(--txt2)}
+.glog h4{margin:16px 0 6px}
+.gtop{justify-content:space-between;align-items:center;margin-bottom:10px}
+.gtop button{width:auto}
+.g2l{display:flex;align-items:center;gap:6px;font-size:15px}
+.gstep{display:flex;align-items:center;gap:8px;margin:8px 0}
+.gstep .gl{flex:0 0 92px;font-size:15px;color:var(--txt2)}
+.gstep button{width:52px;height:48px;padding:0;font-size:22px}
+.gstep.kg button{width:46px;font-size:16px}
+.gstep .gv{min-width:56px;text-align:center;font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+.gstep.kg .gv{min-width:70px;font-size:20px}
+.gaddb{width:100%;padding:14px;font-size:17px;margin-top:6px}
+.gset{display:flex;align-items:center;gap:10px;padding:6px 8px;border-bottom:1px solid var(--border)}
+.gset .gsx{flex:1;font-weight:600}
+.gset .gsk{color:var(--txt2);font-size:13px}
+.gset button{width:36px;height:36px;padding:0;background:transparent;border:none;font-size:16px}
+.gsum{margin-top:8px;font-weight:600}
+.gtab{width:100%;border-collapse:collapse;font-size:14px}
+.gtab th,.gtab td{padding:6px 4px;text-align:right;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums}
+.gtab th:first-child,.gtab td:first-child{text-align:left}
+.gtab th{color:var(--txt2);font-weight:600}
+.ghist{display:flex;flex-direction:column;gap:6px}
+.gh{text-align:left;padding:8px 10px;font-size:14px}
+.gh.on{border-color:var(--accent);background:var(--accent2)}
+.gseg{margin:4px 0 12px}
+.gseg button{padding:7px 12px}
+.gtot{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:14px}
+.gtot div{background:var(--bg3);border-radius:10px;padding:8px 4px;text-align:center}
+.gtot b{display:block;font-size:18px}
+.gtot small{color:var(--txt2)}
+.gbars{display:flex;flex-direction:column;gap:5px}
+.gbar{display:flex;align-items:center;gap:8px;font-size:13px}
+.gbl{flex:0 0 44px;color:var(--txt2)}
+.gbt{flex:1;height:14px;background:var(--bg3);border-radius:7px;overflow:hidden}
+.gbt span{display:block;height:100%;background:var(--pc,var(--accent));border-radius:7px}
+.gbv{flex:0 0 70px;text-align:right;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
