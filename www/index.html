@@ -472,6 +472,14 @@ label.rad{display:block;margin:6px 0}
 .gbt{flex:1;height:14px;background:var(--bg3);border-radius:7px;overflow:hidden}
 .gbt span{display:block;height:100%;background:var(--pc,var(--accent));border-radius:7px}
 .gbv{flex:0 0 70px;text-align:right;font-variant-numeric:tabular-nums}
+/* v3.9 – edzés: rácsba rendezett léptetők (a számok egy oszlopban) */
+.ggrid{display:grid;grid-template-columns:minmax(54px,auto) repeat(3,1fr) minmax(52px,auto) repeat(3,1fr);gap:8px 5px;align-items:center;margin:6px 0 4px}
+.ggrid .gl{font-size:14px;color:var(--txt2);line-height:1.15}
+.ggrid .gl small{display:block;font-size:11px}
+.ggrid button{height:46px;padding:0;font-size:22px;min-width:0}
+.ggrid button.k{font-size:14px}
+.ggrid .gv{text-align:center;font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+.ggrid i{display:block}
 </style>
 </head>
 <body>

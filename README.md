@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v3.8)
+# Norbi-Jegyzet (Android, v3.9)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -107,11 +107,12 @@ Jegyzetoldalon bekapcsolható: ⚙️ → 📑 Oldalak → ✏ → **🛒 Bevás
 - Bejelölve a sor felkerül az oldal tetején lévő **🛒 Most venni (N)** keretbe (a bejelölés sorrendjében), a saját helyéről addig eltűnik.
 - A boltban a ☑-ra koppintva a sor visszamegy a helyére; alul pár másodpercig **↩ Visszavonás**. Ha minden megvan, a keret eltűnik.
 - A jelölés megmarad az app bezárása után is.
+- **↕ Rendezés: BE** mellett a „Most venni” keret sorai is húzással átrendezhetők (pl. fontossági sorrendbe).
 
 ## 🏋 Edzés (v3.8)
 Új oldaltípus: ⚙️ → 📑 Oldalak → ➕ Új oldal → **🏋 Edzés**.
 - Felül „Új gyakorlat…” mező + ➕ (vagy a jobb alsó ＋). A gyakorlatok kártyáin az utolsó edzés összesítése látszik; felül a mai összesítés.
-- A gyakorlatra koppintva a **rögzítő**: 📅 nap (alapból a mai), **Sorozat** − / ＋, **Ismétlés** − / ＋, **Súly** −5 | −1 | ＋1 | ＋5 (0 kg = súly nélkül), **Két kézi (×2)** – ilyenkor a súly kezenként értendő, a statisztikában duplán számít. **✔ Hozzáadás** a beállított számú sorozatot egyszerre veszi fel. Az utolsó beállítást gyakorlatonként megjegyzi.
+- A gyakorlatra koppintva a **rögzítő**: 📅 nap (alapból a mai), **Sorozat** − / ＋, **Ismétlés** − / ＋, **Súly (kg)** −10 | −5 | −1 | ＋1 | ＋5 | ＋10 (0 = súly nélkül), **Két kézi (×2)** – ilyenkor a súly kezenként értendő, a statisztikában duplán számít. **✔ Hozzáadás** a beállított számú sorozatot egyszerre veszi fel. Az utolsó beállítást gyakorlatonként megjegyzi.
 - Alatta a nap sorozatai (🗑 törlés, visszavonható), a gyakorlat statisztikája (hét / hónap / év / összes, rekord) és az előzmények naponként (koppintásra az a nap nyílik meg).
 - **📊 Statisztika** (a fejlécben): időszak (Hét / Hónap / Év / Összes), összesen sorozat, ismétlés, megmozgatott súly (ismétlés × súly × szorzó), edzésnapok; gyakorlatonként rekorddal; az utolsó 12 hónap oszlopai (kg / ismétlés / sorozat).
 - Hosszú nyomás egy gyakorlaton: átnevezés, feljebb / lejjebb, törlés (az összes sorozatával).

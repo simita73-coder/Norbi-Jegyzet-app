@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '3.8';
+const VERSION = '3.9';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -59,7 +59,8 @@ const normHex = v => {
   if (/^[0-9a-f]{3}$/.test(h)) h = h.split('').map(c => c + c).join('');
   return /^[0-9a-f]{6}$/.test(h) ? '#' + h : '';
 };
-const ICONS = ('✅ 📝 🛒 🗂 🎂 ⏰ 📅 📞 📱 💻 🖥 💳 💰 🧾 🏦 🏠 🔑 🚗 🚚 ⛽ 🛠 🔧 ⚡ 💡 🔥 💧 🩺 💊 🏥 🦷 👓 🍎 🍞 🥛 🍳 ☕ 🎁 🎉 ❤️ 👨‍👩‍👧 👶 🐶 🐱 🌱 🌳 ✈️ 🏖 🗺 📷 🖼 🎵 🎬 📚 🎓 💼 📦 📄 📁 🔗 🌐 ⭐ ❗ ❓ 🔒 🏆 🎯 🧠 ⚙️ 🧹 👕 🎮')
+const ICONS = ('✅ 📝 🛒 🗂 🎂 ⏰ 📅 📞 📱 💻 🖥 💳 💰 🧾 🏦 🏠 🔑 🚗 🚚 ⛽ 🛠 🔧 ⚡ 💡 🔥 💧 🩺 💊 🏥 🦷 👓 🍎 🍞 🥛 🍳 ☕ 🎁 🎉 ❤️ 👨‍👩‍👧 👶 🐶 🐱 🌱 🌳 ✈️ 🏖 🗺 📷 🖼 🎵 🎬 📚 🎓 💼 📦 📄 📁 🔗 🌐 ⭐ ❗ ❓ 🔒 🏆 🎯 🧠 ⚙️ 🧹 👕 🎮 ' +
+  '🏋️ 💪 🏃 🚴 🧘 🏊 ⚽ 🥊 🤸 🏅 ⏱ 🥗 🍽 🥩 🍕 🍺 🍷 🧃 🍫 🍰 🥦 🍌 🧀 🥚 🧴 🧻 🧼 🛁 🛏 🪴 🔨 🪛 🧰 🚿 💤 😴 😀 😢 ⚠️ ✔️ ❌ 🔴 🟠 🟢 🔵 🟣 ⚫ 📌 📍 🏷 🗓 📆 ⏳ 🕰 📜 🏛 ⚔️ 🌍 🌙 ☀️ ❄️ 🌧 🎄 🎅 🕯 💍 💌 👪 👴 👵 🧒 🐾 🐴 🐟 🐦 🚜 🛻 🚛 🛣 🅿️ 🧳 🏕 ⛺ 🏔 🎣 🎨 🎸 🎤 🎧 📺 📻 🎲 🧩 ♟ 📖 ✏️ 🖊 📐 🧮 🔬 🔭 🧪 🧬 💾 🖨 📡 🔋 🔌 🧲 🤖 👾 🎰 🎟 🧧 💵 💶 📈 📉 🏪 🏭 ⛪ 🏰 🗽 🗼')
   .split(' ').filter(Boolean);
 
 const ICOLS = 'id, page_id, title, note, links, images, enc, due_at, lead_min, renotify_min, recur, recur_n, anchor_day, ' +
@@ -654,12 +655,12 @@ async function elsHtml(list, o) {
 }
 
 /** 🛒 „Most venni” keret: a bejelölt alsorok a bejelölés sorrendjében. */
-async function shopBoxHtml(p) {
+async function shopBoxHtml(p, sorting = false) {
   const rows = (await openAll(await q(`SELECT ${ICOLS} FROM items WHERE page_id = ? AND buy > 0 AND parent_id IS NOT NULL ORDER BY buy, id`, [p.id])))
     .filter(it => isEntry(it) && !it.hidden);
   if (!rows.length) return '';
   return `<div class="shopbox"><div class="shoph">🛒 Most venni <span class="cnt">(${rows.length})</span></div>
-    <div class="list">${rows.map(it => `<div class="row el sub shoprow" data-id="${it.id}"><div class="body" data-act="menu" data-hold><div class="t">${esc(it.title || '(üres)')}</div></div><button class="buyb on" data-act="unbuy" title="Megvan (vissza a helyére)">☑</button></div>`).join('')}</div></div>`;
+    <div class="list" data-list="shop">${rows.map(it => `<div class="row el sub shoprow" data-id="${it.id}"><div class="body" data-act="menu" data-hold><div class="t">${esc(it.title || '(üres)')}</div></div>${sorting ? '' : '<button class="buyb on" data-act="unbuy" title="Megvan (vissza a helyére)">☑</button>'}</div>`).join('')}</div></div>`;
 }
 /** Alsó sáv „↩ Visszavonás” gombbal (néhány másodpercig). */
 function showUndo(msg, fn, ms = 5000) {
@@ -726,7 +727,7 @@ async function renderPage(sec, p) {
       <span class="fill"></span>
       <span class="switch${sorting ? ' on' : ''}" data-act="sort">↕ Rendezés: ${sorting ? 'BE' : 'KI'}</span></div>
     <div class="quick"><textarea rows="1" placeholder="Új bejegyzés…"></textarea><button data-act="quick" title="Bejegyzés">📄</button><button data-act="qnote" title="Jegyzet">📝</button><button data-act="qlink" title="Link">🔗</button><button data-act="qimg" title="Kép">🖼</button></div>
-    ${p.shop && !sorting ? await shopBoxHtml(p) : ''}
+    ${p.shop ? await shopBoxHtml(p, sorting) : ''}
     <div class="list" data-list="items">${(await elsHtml(active, o)) || '<div class="empty">Még üres. Írj fent egy bejegyzést, vagy adj hozzá jegyzetet 📝, linket 🔗, képet 🖼.</div>'}</div>
     ${parked.length ? `<div class="sep">Kész ebben a körben (ismétlődő)</div><div class="list">${await elsHtml(parked, o)}</div>` : ''}
     ${done.length ? `<div class="sep">Kész <button class="ghost" data-act="cleardone" style="font-size:12px;padding:2px 6px;color:var(--txt3)">🗑 készek törlése</button></div><div class="list">${await elsHtml(done, o)}</div>` : ''}`;
@@ -1989,6 +1990,13 @@ function bindPager() {
     suppressClick = { t: Date.now(), el: d.unit };
     if (apply && d.to !== d.from) {
       if (d.list.dataset.list === 'files' || d.list.dataset.list === 'dirs') await persistFolderOrder(d.sec, d.list, d.from, d.to);
+      else if (d.list.dataset.list === 'shop') {         // 🛒 „Most venni”: a sorrendet a bejelölési idő sorrendje adja
+        const ids = listIds(d.list);
+        const [x] = ids.splice(d.from, 1);
+        ids.splice(d.to, 0, x);
+        const base = Date.now() - ids.length * 1000;
+        await batch(ids.map((id, i) => ({ sql: 'UPDATE items SET buy = ? WHERE id = ?', params: [base + i * 1000, id] })));
+      }
       else {
         const ids = listIds(d.list);
         const [x] = ids.splice(d.from, 1);
@@ -3814,9 +3822,11 @@ async function gymLogger(p, id) {
     mq(m, '[data-glog]').innerHTML = `
       <div class="hrow gtop"><button data-g="date">📅 ${esc(gday(st.day))}${st.day === td ? ' (ma)' : ''} ▾</button>
         <label class="g2l"><input type="checkbox" data-g="two"${st.two ? ' checked' : ''}> Két kézi (×2)</label></div>
-      <div class="gstep"><span class="gl">Sorozat</span><button data-g="s" data-d="-1">−</button><span class="gv">${st.sets}</span><button data-g="s" data-d="1">＋</button></div>
-      <div class="gstep"><span class="gl">Ismétlés</span><button data-g="r" data-d="-1">−</button><span class="gv">${st.reps}</span><button data-g="r" data-d="1">＋</button></div>
-      <div class="gstep kg"><span class="gl">Súly${st.two ? ' (kezenként)' : ''}</span><button data-g="k" data-d="-5">−5</button><button data-g="k" data-d="-1">−1</button><span class="gv">${gnum(st.kg)} kg</span><button data-g="k" data-d="1">＋1</button><button data-g="k" data-d="5">＋5</button></div>
+      <div class="ggrid">
+        <span class="gl">Sorozat</span><i></i><i></i><button data-g="s" data-d="-1">−</button><span class="gv">${st.sets}</span><button data-g="s" data-d="1">＋</button><i></i><i></i>
+        <span class="gl">Ismétlés</span><i></i><i></i><button data-g="r" data-d="-1">−</button><span class="gv">${st.reps}</span><button data-g="r" data-d="1">＋</button><i></i><i></i>
+        <span class="gl">Súly (kg)${st.two ? '<small>kezenként</small>' : ''}</span><button class="k" data-g="k" data-d="-10">−10</button><button class="k" data-g="k" data-d="-5">−5</button><button class="k" data-g="k" data-d="-1">−1</button><span class="gv">${gnum(st.kg)}</span><button class="k" data-g="k" data-d="1">＋1</button><button class="k" data-g="k" data-d="5">＋5</button><button class="k" data-g="k" data-d="10">＋10</button>
+      </div>
       <button class="pri gaddb" data-g="add">✔ Hozzáadás: ${st.sets} × ${st.reps} × ${kgTxt}</button>
       <h4>${st.day === td ? 'Mai sorozatok' : `Sorozatok – ${esc(gday(st.day))}`}</h4>
       <div class="gsets">${sets.length ? sets.map((s, i) => `<div class="gset"><span>${i + 1}.</span><span class="gsx">${s[1]} × ${gkg(s[2], s[3])}</span><span class="gsk">${gnum(s[1] * s[2] * s[3])} kg</span><button data-g="del" data-sid="${s[0]}" title="Törlés">🗑</button></div>`).join('')
