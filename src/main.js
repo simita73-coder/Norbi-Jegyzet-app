@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '3.9';
+const VERSION = '4.0';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -64,7 +64,7 @@ const ICONS = ('✅ 📝 🛒 🗂 🎂 ⏰ 📅 📞 📱 💻 🖥 💳 💰 �
   .split(' ').filter(Boolean);
 
 const ICOLS = 'id, page_id, title, note, links, images, enc, due_at, lead_min, renotify_min, recur, recur_n, anchor_day, ' +
-  'done, done_at, parked_until, sort, created, updated, parent_id, kind, shown, fg, bd, lk, olk, voice, tly, tlm, tld, tlc, buy';
+  'done, done_at, parked_until, sort, created, updated, parent_id, kind, shown, fg, bd, lk, olk, voice, tly, tlm, tld, tlc, buy, tey, tem, ted';
 
 // ── hangfelvételek (Norbi/Jegyzet/Hangok) ──────────────────────────────────────
 const AUDIO_EXT = ['m4a', 'mp3', 'wav', 'ogg', 'oga', 'opus', 'aac', 'amr', '3gp', 'flac', 'webm', 'mp4'];
@@ -292,21 +292,22 @@ async function setS(obj) {
   await batch(Object.entries(obj).map(([k, v]) => ({ sql: 'INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)', params: [k, String(v)] })));
 }
 async function loadPages() {
-  pages = (await q('SELECT id, name, icon, sort, fg, bd, cmode, plk, ptype, dir, tlo, tlz, tle, shop FROM pages ORDER BY sort, id'))
+  pages = (await q('SELECT id, name, icon, sort, fg, bd, cmode, plk, ptype, dir, tlo, tlz, tle, shop, tlw FROM pages ORDER BY sort, id'))
     .map(r => ({ id: r[0], name: r[1], icon: r[2] || '', sort: r[3], fg: r[4] || '', bd: r[5] || '', cmode: r[6] || '', plk: !!r[7], ptype: r[8] || '', dir: r[9] || '',
-      tlo: r[10] || 'asc', tlz: r[11] || 'full', tle: r[12] ? 1 : 0, shop: r[13] ? 1 : 0 }));
+      tlo: r[10] || 'asc', tlz: r[11] || 'full', tle: r[12] ? 1 : 0, shop: r[13] ? 1 : 0, tlw: r[14] ? 1 : 0 }));
 }
 
 function rowToItem(r) {
   const [id, page_id, title, note, links, images, enc, due_at, lead_min, renotify_min, recur, recur_n, anchor_day,
-    done, done_at, parked_until, sort, created, updated, parent_id, kind, , fg, bd, lk, olk, voice, tly, tlm, tld, tlc, buy] = r;
+    done, done_at, parked_until, sort, created, updated, parent_id, kind, , fg, bd, lk, olk, voice, tly, tlm, tld, tlc, buy, tey, tem, ted] = r;
   let L = [], I = [];
   try { L = JSON.parse(links || '[]'); } catch { L = []; }
   try { I = JSON.parse(images || '[]'); } catch { I = []; }
   return { id, page_id, title: title || '', note: note || '', links: normLinks(L), images: Array.isArray(I) ? I : [], enc: enc || '', due: due_at || null,
     lead_min, renotify_min, recur: recur || '', recur_n: recur_n || 1, anchor_day, done: !!done, done_at, parked_until, sort: sort || 0,
     created, updated, parent_id: parent_id || null, kind: kind || '', fg: fg || '', bd: bd || '', lk: !!lk, olk: !!olk, voice: voice || '',
-    tly: tly == null ? null : Number(tly), tlm: Number(tlm) || 0, tld: Number(tld) || 0, tlc: tlc || '', buy: Number(buy) || 0 };
+    tly: tly == null ? null : Number(tly), tlm: Number(tlm) || 0, tld: Number(tld) || 0, tlc: tlc || '', buy: Number(buy) || 0,
+    tey: tey == null ? null : Number(tey), tem: Number(tem) || 0, ted: Number(ted) || 0 };
 }
 const normLinks = L => (Array.isArray(L) ? L : []).map(l => (typeof l === 'string' ? { url: l, name: '' } : { url: l.url || '', name: l.name || '' })).filter(l => l.url);
 
@@ -1259,7 +1260,7 @@ async function openMenu(id, { onClosed = null } = {}) {
   }
   items.push(btn('del', '🗑', 'Törlés'));
   if (tlTop) {
-    items.push(btn('tldate', '📅', 'Dátum', it.tly != null ? esc(fmtTl(it)) : 'nincs megadva'));
+    items.push(btn('tldate', '📅', 'Dátum', it.tly != null ? esc(fmtTlR(it)) : 'nincs megadva'));
     items.push(btn('tlcol', '🎨', 'Jelölés', TL_MARKS[it.tlc] ? `${TL_MARKS[it.tlc].dot} ${TL_MARKS[it.tlc].name}` : 'nincs'));
   }
   if (entry && !tlTop) {
@@ -2185,7 +2186,7 @@ function bindPager() {
         case 'gadd': case 'gopen': case 'gstat':
           await gymClick(t.dataset.act, t, sec, pageById(pid));
           break;
-        case 'tlempty': case 'tlzpick': case 'tlbox': case 'tlgap': case 'tlz': case 'tlo': case 'tlqdate': case 'tladd': case 'tlstart': case 'tlend': case 'tljump': case 'tldate': case 'tlopen': case 'tlgrp':
+        case 'tlempty': case 'tlbr': case 'tlzpick': case 'tlbox': case 'tlgap': case 'tlz': case 'tlo': case 'tlqdate': case 'tladd': case 'tlstart': case 'tlend': case 'tljump': case 'tldate': case 'tlopen': case 'tlgrp':
           await tlClick(t.dataset.act, t, sec, pageById(pid));
           break;
         case 'fexp': case 'fopen': case 'fview': case 'fsort': case 'fnewdir': case 'faddfile': case 'fmore': case 'fcols': case 'ftag': case 'ftfilter': case 'ftsel': case 'ftclear':
@@ -2272,7 +2273,7 @@ async function openSearch() {
   const res = mq(m, '[data-res]');
   const icon = x => (x.f ? ficon(x.f.rel) : isEntry(x.it) ? (x.it.parent_id ? '▫️' : '📄') : EL[x.it.kind].icon);
   const whereOf = x => (x.f ? `${x.f.gone ? '📴 nincs a telefonon · ' : ''}${esc(pageLabel(x.p))}${relParent(x.f.rel) ? ' › ' + relParent(x.f.rel).split('/').map(esc).join(' › ') : ''}`
-    : `${esc(pageLabel(x.p))}${x.par ? ` › ${esc(x.par.title || '(üres)')}` : ''}${isTlPage(x.p) && !x.par && x.it.tly != null ? ` · 📅 ${esc(fmtTl(x.it))}` : ''}${x.it.done ? ' · kész' : ''}`);
+    : `${esc(pageLabel(x.p))}${x.par ? ` › ${esc(x.par.title || '(üres)')}` : ''}${isTlPage(x.p) && !x.par && x.it.tly != null ? ` · 📅 ${esc(fmtTlR(x.it))}` : ''}${x.it.done ? ' · kész' : ''}`);
   let found = [];
   const draw = () => {
     const qs = inp.value.trim();
@@ -2397,6 +2398,7 @@ async function ensureFolderTables() {
   if (!haveP2.includes('tlz')) await exec("ALTER TABLE pages ADD COLUMN tlz TEXT DEFAULT 'full'");
   if (!haveP2.includes('tle')) await exec('ALTER TABLE pages ADD COLUMN tle INTEGER DEFAULT 0');   // v3.3: üres napok
   if (!haveP2.includes('shop')) await exec('ALTER TABLE pages ADD COLUMN shop INTEGER DEFAULT 0');  // v3.8: bevásárló lista
+  if (!haveP2.includes('tlw')) await exec('ALTER TABLE pages ADD COLUMN tlw INTEGER DEFAULT 0');    // v4.0: idővonal – sortörés
   if (!(await q('PRAGMA table_info(items)')).map(r => r[1]).includes('buy')) await exec('ALTER TABLE items ADD COLUMN buy INTEGER DEFAULT 0');  // bejelölés ideje
   await ensureGymTables();
   const haveI = (await q('PRAGMA table_info(items)')).map(r => r[1]);
@@ -2404,6 +2406,9 @@ async function ensureFolderTables() {
   if (!haveI.includes('tlm')) await exec('ALTER TABLE items ADD COLUMN tlm INTEGER DEFAULT 0');
   if (!haveI.includes('tld')) await exec('ALTER TABLE items ADD COLUMN tld INTEGER DEFAULT 0');
   if (!haveI.includes('tlc')) await exec("ALTER TABLE items ADD COLUMN tlc TEXT DEFAULT ''");
+  if (!haveI.includes('tey')) await exec('ALTER TABLE items ADD COLUMN tey INTEGER');           // v4.0: vége dátum (év, hónap, nap)
+  if (!haveI.includes('tem')) await exec('ALTER TABLE items ADD COLUMN tem INTEGER DEFAULT 0');
+  if (!haveI.includes('ted')) await exec('ALTER TABLE items ADD COLUMN ted INTEGER DEFAULT 0');
   // v3.0: kivett fájlok (gone = 1: nincs a telefonon, de a neve, címkéi, bélyegképe megmarad)
   const haveF = (await q('PRAGMA table_info(files)')).map(r => r[1]);
   if (!haveF.includes('gone')) await exec('ALTER TABLE files ADD COLUMN gone INTEGER DEFAULT 0');
@@ -3149,6 +3154,37 @@ function fmtTl(it, short = false, wd = true) {
   const w = wd ? wdOf(it) : '';
   return (short ? `${y}.${z2(it.tlm)}.${z2(it.tld)}.` : `${y}. ${MON_SH[it.tlm - 1]} ${it.tld}.`) + (w ? ` ${w}` : '');
 }
+/** A vége dátum (ha van) a fmtTl-nek megfelelő alakban. */
+const tlEnd = it => (it && it.tey != null ? { tly: it.tey, tlm: it.tem || 0, tld: it.ted || 0 } : null);
+/** Dátum, és ha van, a vége is: „1879.03.14. – 1955.04.18.” */
+function fmtTlR(it, short = false, wd = true) { const a = fmtTl(it, short, wd), e = tlEnd(it); return a && e ? `${a} – ${fmtTl(e, short, wd)}` : a; }
+/** Két dátum összevetése a közös pontosságig (ha az egyiknél csak év van, csak az évet nézi). */
+function tlCmp(a, b) {
+  if (a.tly !== b.tly) return a.tly - b.tly;
+  if (!a.tlm || !b.tlm) return 0;
+  if (a.tlm !== b.tlm) return a.tlm - b.tlm;
+  if (!a.tld || !b.tld) return 0;
+  return a.tld - b.tld;
+}
+/** Az eltelt idő: „76 év 1 hónap”, „3 hónap 12 nap”, „12 nap” (csak évnél: „76 év”). */
+function tlDur(a, b) {
+  if (!a || !b || a.tly == null || b.tly == null) return '';
+  const ay = a.tly < 0 ? a.tly + 1 : a.tly, by = b.tly < 0 ? b.tly + 1 : b.tly;     // nincs 0. év
+  if (!a.tlm || !b.tlm) { const y = by - ay; return y > 0 ? `${y} év` : ''; }
+  let y = by - ay, mo = b.tlm - a.tlm, d = 0;
+  const days = !!(a.tld && b.tld);
+  if (days) {
+    d = b.tld - a.tld;
+    if (d < 0) { mo--; const pm = b.tlm === 1 ? 12 : b.tlm - 1; let py = b.tlm === 1 ? b.tly - 1 : b.tly; if (py === 0) py = -1; d += daysIn(py, pm); }
+  }
+  if (mo < 0) { y--; mo += 12; }
+  if (y < 0) return '';
+  const parts = [];
+  if (y) parts.push(`${y} év`);
+  if (mo) parts.push(`${mo} hónap`);
+  if (d && !y) parts.push(`${d} nap`);
+  return parts.join(' ');
+}
 const todayTl = () => { const d = new Date(); return { tly: d.getFullYear(), tlm: d.getMonth() + 1, tld: d.getDate() }; };
 /** Napok száma (proleptikus Gergely-naptár; i. e. 1 = csillagászati 0. év, szökőév). */
 function daysIn(y, m) {
@@ -3157,7 +3193,10 @@ function daysIn(y, m) {
   const leap = (ay % 4 === 0 && ay % 100 !== 0) || ay % 400 === 0;
   return [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
 }
-async function setTl(id, v) { await run('UPDATE items SET tly = ?, tlm = ?, tld = ? WHERE id = ?', [v.tly, v.tlm || 0, v.tld || 0, id]); }
+async function setTl(id, v) {
+  await run('UPDATE items SET tly = ?, tlm = ?, tld = ?, tey = ?, tem = ?, ted = ? WHERE id = ?',
+    [v.tly, v.tlm || 0, v.tld || 0, v.tey != null ? v.tey : null, v.tey != null ? v.tem || 0 : 0, v.tey != null ? v.ted || 0 : 0, id]);
+}
 async function setTodayIfNone(id) { const t = todayTl(); await run('UPDATE items SET tly = ?, tlm = ?, tld = ? WHERE id = ? AND tly IS NULL', [t.tly, t.tlm, t.tld, id]); }
 const tlBoxOpen = new Set();      // teljes magasságra nyitott keretek: `${pid}|${kulcs}`
 const tlBoxShut = new Set();      // üres napok mellett (amikor minden keret nyitva van) kézzel becsukott keretek
@@ -3167,47 +3206,68 @@ const tlQuick = new Map();        // oldalanként a gyorsbevitel dátuma (alapb�
 const tlOpened = new Set();       // az első megjelenítéskor (régi felül) a legaljára, a legfrissebbekhez görget
 
 // ── dátumállító: minden évszám-számjegy ▲▼ (körbeforog), hónap és nap ▲▼ (üres állással), i. sz. / i. e. ──
+// v4.0: „▶ Kezdete | ⏹ Vége” kapcsoló – a vége dátum (pl. halál, egy háború vége) nem kötelező.
 function tlPicker(init, title, { jump = false } = {}) {
   return new Promise(resolve => {
-    const st = { bc: init.tly != null && init.tly < 0, dg: String(Math.abs(init.tly != null ? init.tly : todayTl().tly)).padStart(4, '0').slice(-4).split('').map(Number), m: init.tlm || 0, d: init.tld || 0 };
+    const mk = (y, mo, d) => ({ bc: y != null && y < 0, dg: String(Math.abs(y != null ? y : todayTl().tly)).padStart(4, '0').slice(-4).split('').map(Number), m: mo || 0, d: d || 0 });
+    const S0 = mk(init.tly, init.tlm, init.tld);
+    let S1 = !jump && init.tey != null ? mk(init.tey, init.tem, init.ted) : null;
+    let st = S0;
     let cancelled = false;
-    const yearOf = () => { const n = Number(st.dg.join('')) || 0; return st.bc ? -n : n; };
-    const fix = () => { const mx = daysIn(yearOf() || 1, st.m); if (!st.m) st.d = 0; else if (st.d > mx) st.d = mx; };
-    const val = () => { const y = yearOf() || (st.bc ? -1 : 1); return { tly: y, tlm: st.m, tld: st.m ? st.d : 0 }; };
+    const yearOf = s => { const n = Number(s.dg.join('')) || 0; return s.bc ? -n : n; };
+    const fix = s => { const mx = daysIn(yearOf(s) || 1, s.m); if (!s.m) s.d = 0; else if (s.d > mx) s.d = mx; };
+    const valOf = s => { const y = yearOf(s) || (s.bc ? -1 : 1); return { tly: y, tlm: s.m, tld: s.m ? s.d : 0 }; };
+    const val = () => { const a = valOf(S0), e = S1 ? valOf(S1) : null; return { ...a, tey: e ? e.tly : null, tem: e ? e.tlm : 0, ted: e ? e.tld : 0 }; };
+    const bad = () => { const v = val(); return v.tey != null && tlCmp(tlEnd(v), v) < 0; };
     const col = (k, v, wide = false, lab = '') => `<div class="tlcol${wide ? ' wide' : ''}"><button data-up="${k}" aria-label="fel">▲</button><div class="tlv">${v}</div>${lab ? `<div class="tll">${lab}</div>` : ''}<button data-dn="${k}" aria-label="le">▼</button></div>`;
     const m = modal(esc(title), '<div class="tlpk" data-pk></div>', {
       ok: true,
       onClose: () => {
         if (cancelled) return resolve(null);
-        if (!Number(st.dg.join(''))) toast('0. év nincs – 1 lett belőle');
+        if (!Number(S0.dg.join('')) || (S1 && !Number(S1.dg.join('')))) toast('0. év nincs – 1 lett belőle');
+        if (bad()) { toast('⚠ A vége dátum a kezdet elé esett – a vége dátumot nem mentettem', 4000); S1 = null; }
         resolve(val());
       },
     });
+    // a zöld ✓: ha a vége a kezdet előtt van, nem zár be, csak szól
+    m.el.addEventListener('click', e => {
+      if (!e.target.closest('[data-x]') || !bad()) return;
+      e.stopPropagation(); e.preventDefault();
+      toast('⚠ A vége dátum nem lehet a kezdet előtt', 3000);
+    }, true);
     const draw = () => {
-      fix();
+      fix(S0); if (S1) fix(S1);
+      const isEnd = st === S1;
+      const v = val();
+      const dur = v.tey != null && !bad() ? tlDur(v, tlEnd(v)) : '';
       mq(m, '[data-pk]').innerHTML = `
+        ${jump ? '' : `<div class="seg tlse"><button data-se="s"${isEnd ? '' : ' class="on"'}>▶ Kezdete</button><button data-se="e"${isEnd ? ' class="on"' : ''}>⏹ Vége${S1 ? '' : ' (nincs)'}</button></div>`}
         <div class="seg tlera"><button data-era="ad"${st.bc ? '' : ' class="on"'}>i. sz.</button><button data-era="bc"${st.bc ? ' class="on"' : ''}>i. e.</button></div>
-        <div class="tlpkrow">${st.dg.map((v, i) => col('y' + i, v)).join('')}<div class="tlsep">.</div>
+        <div class="tlpkrow${isEnd ? ' tlpend' : ''}">${st.dg.map((x, i) => col('y' + i, x)).join('')}<div class="tlsep">.</div>
           ${col('m', st.m ? z2(st.m) : '–', true, st.m ? MON_SH[st.m - 1] : 'hónap')}<div class="tlsep">.</div>
           ${col('d', st.d ? z2(st.d) : '–', true, st.m ? 'nap' : '')}</div>
-        <div class="tlprev">${esc(fmtTl(val()))}</div>
-        <div class="hrow tlq2"><button data-q="today">📅 Ma</button><button data-q="yonly">Csak év</button><button data-q="cancel">Mégse</button></div>
-        <p class="hint">${jump ? 'Állítsd be, hová ugorjon (elég az év is), majd a zöld ✓.' : 'Minden számjegy külön állítható (9 után 0, 0 előtt 9 jön). A hónap és a nap el is hagyható („–”). Mentés: a zöld ✓.'}</p>`;
+        <div class="tlprev"><span${isEnd ? '' : ' class="on"'}>${esc(fmtTl(valOf(S0)))}</span>${S1 ? ` – <span${isEnd ? ' class="on"' : ''}${bad() ? ' style="color:#e5484d"' : ''}>${esc(fmtTl(valOf(S1)))}</span>` : ''}</div>
+        ${dur ? `<div class="tldurp">⏳ ${esc(dur)}</div>` : ''}
+        <div class="hrow tlq2"><button data-q="today">📅 Ma</button><button data-q="yonly">Csak év</button>${isEnd ? '<button data-q="noend">✕ Nincs vége</button>' : ''}<button data-q="cancel">Mégse</button></div>
+        <p class="hint">${jump ? 'Állítsd be, hová ugorjon (elég az év is), majd a zöld ✓.' : isEnd ? 'A vége dátum (pl. halál, egy háború vége). Ha nem kell: ✕ Nincs vége. Mentés: a zöld ✓.' : 'Minden számjegy külön állítható (9 után 0, 0 előtt 9 jön). A hónap és a nap el is hagyható („–”). Ha az eseménynek vége is van (pl. egy életrajznál), fent: ⏹ Vége. Mentés: a zöld ✓.'}</p>`;
     };
     draw();
     m.el.addEventListener('click', e => {
-      const b = e.target.closest('[data-up],[data-dn],[data-era],[data-q]');
+      const b = e.target.closest('[data-up],[data-dn],[data-era],[data-q],[data-se]');
       if (!b) return;
-      if (b.dataset.era) st.bc = b.dataset.era === 'bc';
+      if (b.dataset.se) {
+        if (b.dataset.se === 'e') { if (!S1) S1 = { ...S0, dg: S0.dg.slice() }; st = S1; } else st = S0;
+      } else if (b.dataset.era) st.bc = b.dataset.era === 'bc';
       else if (b.dataset.q === 'today') { const t = todayTl(); st.bc = false; st.dg = String(t.tly).padStart(4, '0').split('').map(Number); st.m = t.tlm; st.d = t.tld; }
       else if (b.dataset.q === 'yonly') { st.m = 0; st.d = 0; }
+      else if (b.dataset.q === 'noend') { S1 = null; st = S0; }
       else if (b.dataset.q === 'cancel') { cancelled = true; m.close(); return; }
       else {
         const k = b.dataset.up || b.dataset.dn;
         const dir = b.dataset.up ? 1 : -1;
         if (k[0] === 'y') { const i = Number(k[1]); st.dg[i] = (st.dg[i] + dir + 10) % 10; }
         else if (k === 'm') st.m = (st.m + dir + 13) % 13;                       // 0 = nincs, 1–12
-        else if (k === 'd') { if (!st.m) return; const mx = daysIn(yearOf() || 1, st.m); st.d = (st.d + dir + mx + 1) % (mx + 1); }
+        else if (k === 'd') { if (!st.m) return; const mx = daysIn(yearOf(st) || 1, st.m); st.d = (st.d + dir + mx + 1) % (mx + 1); }
       }
       draw();
     });
@@ -3272,7 +3332,7 @@ function tlSinceMap(items) {
 function tlCompactRow(it, p, o) {
   const sn = o.since && o.since.get(it.id);
   return `<div class="tlc el${it.done ? ' done' : ''}" data-tid="${it.id}" data-id="${it.id}" data-lab="${esc(fmtTl(it, true) || '–')}" data-act="tlopen" data-hold style="--dot:${o.dotOf(it)}">
-    <span class="tlcd">${esc(fmtTl(it, true) || '–')}${sn ? `<span class="tlsince">+${sn} nap</span>` : ''}</span><span class="tlct">${esc(tlTitle(it))}</span></div>`;
+    <span class="tlcd">${esc(fmtTl(it, true) || '–')}${tlEnd(it) ? `<span class="tlce">– ${esc(fmtTl(tlEnd(it), true))}</span>` : ''}${sn ? `<span class="tlsince">+${sn} nap</span>` : ''}</span>${tlTitleHtml(it, p)}</div>`;
 }
 /** Tömör sorok; bekapcsolt „üres napok” mellett a bejegyzés nélküli napok is (14 napnál hosszabb szünet egy sorban). */
 function tlRowsHtml(list, p, o, top) {
@@ -3304,6 +3364,14 @@ function tlRowsHtml(list, p, o, top) {
   }
   if (bounded && prev != null) h += run(prev, o.asc ? hi + 1 : o.lo - 1);
   return top ? h : h || '';
+}
+/** Egy naphoz sortöréssel írt több esemény: sortörés BE → egymás alatt; KI → egy sorban „ · ”-tal, a végén a darabszám. */
+function tlTitleHtml(it, p) {
+  if (it.hidden || !isEntry(it)) return `<span class="tlct">${esc(tlTitle(it))}</span>`;
+  const lines = (it.title || '').split('\n').map(x => x.trim()).filter(Boolean);
+  if (lines.length < 2) return `<span class="tlct">${esc(lines[0] || '(üres)')}</span>`;
+  if (p.tlw) return `<span class="tlct br">${lines.map(esc).join('<br>')}</span>`;
+  return `<span class="tlct">${lines.map(esc).join(' · ')}</span><span class="tlnum" title="${lines.length} esemény ezen a napon">${lines.length}</span>`;
 }
 const tlTitle = it => (it.hidden ? '🔒 Zárt elem' : isEntry(it) ? (it.title || '(üres)').split('\n')[0]
   : it.kind === 'note' ? '📝 ' + (it.note || '').split('\n')[0] : it.kind === 'link' ? '🔗 ' + ((it.links[0] || {}).name || shortUrl((it.links[0] || {}).url)) : '🖼 Kép');
@@ -3339,7 +3407,7 @@ async function renderTlPage(sec, p) {
     for (const it of items) {
       const sn = 0;
       body += `<div class="tlblk" data-tid="${it.id}" data-lab="${esc(fmtTl(it, true) || '–')}" style="--dot:${dotOf(it)}">
-        <div class="tldate" data-act="tldate">${it.tly != null ? esc(fmtTl(it)) : '📅 nincs dátum – koppints'}${sn ? ` <span class="tlsince">+${sn} nap</span>` : ''}</div>
+        <div class="tldate" data-act="tldate">${it.tly != null ? esc(fmtTlR(it)) : '📅 nincs dátum – koppints'}${tlEnd(it) && tlDur(it, tlEnd(it)) ? ` <span class="tldur">⏳ ${esc(tlDur(it, tlEnd(it)))}</span>` : ''}${sn ? ` <span class="tlsince">+${sn} nap</span>` : ''}</div>
         <div class="list">${await elsHtml([it], o)}</div></div>`;
     }
   } else if (z === 'compact') {
@@ -3374,8 +3442,9 @@ async function renderTlPage(sec, p) {
       <button class="upb" data-act="top" title="Az oldal tetejére">⬆</button>
       <button class="tlzb" data-act="tlzpick" title="Nézet választása">👁 ${TL_LABELS[z].replace(/^\S+ /, '')} ▾</button>
       <button class="tleb${p.tle ? ' on' : ''}" data-act="tlempty" title="Bejegyzés nélküli napok is">${p.tle ? '☑' : '☐'} Üres napok</button>
+      ${z === 'full' ? '' : `<button class="tleb${p.tlw ? ' on' : ''}" data-act="tlbr" title="Egy nap több eseménye egymás alatt">${p.tlw ? '☑' : '☐'} Sortörés</button>`}
       <span class="fill"></span><span class="tln">${items.length} db</span></div>
-    <div class="quick tlq"><button class="tlchip" data-act="tlqdate" title="Az új esemény dátuma">📅 ${esc(fmtTl(qd, true))}</button><textarea rows="1" placeholder="Új esemény…"></textarea><button data-act="tladd" title="Hozzáadás">➕</button></div>
+    <div class="quick tlq"><button class="tlchip${tlEnd(qd) ? ' rng' : ''}" data-act="tlqdate" title="Az új esemény dátuma">${tlEnd(qd) ? `${esc(fmtTl(qd, true))}<br>– ${esc(fmtTl(tlEnd(qd), true))}` : `📅 ${esc(fmtTl(qd, true))}`}</button><textarea rows="1" placeholder="Új esemény…"></textarea><button data-act="tladd" title="Hozzáadás">➕</button></div>
     <div class="tltb"><button data-act="tlstart">⤒ Eleje</button><button data-act="tlend">⤓ Vége</button><button data-act="tljump">🔎 Ugrás</button>
       <button class="tlo" data-act="tlo" title="Koppintásra megfordul">${asc ? '↑ Régi felül' : '↓ Régi alul'}</button></div>
     <div class="tlwrap"><div class="tlscrub"><div class="tlline"></div><div class="tlticks"></div><div class="tlthumb"></div><div class="tlbub"></div></div>
@@ -3532,6 +3601,12 @@ async function tlClick(act, t, sec, p) {
   switch (act) {
     case 'tlz': await setTlLevel(sec, p, t.dataset.z); break;
     case 'tlzpick': await tlViewMenu(sec, p); break;
+    case 'tlbr': {
+      p.tlw = p.tlw ? 0 : 1;
+      await run('UPDATE pages SET tlw = ? WHERE id = ?', [p.tlw, p.id]);
+      await renderPage(sec, p);
+      break;
+    }
     case 'tlempty': {
       p.tle = p.tle ? 0 : 1;
       await run('UPDATE pages SET tle = ? WHERE id = ?', [p.tle, p.id]);
@@ -3572,7 +3647,9 @@ async function tlClick(act, t, sec, p) {
       const txt = ta.value.replace(/^\s*\n/, '').replace(/\s+$/, '');
       if (!txt.trim()) { ta.focus(); break; }
       ta.value = '';
-      await addTlEvent(p, txt, tlQuick.get(p.id) || todayTl());
+      const qv = tlQuick.get(p.id) || todayTl();
+      if (qv.tey != null) tlQuick.set(p.id, { ...qv, tey: null, tem: 0, ted: 0 });   // a vége dátum csak erre az egy eseményre szól
+      await addTlEvent(p, txt, qv);
       break;
     }
     case 'tlstart': sec.scrollTo({ top: 0, behavior: 'smooth' }); break;
@@ -3667,9 +3744,9 @@ async function addTlEvent(p, title, date) {
 async function newTlEvent(p) {
   const v = await tlPicker(tlQuick.get(p.id) || todayTl(), '📅 Az új esemény dátuma');
   if (!v) return;
-  tlQuick.set(p.id, v);
+  tlQuick.set(p.id, v.tey != null ? { ...v, tey: null, tem: 0, ted: 0 } : v);
   const list = await tlSuggestList(p.id);
-  const pr = askText(`⏳ Új esemény – ${fmtTl(v)}`, { placeholder: 'Az esemény neve', multi: true });
+  const pr = askText(`⏳ Új esemény – ${fmtTlR(v)}`, { placeholder: 'Az esemény neve', multi: true });
   const ta = document.querySelector('.ov:last-child [data-f=t]');
   if (ta) attachSuggest(ta, list, ta);
   const t = await pr;
@@ -3686,13 +3763,23 @@ async function ensureGymTables() {
   await exec(`CREATE TABLE IF NOT EXISTS gym_sets (id INTEGER PRIMARY KEY AUTOINCREMENT, ex_id INTEGER NOT NULL, day INTEGER NOT NULL,
     reps INTEGER NOT NULL, kg REAL DEFAULT 0, mult INTEGER DEFAULT 1, created INTEGER)`);
   await exec('CREATE INDEX IF NOT EXISTS idx_gym_sets ON gym_sets(ex_id, day)');
+  if (!(await q('PRAGMA table_info(gym_ex)')).map(r => r[1]).includes('bd')) await exec("ALTER TABLE gym_ex ADD COLUMN bd TEXT DEFAULT ''");   // v4.0: véletlen szín
+}
+/** 🎲 Véletlen módban minden gyakorlat saját, maradandó színt kap (mint a többi oldalon a bejegyzések). */
+async function assignGymColors(pid) {
+  const todo = (await q("SELECT id FROM gym_ex WHERE page_id = ? AND (bd IS NULL OR bd = '') ORDER BY sort, id", [pid])).map(r => r[0]);
+  if (!todo.length) return;
+  const used = (await q("SELECT bd FROM gym_ex WHERE page_id = ? AND bd != ''", [pid])).map(r => r[0]);
+  const ops = [];
+  for (const id of todo) { const c = randomColor(used); used.push(c); ops.push({ sql: 'UPDATE gym_ex SET bd = ? WHERE id = ?', params: [c, id] }); }
+  await batch(ops);
 }
 const gnum = n => Math.round(Number(n) || 0).toLocaleString('hu-HU');
 const gkg = (kg, mult) => (mult > 1 ? `${mult}×${gnum(kg)} kg` : `${gnum(kg)} kg`);
 const gday = d => fmtTl(fromDayNum(d), true);
 const todayDn = () => dayNum(todayTl());
-const gexObj = r => ({ id: r[0], page_id: r[1], name: r[2], sort: Number(r[3]) || 0, two: !!r[4], l_sets: Number(r[5]) || 1, l_reps: Number(r[6]) || 10, l_kg: Number(r[7]) || 0 });
-const GEXCOLS = 'id, page_id, name, sort, two, l_sets, l_reps, l_kg';
+const gexObj = r => ({ id: r[0], page_id: r[1], name: r[2], sort: Number(r[3]) || 0, two: !!r[4], l_sets: Number(r[5]) || 1, l_reps: Number(r[6]) || 10, l_kg: Number(r[7]) || 0, bd: r[8] || '' });
+const GEXCOLS = 'id, page_id, name, sort, two, l_sets, l_reps, l_kg, bd';
 async function gymExList(pid) { return (await q(`SELECT ${GEXCOLS} FROM gym_ex WHERE page_id = ? ORDER BY sort, id`, [pid])).map(gexObj); }
 async function gymEx(id) { const r = await q(`SELECT ${GEXCOLS} FROM gym_ex WHERE id = ?`, [id]); return r.length ? gexObj(r[0]) : null; }
 /** Összesítés: sorozat, ismétlés, megmozgatott súly, edzésnapok; szűrhető gyakorlatra és napokra. */
@@ -3705,13 +3792,16 @@ const gsumText = s => `${s.sets} sorozat · ${gnum(s.reps)} ismétlés · ${gnum
 async function renderGymPage(sec, p) {
   const keepTop = sec.scrollTop;
   const pc = pageColor(p);
+  const rnd = p.cmode === 'rnd';
+  if (rnd) await assignGymColors(p.id);
   const exs = await gymExList(p.id);
   const today = todayDn();
   let cards = '';
   for (const x of exs) {
     const last = (await q('SELECT MAX(day) FROM gym_sets WHERE ex_id = ?', [x.id]))[0][0];
     const s = last != null ? await gymSum('ex_id = ? AND day = ?', [x.id, last]) : null;
-    cards += `<div class="row el gex" data-gid="${x.id}" data-act="gopen" data-hold><div class="body">
+    const col = effColor({ bd: x.bd }, p);
+    cards += `<div class="row el gex${colCls(col)}" data-gid="${x.id}" data-act="gopen" data-hold${colVar(col)}><div class="body">
       <div class="t">${esc(x.name)}${x.two ? ' <small class="g2">×2</small>' : ''}${last === today ? ' <small class="gtoday">✔ ma</small>' : ''}</div>
       <div class="sub">${s ? `Utoljára: ${esc(gday(last))} · ${gsumText(s)}` : 'Még nincs rögzített edzés'}</div></div><span class="car">›</span></div>`;
   }
@@ -3721,7 +3811,8 @@ async function renderGymPage(sec, p) {
   sec.classList.toggle('pc', !!pc);
   sec.style.cssText = pc ? `--pc:${pc};--pcink:${inkFor(pc)}` : '';
   sec.innerHTML = `<div class="ph"${pc ? ` style="border-bottom:3px solid ${pc}"` : ''}>
-      <button class="upb" data-act="top" title="Az oldal tetejére">⬆</button><span class="fpath">🏋 ${esc(p.name)}</span><span class="fill"></span>
+      <button class="upb" data-act="top" title="Az oldal tetejére">⬆</button>
+      <span class="seg"><button data-act="cmode" data-m=""${rnd ? '' : ' class="on"'}>🎨 Oldal</button><button data-act="cmode" data-m="rnd"${rnd ? ' class="on"' : ''}>🎲 Véletlen</button></span><span class="fill"></span>
       <button class="gstatb" data-act="gstat">📊 Statisztika</button></div>
     <div class="quick gq"><textarea rows="1" placeholder="Új gyakorlat (pl. Fekvenyomás)…"></textarea><button data-act="gadd" title="Hozzáadás">➕</button></div>
     ${t.sets ? `<div class="gtodayl">Ma: ${gsumText(t)}</div>` : ''}

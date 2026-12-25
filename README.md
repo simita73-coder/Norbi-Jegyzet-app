@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v3.9)
+# Norbi-Jegyzet (Android, v4.0)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -116,11 +116,13 @@ Jegyzetoldalon bekapcsolható: ⚙️ → 📑 Oldalak → ✏ → **🛒 Bevás
 - Alatta a nap sorozatai (🗑 törlés, visszavonható), a gyakorlat statisztikája (hét / hónap / év / összes, rekord) és az előzmények naponként (koppintásra az a nap nyílik meg).
 - **📊 Statisztika** (a fejlécben): időszak (Hét / Hónap / Év / Összes), összesen sorozat, ismétlés, megmozgatott súly (ismétlés × súly × szorzó), edzésnapok; gyakorlatonként rekorddal; az utolsó 12 hónap oszlopai (kg / ismétlés / sorozat).
 - Hosszú nyomás egy gyakorlaton: átnevezés, feljebb / lejjebb, törlés (az összes sorozatával).
+- **Színek (v4.0):** a fejlécben, mint a többi oldalon: **🎨 Oldal** (minden gyakorlat az oldal színét kapja) vagy **🎲 Véletlen** (mindegyik saját, maradandó színt).
 
 ## ⏳ Idővonal (v3.0)
 Harmadik oldaltípus: ⚙️ → 📑 Oldalak → ➕ Új oldal → **Az oldal típusa: ⏳ Idővonal** (pl. Történelem, Napló). Üres oldal is átállítható.
 - Minden esemény elején **dátum**, mellette a neve; alá (➕ Hozzáadás a bejegyzésbe) jegyzetben bővebb leírás, link, kép tehető, ugyanúgy, mint a jegyzetoldalon.
 - **Dátumállító:** az évszám minden számjegye külön ▲▼ (körbeforog: 9 után 0, 0 előtt 9), a hónap és a nap ▲▼, mindkettő elhagyható („–” – pl. csak „1241”). A nap csak a hónap hosszáig megy (szökőévvel). **i. sz. / i. e.** váltó. Gombok: 📅 Ma, Csak év, Mégse; mentés a zöld ✓-tel. Új esemény mindig a mai dátummal indul.
+- **Kezdete / Vége (v4.0):** a dátumállító tetején **▶ Kezdete | ⏹ Vége** kapcsoló. A „Vége” állásban ugyanígy állítható a záró dátum (pl. egy életrajznál a halál, egy háború vége; saját i. sz. / i. e., Csak év); **✕ Nincs vége** törli. Nem kötelező. Ha a vége a kezdet elé esne, szól és nem menti. Az esemény a kezdő dátumánál áll; a dátum helyén a tartomány („1879.03.14. – 1955.04.18.”), a Részletes nézetben mellette az **eltelt idő** (⏳ 76 év 1 hónap; egy évnél rövidebbnél hónap és nap). A gyorsbevitel vége dátuma csak a következő egy eseményre szól.
 - Felül: a 📅 dátumgomb (az új esemény dátuma), a név, ➕. A jobb alsó ＋ előbb a dátumot, aztán a nevet kéri.
 - **Automatikus időrend**; a sorrendgomb a mostani állapotot mutatja: **↑ Régi felül** vagy **↓ Régi alul** (koppintásra megfordul, oldalanként). Régi felül esetén az oldal megnyitáskor a legaljára, a legfrissebbekhez gördül. **⤒ Eleje / ⤓ Vége**, **🔎 Ugrás dátumra** (▲▼-val, billentyűzet nélkül).
 - **A csík alapból a jobb oldalon van** (hüvelykujjal elérhető; ⚙️ → Megjelenés → Idővonal: Bal / Jobb). A rajta lévő nagyobb pötty mutatja, hol jársz.
@@ -131,6 +133,7 @@ Harmadik oldaltípus: ⚙️ → 📑 Oldalak → ➕ Új oldal → **Az oldal t
   - 🗓 **Hetek**, 📆 **Hónapok**, 📅 **Évek:** egy-egy keret egy hét / hónap / év (pl. „2026. 51. hét · dec. 14–20.”, „2026. december · 12 esemény”); a kereten belül tömör sorok, **a kereten belül görgethetők** (a keret aljára vagy tetejére érve a következő húzás már az oldalt görgeti; kinyitott vagy rövid keretben az egész oldal görög). A keret fejlécére koppintva teljes magasságra nyílik, újra koppintva visszacsukódik. A keret magassága (hány sor látszik) a 👁 Nézet ablakban − / ＋ – az utolsó beállítás marad.
 - **A napok neve:** teljes dátumnál a hét napja is látszik: H, K, Sze, Cs, P, Szo, V (pl. „2026.12.14. H”).
 - **Üres napok** (a fejlécben, a 👁 Nézet gomb mellett: ☐ / ☑ Üres napok – oldalanként; a Tömör, Hetek, Hónapok nézetben; bekapcsolva a heti és havi keretek maguktól teljesen kinyílnak): a bejegyzés nélküli napok is megjelennek halványan, csak dátummal. A heti keretben a hét mind a 7 napja, a havi keretben a hónap minden napja látszik (a jövőbeli napok nélkül); 14 napnál hosszabb szünet egy sorban („⋯ 143 nap bejegyzés nélkül”), koppintásra kinyílik.
+- **Sortörés (v4.0):** ha egy naphoz sortöréssel több eseményt írsz, a Tömör, Hetek, Hónapok, Évek nézetben a fejléc **☐ / ☑ Sortörés** gombja (oldalanként) dönti el, hogyan látszik: kikapcsolva egy sorban, „ · ”-tal elválasztva, és a sor végén egy kis szám mutatja, hány esemény van aznap; bekapcsolva egymás alatt. (A Részletes nézetben mindig minden látszik.)
 - **Kiegészítés gépelés közben:** az „Új esemény…” mezőben (és a ＋ gombos új eseménynél) 2 betűtől a mező alatt legfeljebb 5 javaslat jelenik meg az oldal korábbi bejegyzéseiből (a legutóbbiak elöl, ékezet nélkül is talál). Koppintásra a mezőbe kerül, a vége átírható.
 - **Hosszú nyomás:** 📅 Dátum, 🎨 Jelölés (🟢 kellemes, 🟠 semleges, 🔴 szomorú, ⚪ nincs), ➕ Hozzáadás, ⇄ Áthelyezés, 🔒 Zárolás, 🗑 Törlés. A jelölés színe a csíkon lévő pöttyön és a kereten látszik; a három szín a ⚙️ → Megjelenés alatt hexa kóddal átírható. A dátumra koppintva is módosítható.
 - A 🔍 keresés a dátumot is mutatja. Jegyzetoldalról áthelyezett bejegyzés a mai dátumot kapja. A zárolás (elemenként vagy az egész oldal) itt is működik.
