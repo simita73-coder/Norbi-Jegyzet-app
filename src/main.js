@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '4.3';
+const VERSION = '4.4';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -594,7 +594,7 @@ const mvHtml = () => '';
 function entryHtml(it, o) {
   const parked = isParked(it);
   return `<div class="row el${o.sub ? ' sub' : ''}${it.done ? ' done' : ''}${parked ? ' parked' : ''}${colCls(o.col)}" data-id="${it.id}"${it.lk ? ' data-lk="1"' : ''}${colVar(o.col)}>
-    <div class="body" data-act="${o.sub ? 'menu' : 'tap'}" data-hold><div class="t">${o.sub ? rowTitleHtml(it.title) : esc(it.title || '(üres)')}${srcMark(it)}${!o.sub && it.olk ? ' <span class="lkm">🔒</span>' : ''}</div>${dueLine(it)}${o.sub ? '' : expBtn(it, o.cc)}</div>
+    <div class="body" data-act="${o.sub ? 'menu' : 'tap'}" data-hold><div class="t">${o.sub ? rowTitleHtml(it.title) : esc(it.title || '(üres)')}${o.tl ? '' : srcMark(it)}${!o.sub && it.olk ? ' <span class="lkm">🔒</span>' : ''}</div>${dueLine(it)}${o.sub || o.tl ? '' : expBtn(it, o.cc)}</div>
     ${o.shop && o.sub && !o.sorting && !it.hidden ? `<button class="buyb${it.buy ? ' on' : ''}" data-act="${it.buy ? 'unbuy' : 'buy'}" title="${it.buy ? 'Megvan (vissza a helyére)' : 'Venni kell'}">${it.buy ? '☑' : '☐'}</button>` : ''}
     ${o.sorting && !it.done ? mvHtml(o, !parked) : ''}
   </div>`;
@@ -3388,9 +3388,12 @@ function tlSinceMap(items) {
   return m;
 }
 /** Részletes nézet: a dátum (és az eltelt idő) a kereten belül, a név fölött. Képnél (nincs szöveges része) a kép fölött. */
-function tlFramed(it, html) {
+function tlFramed(it, html, kids) {
   const du = tlEnd(it) ? tlDur(it, tlEnd(it)) : '';
-  const d = `<div class="tldate"${it.ro ? '' : ' data-act="tldate"'}><span>${it.tly != null ? esc(fmtTlR(it)) : '📅 nincs dátum – koppints'}</span>${du ? ` <span class="tldur">⏳ ${esc(du)}</span>` : ''}</div>`;
+  const open = expanded.has(it.id);
+  // a dátum sorában: eltelt idő, forrásjel, és ▸ ha van mit kinyitni (ha nem fér ki, egy sorral lejjebb)
+  const meta = `${du ? `<span class="tldur">⏳ ${esc(du)}</span>` : ''}${srcMark(it)}${isEntry(it) && (kids || open) ? `<span class="tlex">${open ? '▾' : '▸'}</span>` : ''}`;
+  const d = `<div class="tldh"><div class="tldate"${it.ro ? '' : ' data-act="tldate"'}>${it.tly != null ? esc(fmtTlR(it)) : '📅 nincs dátum – koppints'}</div>${meta.trim() ? `<div class="tlmeta">${meta}</div>` : ''}</div>`;
   const k = html.indexOf('<div class="body"');
   if (it.kind === 'img' || k < 0) return `${d}<div class="list">${html}</div>`;
   const e = html.indexOf('>', k) + 1;
@@ -3399,8 +3402,10 @@ function tlFramed(it, html) {
 /** Tömör sor. Ha vége is van (pl. életrajz): felül a két dátum, alatta teljes szélességben a név. */
 function tlCompactRow(it, p, o) {
   const sn = o.since && o.since.get(it.id);
-  return `<div class="tlc el${it.done ? ' done' : ''}${tlEnd(it) ? ' two' : ''}" data-tid="${it.id}" data-id="${it.id}" data-lab="${esc(fmtTl(it, true) || '–')}" data-act="tlopen" data-hold style="--dot:${o.dotOf(it)}">
-    <span class="tlcd">${esc(fmtTl(it, true) || '–')}${tlEnd(it) ? ` – ${esc(fmtTl(tlEnd(it), true))}` : ''}${sn ? `<span class="tlsince">+${sn} nap</span>` : ''}</span>${tlTitleHtml(it, p)}${srcMark(it)}</div>`;
+  const sub = (o.subs && o.subs.get(it.id)) || '';           // koppintásra helyben kinyílik (a nézet nem vált)
+  const du = sub && tlEnd(it) ? tlDur(it, tlEnd(it)) : '';
+  return `<div class="tlc el${it.done ? ' done' : ''}${tlEnd(it) ? ' two' : ''}${sub ? ' opn' : ''}" data-tid="${it.id}" data-id="${it.id}" data-lab="${esc(fmtTl(it, true) || '–')}" data-act="tlopen" data-hold style="--dot:${o.dotOf(it)}">
+    <span class="tlcd">${esc(fmtTl(it, true) || '–')}${tlEnd(it) ? ` – ${esc(fmtTl(tlEnd(it), true))}` : ''}${sn ? `<span class="tlsince">+${sn} nap</span>` : ''}${srcMark(it)}${du ? ` <span class="tldur">⏳ ${esc(du)}</span>` : ''}</span>${tlTitleHtml(it, sub ? { ...p, tlw: 1 } : p)}</div>${sub}`;
 }
 /** Tömör sorok; bekapcsolt „üres napok” mellett a bejegyzés nélküli napok is (14 napnál hosszabb szünet egy sorban). */
 function tlRowsHtml(list, p, o, top) {
@@ -3469,12 +3474,13 @@ async function renderTlPage(sec, p) {
   const colOf = it => markColor(it.tlc) || effColor(it, p);
   const dotOf = it => markColor(it.tlc) || effColor(it, p) || pc || 'var(--accent)';
   const qd = tlQuick.get(p.id) || todayTl();
-  const o = { sorting: false, sub: false, p, cc, colFn: colOf, dotOf, empty: !!p.tle, asc, since: null };
+  const o = { sorting: false, sub: false, tl: true, p, cc, colFn: colOf, dotOf, empty: !!p.tle, asc, since: null, subs: new Map() };
+  if (z !== 'full') for (const it of items) if (expanded.has(it.id) && isEntry(it) && !it.hidden) o.subs.set(it.id, await subsHtml(it, false, colOf(it)));
   let body = '';
   if (z === 'full') {
     for (const it of items) {
       body += `<div class="tlblk" data-tid="${it.id}" data-lab="${esc(fmtTl(it, true) || '–')}" style="--dot:${dotOf(it)}">
-        ${tlFramed(it, await elsHtml([it], o))}</div>`;
+        ${tlFramed(it, await elsHtml([it], o), (cc.get(it.id) || {}).all)}</div>`;
     }
   } else if (z === 'compact') {
     body = tlRowsHtml(items, p, o, true);
@@ -3491,7 +3497,7 @@ async function renderTlPage(sec, p) {
     const autoOpen = o.empty && z !== 'year';      // üres napokkal az egész keret egyben látszik
     for (const g of groups) {
       const key = `${p.id}|${g.k}`;
-      const open = autoOpen ? !tlBoxShut.has(key) : tlBoxOpen.has(key);
+      const open = (autoOpen ? !tlBoxShut.has(key) : tlBoxOpen.has(key)) || g.list.some(i => o.subs.has(i.id));
       const marks = Object.keys(TL_MARKS).map(k => [k, g.list.filter(i => i.tlc === k).length]).filter(x => x[1]);
       body += `<div class="tlbox" data-tid="${g.list[0].id}" data-lab="${esc(g.lab)}" style="--dot:${dotOf(g.list[0])}">
         <div class="tlbh" data-act="tlbox" data-gk="${esc(g.k)}"><span class="tlbt">${esc(g.lab)}</span><span class="cnt">${g.list.length} esemény</span>
@@ -3775,10 +3781,15 @@ async function tlClick(act, t, sec, p) {
       break;
     }
     case 'tldate': await editTlDate(Number(t.closest('[data-tid]').dataset.tid)); break;
-    case 'tlopen': {                    // tömör nézetből: részletes nézet, az eseménynél
-      revealId = Number(t.closest('[data-tid]').dataset.tid);
-      p.tlz = 'full';
-      await run('UPDATE pages SET tlz = ? WHERE id = ?', ['full', p.id]);
+    case 'tlopen': {                    // tömör sor: helyben nyílik ki / csukódik be, a választott nézet marad
+      const id = Number(t.closest('[data-tid]').dataset.tid);
+      let it = await getItem(id);
+      if (!it) break;
+      if (it.hidden) { if (!(await unlockFlow())) break; it = await getItem(id); }
+      if (it.kind === 'note') { await openNoteEditor({ id }); break; }
+      if (it.kind === 'link') { await openUrl(it); break; }
+      if (it.kind === 'img') { viewImages([await imgSrc(it.images[0])], 0); break; }
+      if (expanded.has(id)) expanded.delete(id); else expanded.add(id);
       await renderPage(sec, p);
       break;
     }

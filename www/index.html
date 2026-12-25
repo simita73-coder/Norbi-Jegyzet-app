@@ -589,6 +589,21 @@ select[data-aims]{width:100%}
 .bkph button{position:absolute;top:4px;right:4px;padding:4px 7px}
 .tltb{gap:4px}
 .tltb button,.tltb .tlo{padding:5px 6px}
+/* v4.4 – név az első sorban; idővonal: forrásjel és ▸ a dátum sorában; lexikon: forrásjel a keret sarkán */
+#top{flex-wrap:wrap;row-gap:4px}
+#top h1{flex:1 0 100%}
+#top h1+button{margin-left:auto}
+.tldh{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin-bottom:4px}
+.tldh .tldate{margin:0;padding:0}
+.tlmeta{display:flex;align-items:center;gap:6px;flex:1 0 auto}
+.tlmeta .tldur{margin:0}
+.tlex{margin-left:auto;padding-left:10px;color:var(--txt2);font-size:15px;line-height:1}
+.tlcd .srcm{margin-left:3px}
+.tlcd .tldur{font-size:11px}
+.tlc.opn .tlct{font-weight:600}
+.tlc.tlhid+.subs{display:none}
+.tlbody>.subs,.tlbb>.subs{margin:2px 0 10px 10px}
+.row.sub>.body>.t .srcm{position:absolute;top:-7px;right:10px;padding:0 3px;line-height:13px;border-radius:6px;background:var(--bg);opacity:1}
 </style>
 </head>
 <body>
