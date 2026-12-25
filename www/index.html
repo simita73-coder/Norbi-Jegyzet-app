@@ -494,6 +494,41 @@ label.rad{display:block;margin:6px 0}
 .tlprev span.on{opacity:1;text-decoration:underline;text-underline-offset:4px}
 .tlpend .tlv{color:var(--pc,var(--accent))}
 .tlq .tlchip.rng{font-size:11px;line-height:1.2;padding:2px 7px;text-align:left}
+/* v4.1 – 🤖 AI-feltöltés */
+.lxt{font-weight:700}
+.aiprov{flex-wrap:wrap}
+.aiprov button,.aiweb{padding:8px 12px}
+.aiprov button.on,.aiweb.on{border-color:var(--accent);color:var(--accent);font-weight:600}
+.aiprov small{font-weight:400;color:var(--txt3)}
+.aiman{margin-top:10px;border:1px dashed var(--border2);border-radius:10px;padding:8px 10px}
+.aiman summary{cursor:pointer;font-weight:600;color:var(--txt2)}
+.aiman textarea{width:100%;box-sizing:border-box;margin:6px 0}
+.aist{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;padding:5px 2px;border-bottom:1px solid var(--border)}
+.aist .aiic{flex:0 0 22px;text-align:center}
+.aist .ail{flex:0 0 auto;font-weight:600;min-width:64px}
+.aist .aim{flex:1 1 140px;min-width:0;font-size:13px;color:var(--txt2);overflow-wrap:anywhere}
+.aist.run .aiic{animation:aipulse 1s ease-in-out infinite}
+.aist.err .aim{color:#e5484d}
+.aist.wait{opacity:.5}
+@keyframes aipulse{50%{opacity:.25}}
+.aili{font-size:13px;color:var(--txt2);margin:6px 0 2px}
+.aitime{font-weight:700;margin-top:12px}
+.aierr{border:1px solid #e5484d;color:#e5484d;border-radius:10px;padding:8px 10px;margin-bottom:10px}
+.aierr small{color:var(--txt2)}
+.airl0{margin-top:8px}
+.air{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--border);border-radius:10px;padding:8px;margin-bottom:6px;background:var(--bg2)}
+.air.aiwarn{border-color:#fb8c00}
+.air.dup{opacity:.55}
+.air:not(.on){opacity:.6}
+.aichk{flex:0 0 auto;font-size:20px;padding:2px 8px;line-height:1.2}
+.airb{flex:1;min-width:0;cursor:pointer}
+.airt small{color:var(--txt3);font-weight:600}
+.airs{font-size:14px;color:var(--txt2);margin-top:2px}
+.aird{display:none;margin-top:6px;font-size:14px}
+.air.open .aird{display:block}
+.airl{white-space:normal;line-height:1.4;margin-bottom:6px}
+.airw{color:#fb8c00;font-size:13px}
+.airw ul{margin:4px 0 0 18px;padding:0}
 </style>
 </head>
 <body>

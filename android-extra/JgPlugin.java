@@ -246,6 +246,21 @@ public class JgPlugin extends Plugin {
     }
 
     /** Az app saját beállításai (akkumulátor, értesítések, automatikus indítás ellenőrzéséhez). */
+    /** v4.1: a képernyő ne aludjon el, amíg az AI-feltöltés fut. */
+    @PluginMethod
+    public void keepAwake(PluginCall call) {
+        final boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        getActivity().runOnUiThread(() -> {
+            try {
+                if (on) getActivity().getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getActivity().getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                call.resolve();
+            } catch (Exception e) {
+                call.reject(msg(e));
+            }
+        });
+    }
+
     @PluginMethod
     public void openAppDetails(PluginCall call) {
         try {

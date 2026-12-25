@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v4.0)
+# Norbi-Jegyzet (Android, v4.1)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -137,6 +137,19 @@ Harmadik oldaltípus: ⚙️ → 📑 Oldalak → ➕ Új oldal → **Az oldal t
 - **Kiegészítés gépelés közben:** az „Új esemény…” mezőben (és a ＋ gombos új eseménynél) 2 betűtől a mező alatt legfeljebb 5 javaslat jelenik meg az oldal korábbi bejegyzéseiből (a legutóbbiak elöl, ékezet nélkül is talál). Koppintásra a mezőbe kerül, a vége átírható.
 - **Hosszú nyomás:** 📅 Dátum, 🎨 Jelölés (🟢 kellemes, 🟠 semleges, 🔴 szomorú, ⚪ nincs), ➕ Hozzáadás, ⇄ Áthelyezés, 🔒 Zárolás, 🗑 Törlés. A jelölés színe a csíkon lévő pöttyön és a kereten látszik; a három szín a ⚙️ → Megjelenés alatt hexa kóddal átírható. A dátumra koppintva is módosítható.
 - A 🔍 keresés a dátumot is mutatja. Jegyzetoldalról áthelyezett bejegyzés a mai dátumot kapja. A zárolás (elemenként vagy az egész oldal) itt is működik.
+
+## 🤖 AI-feltöltés (v4.1)
+Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi események) három AI-val: **Claude, GPT, Gemini** dolgozik, az **összesítő (Claude Opus, high effort)** összefésüli és ellenőrzi.
+- **Beállítás:** ⚙️ → **🤖 AI** fül: a három API-kulcs (csak ezen a telefonon tárolódik, nem kerül az adatbázisba és a mentésekbe – az AI-Aréna beállításaiból kimásolható), a modellek (alapból Claude Sonnet 5.5, GPT-6.1 Sol, Gemini 3.1 Pro; összesítő: Claude Opus 5.5), az összesítő effortja (Közepes / Magas / Nagyon magas), a havi költség (becslés).
+- **Hol:** a kinyitott bejegyzés alján az „Új sor…” sorban a **🤖** (vagy a bejegyzés hosszú nyomásos menüjében: 🤖 AI-feltöltés ide); idővonalon a gombsorban a **🤖 AI**. Mindig oda tölt, ahonnan indítottad.
+- **A kérés ablak:** mit kérsz (pl. „Híres tudósok a 19–20. századból”), darabszám (alapból 15, − / ＋), melyik AI dolgozzon, a leírás hossza (Rövid / Közepes / Hosszú), **🌐 Webes ellenőrzés** (alapból be: bizonytalan adatnál az AI-k a weben utánanéznek).
+- **A futás (egy gombnyomás, lépésenként látszik):** 1. mindhárom AI javasol címszavakat, az összesítő kiválasztja a kért darabszámot (a már meglévőket kihagyja); 2. mindhárom megírja **ugyanarra a listára** a szócikkeket; 3. az összesítő címszavanként **egyetlen, teljes változatot** ír (minden hasznos részlet bekerül, amit bármelyik AI leírt), az eltérő adatoknál dönt, és ⚠-tel jelzi, miben tértek el. Közben látszik az idő és a költség; a képernyő nem alszik el.
+- **Átnézés:** a ⚠-es elemek elöl, koppintásra a részletek és az eltérések; pipával választod ki, mi kerüljön be; **📥 Importálás (N db)**. Import előtt magától készül egy **mentés** (⚙️ → ↩ Visszaállítás, ha valami nem tetszik).
+- **Mi hova kerül:** lexikonnál egy sor: „**címszó** – magyarázat” (a címszó vastagon), a bejegyzés sorai **ábécérendben** (magyar ábécé). Idővonalon: „Albert Einstein – fizikus” kezdő és vége dátummal, alatta az **1–3 mondatos összefoglaló** (sor) és a **részletes leírás** (📝 jegyzet).
+- **Ha megszakad** (nincs net, hiba, bezártad): amit már megkaptál, megmarad – az ↻ Újra vagy a következő 🤖 onnan folytatja; a kész, de még át nem nézett eredmény is később átnézhető.
+- **📋 Kézi mód** (a kérés ablak alján): a kész kérést kimásolod a Claude csevegőablakába (API nélkül, az előfizetésed keretéből), a válaszát visszamásolod – ugyanúgy átnézheted és importálhatod.
+- **🔤 ABC sorrendbe:** a bejegyzés hosszú nyomásos menüjében – a sorokat ábécérendbe teszi (a jegyzetek, linkek, képek a helyükön maradnak).
+- **🔒 AI zárolása** (⚙️ → 🤖 AI): bekapcsolva a 🤖 csak PIN-nel indul (pl. a gyerekek elől); ki- és bekapcsolni is PIN kell. Alapból ki van kapcsolva, és az utolsó állapotot megjegyzi.
 
 ## Teljes képernyős kép – nagyítás (v2.9)
 - **Két ujjal** nagyíthatsz (legfeljebb 5×), az ujjaid körül. Nagyítva **egy ujjal mozgatod** a képet – ilyenkor nem lapoz.
