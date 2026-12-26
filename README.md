@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v4.5)
+# Norbi-Jegyzet (Android, v4.6)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -155,11 +155,12 @@ Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi esemén
 - **Lezárt szövegek (v4.3):** ami AI-ból vagy könyvből került be, csak olvasható: a jegyzet olvasó nézetben nyílik (billentyűzet nélkül, 📋 Másolás gombbal), a cím, a sor és a dátum sem írható át. Feloldás / újbóli lezárás: hosszú nyomás → ✏ Szerkesztés engedélyezése / 🔏 Szerkesztés lezárása (eseménynél az alatta lévő szövegekkel együtt). A saját kézzel írt bejegyzések ugyanúgy szerkeszthetők, mint eddig. A korábbi AI-importokat a frissítés magától megjelöli és lezárja.
 - **Forrásjel (v4.3):** az idővonalon a dátum sorában, a lexikon soroknál a keret jobb felső sarkán (nem vesz el helyet a szövegtől): 🌐 = internetről (AI), 📖 = könyvből, 🌐📖 = mindkettőből összefésülve. A könyv neve és oldalszáma a hosszú nyomásos menü alján és az olvasó nézetben látszik.
 - **📝 Saját szólista (v4.5)** (a 🤖 ablak tetején): ha a szavak megvannak, csak a leírás hiányzik. Beilleszthető (soronként vagy vesszővel), vagy 📷 fotóról (kézírásról is) kiolvastatható; a bizonytalan szavakat jelzi, a mezőben javíthatók. Megadható, hány szót dolgozzon fel most (20 / 40 / 100 / Mind; 20-as adagokban halad); a már meglévőket kihagyja, a feldolgozottak import után kikerülnek a listából, a többi megmarad.
-- **Hibás AI-válasz (v4.5):** a rossz JSON-t (fölösleges fordított perjel, nyers idézőjel, sortörés, félbeszakadt vége) az app magától javítja.
+- **Hibás AI-válasz (v4.5–4.6):** a Geminitől kötelezően szabályos JSON-t kér, a rosszat (tipográfiai idézőjel a szerkezetben, fölösleges fordított perjel, nyers idézőjel, sortörés, félbeszakadt vége) az app magától javítja.
 - **📷 Könyvoldal beolvasása (v4.3)** (a 🤖 ablak tetején): könyv neve (megjegyzi), oldalszám − / ＋ gombokkal (fotónként magától lép), egyszerre legfeljebb 6 fotó (kamera vagy galéria), igény szerint csak a megnevezett szócikkek. A Claude kiolvassa a szócikkeket (csak azt, ami a képen van); ami még nincs meg, 📖 jellel új; ami már megvan, azt az összesítő összefésüli, és az átnézésnél „Előtte” / „Utána” látszik. Idővonalra csak embereket és eseményeket vesz fel. A fotók a feldolgozás után törlődnek (addig: `Norbi/Jegyzet/.ocr/`).
 - **Csak könyvből meglévő címszavak:** ha az AI-feltöltés kérésébe beleillenek, az AI-k az internetes adatokkal kiegészítik őket (⟳ kiegészítés, 🌐📖).
 - **🖼 Képek a Wikipédiáról (v4.3, idővonalon):** az átnézés közben megkeresi a szócikk képét (magyar, majd angol Wikipédia), de csak a Wikimedia Commons szabadon használható képeit; a jobb szélen külön pipával. Import után a kép az összefoglaló alá, a forrás (szerző, licenc) linkként a végére kerül. A korábban felvettekhez: 🤖 → 🖼 Képek a meglévőkhöz (csak a 🌐 / 📖 elemekre; a saját bejegyzések szövege nem megy ki az internetre).
 - **🔤 ABC sorrendbe:** a bejegyzés hosszú nyomásos menüjében – a sorokat ábécérendbe teszi (a jegyzetek, linkek, képek a helyükön maradnak).
+- **💳 Számlázási oldalak (v4.6):** ⚙️ → 🤖 AI alatt a Claude, a GPT és a Gemini számlázási oldalának címe beírható (✔ Mentés, 🌐 Megnyitás); a kitöltöttekhez a 🤖 ablak alján is van gomb, a böngészőben nyílnak meg.
 - **🔒 AI zárolása** (⚙️ → 🤖 AI): bekapcsolva a 🤖 csak PIN-nel indul (pl. a gyerekek elől); ki- és bekapcsolni is PIN kell. Alapból ki van kapcsolva, és az utolsó állapotot megjegyzi.
 
 ## Teljes képernyős kép – nagyítás (v2.9)

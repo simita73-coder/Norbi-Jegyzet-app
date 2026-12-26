@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '4.5';
+const VERSION = '4.6';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -32,6 +32,7 @@ const DEFAULTS = {
   tlc_g: '#43a047', tlc_o: '#fb8c00', tlc_r: '#e53935',
   fl_list: '2', fl_grid: '2', ftags_show: '1', tag_fs: '12', fgrid_cols: '2', tl_box: '3', tl_side: 'right',
   ai_m_anthropic: 'claude-sonnet-5-5', ai_m_openai: 'gpt-6.1-sol', ai_m_gemini: 'gemini-3.1-pro-preview', ai_sum: 'claude-opus-5-6', ai_eff: 'high',
+  ai_url_anthropic: '', ai_url_openai: '', ai_url_gemini: '',
   ai_ocr: 'claude-sonnet-5-6', ai_books: '[]', ai_page: '1',
   tl_date_n: '#ffffff', tl_date_d: '#000000', tl_name_n: '', tl_name_d: '',
   ai_use: 'anthropic,openai,gemini', ai_n: '15', ai_len: 'mid', ai_web: '1', ai_lock: '0', ai_spend: '',
@@ -4327,7 +4328,10 @@ async function aiCall(prov, model, sys, user, o = {}) {
     const m = model.replace(/^models\//, '');
     const body = { system_instruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: user }] }] };
     if (o.web) body.tools = [{ google_search: {} }];
-    const res = await aiFetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) }, o.signal);
+    const send = () => aiFetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) }, o.signal);
+    body.generationConfig = { responseMimeType: 'application/json' };      // kötelezően szabályos JSON
+    let res = await send();
+    if (res.status === 400) { delete body.generationConfig; res = await send(); }     // ha a modell webes kereséssel együtt nem engedi
     if (!res.ok) throw await aiHttpError(res);
     const d = await res.json(), c = d.candidates && d.candidates[0], u = d.usageMetadata || {};
     if (!c) throw new Error('nincs válasz' + (d.promptFeedback && d.promptFeedback.blockReason ? ` (blokkolva: ${d.promptFeedback.blockReason})` : ''));
@@ -4342,22 +4346,31 @@ async function aiCall(prov, model, sys, user, o = {}) {
 /** JSON a válaszból (kódblokk, magyarázó szöveg, utolsó vessző – mindegy). Visszatérés: az elemek tömbje. */
 /** Az MI-k gyakori JSON-hibáinak javítása: rossz \\ jel, nyers sortörés vagy idézőjel a szövegben, fölösleges vessző. */
 function aiJsonFix(s) {
-  let out = '', str = false;
+  // az egész válasz „kétszer csomagolt”: {\"items\": …}
+  if (/^[[{]\s*(?:\\n|\s)*\\"/.test(s)) s = s.replace(/\\\\/g, '\u0001').replace(/\\n/g, '\n').replace(/\\t/g, ' ').replace(/\\"/g, '"').replace(/\u0001/g, '\\');
+  const Q = '"„“”‟«»\'‘’';                        // ezekkel is kezdődhet szöveg a szerkezetben (a szabályos csak a ")
+  let out = '', open = '';
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
-    if (!str) { if (c === '"') str = true; out += c; continue; }
+    if (!open) {
+      if (Q.includes(c)) { open = c; out += '"'; continue; }
+      const w = /[A-Za-z_]/.test(c) && s.slice(i).match(/^([A-Za-z_]\w*)\s*:/);      // idézőjel nélküli kulcs
+      if (w) { out += `"${w[1]}"`; i += w[1].length - 1; continue; }
+      if (c !== '\\') out += c;
+      continue;
+    }
     if (c === '\\') {
       const n = s[i + 1];
       if (n === 'u' ? /^[0-9a-fA-F]{4}$/.test(s.slice(i + 2, i + 6)) : n && '"\\/bfnrt'.includes(n)) { out += c + n; i++; }
-      continue;                                  // különben a fölösleges \\ kimarad, a mögötte lévő betű marad
+      continue;                                  // különben a fölösleges \ kimarad, a mögötte lévő betű marad
     }
     if (c === '\n') { out += '\\n'; continue; }
     if (c === '\t') { out += ' '; continue; }
     if (c < ' ') continue;
-    if (c === '"') {                             // tényleg itt ér véget a szöveg, vagy ez csak egy idézőjel benne?
+    if (c === '"' || (open !== '"' && Q.includes(c))) {      // tényleg itt ér véget a szöveg, vagy ez csak egy idézőjel benne?
       const m = s.slice(i + 1).match(/^\s*([,:}\]]?)\s*(.?)/);
-      const end = i + 1 >= s.length || m[1] === ':' || m[1] === '}' || m[1] === ']' || (m[1] === ',' && /["{[}\]]/.test(m[2]));
-      if (end) { str = false; out += c; } else out += '\\"';
+      const end = i + 1 >= s.length || m[1] === ':' || m[1] === '}' || m[1] === ']' || (m[1] === ',' && ((Q + '{[}]').includes(m[2] || '}') || /^\s*,\s*(?:items|cim|en|tipus|foglalkozas|kezdet|veg|rovid|reszletes|magyarazat|elteres|oldal|csonka|biztos)\s*:/.test(s.slice(i + 1, i + 60))));
+      if (end) { open = ''; out += '"'; } else out += c === '"' ? '\\"' : c;
       continue;
     }
     out += c;
@@ -4390,7 +4403,7 @@ function aiItems(text) {
     const fx = aiJsonFix(s);
     try { o = JSON.parse(fx); } catch (er) {
       o = aiJsonObjects(fx);                     // legalább az ép elemek
-      if (!o.length) throw er;
+      if (!o.length) throw new Error(`a válasz nem értelmezhető (${er.message}). Az eleje: ${s.slice(0, 80)}`);
     }
   }
   const list = Array.isArray(o) ? o : Array.isArray(o.items) ? o.items : Array.isArray(o.elemek) ? o.elemek : null;
@@ -4468,7 +4481,7 @@ async function markOldAiImports() {
 // ── a kérések szövegei ──
 const AI_SYS = 'Pontos, tárgyilagos lexikonszerkesztő vagy, magyarul írsz. Csak ellenőrizhető, valós tényeket írsz le; semmit sem találsz ki. ' +
   'Ha valamiben nem vagy biztos, és van webes keresésed, nézz utána (pl. Wikipédia, megbízható lexikonok). ' +
-  'A válaszod KIZÁRÓLAG egyetlen érvényes JSON objektum legyen – előtte és utána semmi szöveg, kódblokk nélkül; a szövegekben ne használj fordított perjelet, az idézőjel pedig „ ” legyen.';
+  'A válaszod KIZÁRÓLAG egyetlen érvényes JSON objektum legyen – előtte és utána semmi szöveg, kódblokk nélkül. A JSON kulcsait és értékeit szabályos, egyenes idézőjel (") határolja.';
 const aiLenHint = (tl, len) => (tl
   ? { short: 'egy 4–6 mondatos bekezdés', mid: '2–4 bekezdés (élete vagy lefolyása, főbb művei / eredményei / következményei, jelentősége)', long: '5–8 bekezdés, minél több fontos, ellenőrzött részlettel' }[len]
   : { short: 'egyetlen rövid, tömör meghatározás', mid: '1–3 mondatos magyarázat', long: 'egy 4–6 mondatos bekezdés' }[len]);
@@ -4619,6 +4632,7 @@ async function openAiFill(pid, parent) {
     <div class="fld"><label>${target.tl ? 'A részletes leírás hossza' : 'A magyarázat hossza'}</label><div class="seg">${Object.entries(AI_LEN).map(([k, l]) => `<button data-ail="${k}"${S.ai_len === k ? ' class="on"' : ''}>${l}</button>`).join('')}</div></div>
     <div class="fld"><button class="aiweb${S.ai_web === '1' ? ' on' : ''}" data-aiw>${S.ai_web === '1' ? '☑' : '☐'} 🌐 Webes ellenőrzés</button>
       <p class="hint">Az MI-k bizonytalan adatoknál utánanéznek a weben (pontosabb, de lassabb és kicsit drágább).</p></div>
+    ${aiBillHtml()}
     <details class="aiman"><summary>📋 Kézi mód (csevegőablakból, API nélkül)</summary>
       <ol><li>Pipáld be (vagy írd be) fent a kérést, majd itt: <b>📋 Kérés másolása</b>.</li><li>Nyisd meg a Claude-ot (vagy a ChatGPT-t, Geminit), és <b>illeszd be</b> egy új beszélgetésbe.</li><li>A <b>teljes választ</b> másold ki, és illeszd be ide, az alábbi mezőbe.</li><li>Nyomd meg: <b>📥 Átnézés</b>. Innen ugyanúgy megy, mint az automatikus feltöltésnél.</li></ol>
       <div class="hrow"><button data-act="aicopy">📋 Kérés másolása</button><button data-act="aiopen">🌐 Claude megnyitása</button></div>
@@ -4636,8 +4650,9 @@ async function openAiFill(pid, parent) {
   const st0 = () => ({ n: num(S.ai_n, 15), len: S.ai_len || 'mid', web: S.ai_web === '1', tl: target.tl, target, provs: AI_ORDER.filter(k => use.has(k)) });
   m.el.addEventListener('change', async e => { const x = e.target.closest('[data-aims]'); if (x) await aiModelChange(x); });
   m.el.addEventListener('click', async e => {
-    const b = e.target.closest('[data-ain],[data-aip],[data-ail],[data-aiw],[data-aipt],[data-aipe],[data-aipd],[data-act]');
+    const b = e.target.closest('[data-ain],[data-aip],[data-ail],[data-aiw],[data-aipt],[data-aipe],[data-aipd],[data-aibill],[data-act]');
     if (!b) return;
+    if (b.dataset.aibill) { await N.openUrl({ url: S['ai_url_' + b.dataset.aibill] }); return; }
     let keepReq = mq(m, '[data-f=req]').value;
     const keepPaste = mq(m, '[data-f=paste]').value, open = mq(m, '.aiman').open;
     if (b.dataset.act === 'aiwords') { await m.close(); return openWordList(target); }
@@ -5353,6 +5368,18 @@ async function sortRowsAlpha(parent) {
 }
 
 // ── ⚙️ beállítások: 🤖 AI fül ──
+/** Beírt cím → érvényes webcím (hiányzó https:// pótlásával), vagy '' ha nem az. */
+function aiUrl(v) {
+  let u = String(v || '').trim();
+  if (!u) return '';
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  try { const x = new URL(u); return /^https?:$/.test(x.protocol) && x.hostname.includes('.') ? x.href : ''; } catch { return ''; }
+}
+/** A kitöltött számlázási oldalak gombjai (a 🤖 ablak aljára). */
+const aiBillHtml = () => {
+  const l = AI_ORDER.filter(p => S['ai_url_' + p]);
+  return l.length ? `<div class="fld"><label>💳 Egyenleg, számlázás</label><div class="hrow">${l.map(p => `<button data-aibill="${p}">${AI_PROV[p].label}</button>`).join('')}</div></div>` : '';
+};
 function aiSettingsHtml() {
   const k = aiKeys();
   return `<div class="sec" data-pane="ai"><h3>🤖 AI-feltöltés</h3>
@@ -5364,6 +5391,9 @@ function aiSettingsHtml() {
     <div class="fld"><label>📷 Könyvoldal kiolvasása (Claude)</label>${aiModelSelect('ocr')}</div>
     <p class="hint">Az ár: dollár / 1 millió token (bemenet / kimenet). Ugyanez a kérés ablakban is átállítható.</p>
     <div class="fld"><label>Az összesítő effortja</label><div class="hrow">${AI_EFFORTS.map(([v, l]) => `<button data-aie="${v}"${S.ai_eff === v ? ' class="pri"' : ''}>${l}</button>`).join('')}</div></div>
+    <h3>💳 Számlázási oldalak</h3>
+    <p class="hint">Ide másold be a böngészőből a számlázási oldalak címét. A 🤖 ablak alján is megjelenik hozzájuk egy-egy gomb.</p>
+    ${AI_ORDER.map(p => `<div class="fld"><label>${AI_PROV[p].label}</label><input type="url" data-aiu="${p}" value="${esc(S['ai_url_' + p])}" placeholder="https://…" autocapitalize="off" autocorrect="off" spellcheck="false"><div class="hrow" style="margin-top:6px"><button data-aius="${p}">✔ Mentés</button><button data-aiuo="${p}">🌐 Megnyitás</button></div></div>`).join('')}
     <h3>Zárolás</h3>
     <div class="fld"><button data-ailock class="${S.ai_lock === '1' ? 'pri' : ''}">${S.ai_lock === '1' ? '🔒 AI zárolva: BE' : '🔓 AI zárolva: KI'}</button>
       <p class="hint">Bekapcsolva a 🤖 csak a PIN után indul (pl. ha a gyerekek is használják az appot). Ki- és bekapcsolni is csak PIN-nel lehet.</p></div>
@@ -5372,10 +5402,18 @@ function aiSettingsHtml() {
 function aiSettingsBind(m) {
   m.el.addEventListener('change', async e => { const x = e.target.closest('[data-aims]'); if (x) { await aiModelChange(x); toast('✔ Mentve'); } });
   m.el.addEventListener('click', async e => {
-    const b = e.target.closest('[data-aisk],[data-aie],[data-ailock]');
+    const b = e.target.closest('[data-aisk],[data-aie],[data-ailock],[data-aius],[data-aiuo]');
     if (!b) return;
     try {
-      if (b.dataset.aisk) {
+      if (b.dataset.aius || b.dataset.aiuo) {              // a Megnyitás is menti, amit beírtál
+        const k = b.dataset.aius || b.dataset.aiuo, inp = mq(m, `[data-aiu=${k}]`), raw = inp.value.trim(), u = aiUrl(raw);
+        if (raw && !u) { toast('❌ Ez nem érvényes webcím'); return; }
+        await setS({ ['ai_url_' + k]: u });
+        inp.value = u;
+        if (b.dataset.aius) toast(u ? '✔ Cím mentve' : '✔ Cím törölve');
+        else if (u) await N.openUrl({ url: u });
+        else toast('Előbb írd be a címet');
+      } else if (b.dataset.aisk) {
         aiSetKey(b.dataset.aisk, mq(m, `[data-aik=${b.dataset.aisk}]`).value);
         b.closest('.fld').querySelector('label small').textContent = aiKeys()[b.dataset.aisk] ? '✔ megadva' : '– nincs';
         toast('✔ Kulcs mentve');
