@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '4.7';
+const VERSION = '4.8';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -35,7 +35,7 @@ const DEFAULTS = {
   ai_url_anthropic: '', ai_url_openai: '', ai_url_gemini: '',
   ai_ocr: 'claude-sonnet-5-6', ai_books: '[]', ai_page: '1',
   tl_date_n: '#ffffff', tl_date_d: '#000000', tl_name_n: '', tl_name_d: '',
-  ai_use: 'anthropic,openai,gemini', ai_n: '15', ai_len: 'mid', ai_lenx: '', ai_lend: 'mid', ai_test: '', ai_web: '1', ai_lock: '0', ai_spend: '',
+  ai_use: 'anthropic,openai,gemini', ai_n: '15', ai_len: 'mid', ai_lenx: '', ai_lend: 'mid', ai_test: '', ai_tests: '', ai_web: '1', ai_lock: '0', ai_spend: '',
   tag_fg_n: '#9ecbff', tag_bg_n: '#1d2b3f', tag_fg_d: '#0b3d91', tag_bg_d: '#dbe7fb',
 };
 /**
@@ -4201,9 +4201,8 @@ function aiSetKey(prov, key) {
 }
 const aiModel = prov => String(S['ai_m_' + prov] || AI_PROV[prov].def).trim();
 /** Modellválasztó legördülő lista. key: szolgáltató vagy 'sum' (összesítő, mindig Claude). */
-// 🧪 próba: t_s_* = erős, t_w_* = gyenge, t_solo = egyedül dolgozó
-const AI_TEST_DEF = { t_s_anthropic: 'claude-sonnet-5-6', t_s_openai: 'gpt-6.2-sol', t_s_gemini: 'gemini-3.1-pro-preview', t_s_sum: 'claude-opus-5-6',
-  t_w_anthropic: 'claude-haiku-5-5', t_w_openai: 'gpt-6-luna', t_w_gemini: 'gemini-3.5-flash-lite', t_w_sum: 'claude-haiku-5-5', t_solo: 'claude-opus-5-6' };
+// 🧪 próba: t_w_* = írók, t_s_sum = összesítő
+const AI_TEST_DEF = { t_s_sum: 'claude-opus-5-6', t_w_anthropic: 'claude-haiku-5-5', t_w_openai: 'gpt-6-luna', t_w_gemini: 'gemini-3.5-flash-lite' };
 const aiKeyProv = key => { const k = key.replace(/^t_[sw]_/, ''); return AI_PROV[k] ? k : 'anthropic'; };
 const aiModelOf = key => (AI_TEST_DEF[key] ? String(S['ai_' + key] || AI_TEST_DEF[key]) : key === 'sum' ? String(S.ai_sum || 'claude-opus-5-6') : key === 'ocr' ? String(S.ai_ocr || 'claude-sonnet-5-6') : aiModel(key));
 function aiModelSelect(key) {
@@ -4282,7 +4281,8 @@ async function aiHttpError(res) {
   let msg = '';
   try { const j = await res.json(); msg = (j.error && (j.error.message || j.error)) || j.message || JSON.stringify(j).slice(0, 300); } catch { msg = res.statusText || ''; }
   if (typeof msg !== 'string') msg = JSON.stringify(msg).slice(0, 300);
-  const e = new Error(`HTTP ${res.status}: ${msg}`);
+  const bill = /credit balance is too low|insufficient_quota|exceeded your current quota/i.test(msg);
+  const e = new Error(bill ? 'Elfogyott az egyenleg (vagy betelt a keret) ennél a szolgáltatónál' : `HTTP ${res.status}: ${msg}`);
   e.status = res.status;
   return e;
 }
@@ -4871,6 +4871,7 @@ async function aiRunPipeline(st) {
     const ready = st.parts.reduce((a, p) => a + (p.final || []).length, 0);
     mq(m, '.mf').innerHTML = `<button data-act="aiclose">Bezárás</button>${ready ? `<button data-act="aiready">📋 Ami kész (${ready} db)</button>` : ''}${left ? '<button class="pri" data-act="airetry">↻ Újra (ahol abbamaradt)</button>' : ''}`;
     box.insertAdjacentHTML('afterbegin', `<div class="aierr">✖ ${esc(errText(er))}${left ? '<br><small>Amit már megkaptunk, megmarad: az ↻ Újra (vagy később a 🤖) onnan folytatja.</small>' : ''}</div>`);
+    aiBillAfterErr(m, box, Object.values(stat).map(x => x.msg));
     mq(m, '[data-act=aiclose]').onclick = () => m.close();
     if (ready) mq(m, '[data-act=aiready]').onclick = async () => { await m.close(); aiReview(st); };
     if (left) mq(m, '[data-act=airetry]').onclick = async () => { await m.close(); aiRunPipeline(st); };
@@ -5172,141 +5173,193 @@ async function openDetailFill(target) {
   });
 }
 
-// ── 🧪 próba: ugyanaz a két címszó négyféle összeállításban ─────────────────────
-const AI_TEST = {
-  A: { name: '3 erős AI + erős összesítő', data: AI_ORDER.map(p => 's_' + p), sum: 't_s_sum' },
-  B: { name: '3 gyenge AI + erős összesítő', data: AI_ORDER.map(p => 'w_' + p), sum: 't_s_sum' },
-  C: { name: '3 gyenge AI + gyenge összesítő', data: AI_ORDER.map(p => 'w_' + p), sum: 't_w_sum' },
-  D: { name: '1 erős AI egyedül', data: ['solo'], sum: null },
-};
-function aiTestLoad() { try { const t = JSON.parse(S.ai_test || ''); return t && t.r ? t : null; } catch { return null; } }
-const aiTestSave = T => setS({ ai_test: JSON.stringify(T) });
-/** Egy változat: a kész szócikkek, az ára és az ideje. */
-function aiTestVar(T, v) {
-  const d = AI_TEST[v], ds = d.data.map(k => T.r[k]).filter(Boolean), last = d.sum ? T.r['sum_' + v] : ds[0];
-  const all = d.sum && last ? [...ds, last] : ds;
-  return { items: (last && last.items) || null, cost: all.reduce((a, x) => a + (x.cost || 0), 0), time: Math.max(0, ...ds.map(x => x.t || 0)) + (d.sum && last ? last.t : 0) };
+// ── 🧪 próba (v4.8): egyszerre EGY összeállítás fut, a te választásod szerint; az eredmények megmaradnak ─────
+// Egy próba: {id, no, names, len, web, eff, at, w: {szolgáltató: modell}, sum: modell, r: {szolgáltató|'sum': {items, cost, t, re}}}
+const AI_TEST_MAX = 20;
+const aiJson = (s, d) => { try { return JSON.parse(s) || d; } catch { return d; } };
+const aiTests = () => { const l = aiJson(S.ai_tests || '', []); return Array.isArray(l) ? l : []; };
+const aiTestsSave = l => setS({ ai_tests: JSON.stringify(l.slice(-AI_TEST_MAX)) });
+async function aiTestPut(T) {
+  const l = aiTests(), i = l.findIndex(x => x.id === T.id);
+  if (i < 0) l.push(T); else l[i] = T;
+  await aiTestsSave(l);
 }
-const aiTestDone = T => Object.keys(AI_TEST).every(v => aiTestVar(T, v).items);
+/** A v4.7 egyben futó, négyes próbájából annyi külön próba lesz, ahány összeállításhoz van adat. */
+async function aiTestMigrate() {
+  if (!S.ai_test) return;
+  const o = aiJson(S.ai_test, null), l = aiTests();
+  if (o && o.r && o.md && o.names) {
+    let no = Math.max(0, ...l.map(x => x.no));
+    for (const [v, pre, sum] of [['A', 's_', 't_s_sum'], ['B', 'w_', 't_s_sum'], ['C', 'w_', 't_w_sum'], ['D', '', '']]) {
+      const w = {}, r = {};
+      if (v === 'D') { if (!o.r.solo) continue; w.anthropic = o.md.t_solo; r.anthropic = o.r.solo; }
+      else {
+        AI_ORDER.forEach(p => { w[p] = o.md[`t_${pre}${p}`]; if (o.r[pre + p]) r[p] = o.r[pre + p]; });
+        if (!Object.keys(r).length) continue;
+        if (o.r['sum_' + v]) r.sum = o.r['sum_' + v];
+      }
+      l.push({ id: `${o.at}${v}`, no: ++no, names: o.names, len: o.len, web: o.web, eff: '', at: o.at, w, sum: sum ? o.md[sum] : '', r });
+    }
+  }
+  await setS({ ai_tests: JSON.stringify(l.slice(-AI_TEST_MAX)), ai_test: '' });
+}
+const aiTestProvs = T => AI_ORDER.filter(p => T.w[p]);
+const aiTestSolo = T => aiTestProvs(T).length === 1;
+const aiTestItems = T => { const x = aiTestSolo(T) ? T.r[aiTestProvs(T)[0]] : T.r.sum; return (x && x.items) || null; };
+const aiTestCost = T => Object.values(T.r).reduce((a, x) => a + (x.cost || 0), 0);
+const aiTestTime = T => Math.max(0, ...aiTestProvs(T).map(p => (T.r[p] && T.r[p].t) || 0)) + ((T.r.sum && T.r.sum.t) || 0);
+const aiMName = id => { for (const p of AI_ORDER) { const x = AI_PROV[p].models.find(y => y[0] === id); if (x) return x[1]; } return id; };
+const aiTestComp = T => `${aiTestProvs(T).map(p => aiMName(T.w[p])).join(' + ')}${aiTestSolo(T) ? ' (egyedül)' : ` → ${aiMName(T.sum)}`}`;
+const aiEffName = e => { const x = AI_EFFORTS.find(y => y[0] === e); return x ? x[1].toLowerCase() : e; };
+const aiTestSub = T => `${AI_LEN[T.len] || T.len}${T.eff ? ` · effort: ${aiEffName(T.eff)}` : ''}${T.web ? ' · 🌐' : ''}`;
+const aiTestKey = T => `${T.names.map(aiNorm).join('|')}|${T.len}|${T.web ? 1 : 0}`;
+/** Ugyanezek az írók ugyanezt a két címszót ugyanilyen hosszal már megírták? → {szolgáltató: {eredmény, no}} */
+function aiTestReuse(T) {
+  const out = {};
+  if (aiTestSolo(T)) return out;
+  for (const e of aiTests()) {
+    if (e.id === T.id || aiTestSolo(e) || aiTestKey(e) !== aiTestKey(T)) continue;
+    aiTestProvs(T).forEach(p => { if (e.w[p] === T.w[p] && e.r[p]) out[p] = { r: e.r[p], no: e.no }; });
+  }
+  return out;
+}
 async function openAiTest() {
-  const T0 = aiTestLoad();
-  if (T0) return aiTestShow(T0);
-  let len = 'mid';
-  const sel = (k, l) => `<div class="aimr"><span class="aiml">${l}</span>${aiModelSelect(k)}</div>`;
+  await aiTestMigrate();
+  let len = AI_LEN[S.ai_tl] ? S.ai_tl : 'long', re = true, names = aiJson(S.ai_tn || '', ['Marie Curie', 'Jedlik Ányos']);
+  const use = new Set(String(S.ai_tu || AI_ORDER.join(',')).split(',').filter(p => AI_PROV[p])), pick = new Set();
+  let revealed = false;
   const m = modal('🧪 Próba', '<div data-ts></div>', { full: true, footer: '<button class="pri" data-act="tsgo">🧪 Próba indítása</button>' });
-  let names = ['Marie Curie', 'Jedlik Ányos'], open = false;
+  const build = () => {
+    const w = {};
+    AI_ORDER.filter(p => use.has(p)).forEach(p => { w[p] = aiModelOf('t_w_' + p); });
+    return { names, len, web: S.ai_web === '1', eff: S.ai_eff || 'high', w, sum: Object.keys(w).length > 1 ? aiModelOf('t_s_sum') : '', r: {} };
+  };
   const draw = () => {
-    mq(m, '[data-ts]').innerHTML = `<p class="hint" style="margin-top:0">Ugyanazt a két embert (vagy eseményt) négyféle összeállításban készítteti el, hogy lásd, számít-e a modellek ereje. Az idővonalra semmi nem kerül be.</p>
-      <div class="fld"><label>Egy nagyon ismert</label><input data-f="n0" value="${esc(names[0])}"></div>
-      <div class="fld"><label>Egy kevésbé ismert</label><input data-f="n1" value="${esc(names[1])}"></div>
-      <ul class="tsl">${Object.entries(AI_TEST).map(([k, x]) => `<li><b>${k}</b> – ${x.name}</li>`).join('')}</ul>
+    const l = aiTests(), T = build(), ru = aiTestReuse(T), rk = Object.keys(ru), last = aiJson(S.ai_tcp || '', null);
+    const lastL = last && last.ids ? last.ids.map(id => l.find(x => x.id === id)) : [];
+    mq(m, '[data-ts]').innerHTML = `<p class="hint" style="margin-top:0">Egyszerre egy összeállítás fut, a te választásod szerint. Az idővonalra semmi nem kerül be.</p>
+      <div class="fld"><label>Két ember (vagy esemény)</label><input data-f="n0" value="${esc(names[0])}"><input data-f="n1" value="${esc(names[1])}" style="margin-top:6px"></div>
+      <div class="fld"><label>Írók</label>${AI_ORDER.map(p => `<div class="aimr"><button data-tu="${p}"${use.has(p) ? ' class="on"' : ''}>${use.has(p) ? '☑' : '☐'} ${AI_PROV[p].label}</button>${aiModelSelect('t_w_' + p)}</div>`).join('')}</div>
+      ${use.size > 1 ? `<div class="fld"><label>Összesítő</label><div class="aimr">${aiModelSelect('t_s_sum')}</div></div>` : '<p class="hint">Egyetlen AI-nál nincs összesítő: ő maga ellenőriz.</p>'}
+      <div class="fld"><label>${use.size > 1 ? 'Az összesítő effortja' : 'Effort (csak Claude-nál számít)'} <small>(ugyanaz, mint a ⚙️-ben)</small></label><div class="hrow">${AI_EFFORTS.map(([v, n]) => `<button data-te="${v}"${(S.ai_eff || 'high') === v ? ' class="pri"' : ''}>${n}</button>`).join('')}</div></div>
       <div class="fld"><label>A részletes leírás hossza</label>${aiLenSeg(true, len, 'data-tl')}</div>
       <p class="hint">🌐 Webes ellenőrzés: ${S.ai_web === '1' ? 'be' : 'ki'} (a 🤖 ablakban állítható)</p>
-      <details class="aiman"${open ? ' open' : ''}><summary>⚙️ Melyik modellek?</summary>
-        <h3>Erős</h3>${sel('t_s_anthropic', 'Claude')}${sel('t_s_openai', 'GPT')}${sel('t_s_gemini', 'Gemini')}${sel('t_s_sum', 'Összesítő')}
-        <h3>Gyenge</h3>${sel('t_w_anthropic', 'Claude')}${sel('t_w_openai', 'GPT')}${sel('t_w_gemini', 'Gemini')}${sel('t_w_sum', 'Összesítő')}
-        <h3>Egyedül (D)</h3>${sel('t_solo', 'Claude')}</details>`;
+      ${rk.length ? `<div class="fld"><button data-act="tsre"${re ? ' class="pri"' : ''}>${re ? '☑' : '☐'} ♻ Kész írói anyag felhasználása</button><p class="hint">${rk.map(p => `${AI_PROV[p].label}: ${ru[p].no}. próba`).join(' · ')}. Így nem kell újra kifizetni, és csak az összesítők különbsége látszik.</p></div>` : ''}
+      ${l.length ? `<h3>Eddigi próbák</h3><p class="hint">Koppints egyre az elolvasáshoz. Amit bepipálsz, azt egyben kimásolhatod nekem: keverve, a modellek neve nélkül.</p>
+        ${l.slice().reverse().map(x => { const ok = !!aiTestItems(x); return `<div class="tsr0"><button data-tp="${esc(x.id)}"${ok ? '' : ' disabled'}>${pick.has(x.id) ? '☑' : '☐'}</button><div class="fill" data-to="${esc(x.id)}"><b>${x.no}. ${esc(aiTestComp(x))}</b><br><small>${esc(aiTestSub(x))} · ${ok ? `💰 ${usd(aiTestCost(x))} · ⏱ ${Math.round(aiTestTime(x) / 1000)} mp` : '⏸ félbemaradt'}<br>${esc(x.names.join(' · '))} · ${esc(fmtDateTime(x.at))}</small></div><button data-td="${esc(x.id)}">🗑</button></div>`; }).join('')}
+        <div class="hrow"><button data-act="tscp" class="fill${pick.size ? ' pri' : ''}">📋 Kijelöltek másolása Claude-nak (${pick.size})</button></div>
+        ${lastL.length ? `<div class="hrow" style="margin-top:8px"><button data-act="tsrev" class="fill">${revealed ? '🙈 Elrejtés' : '👁 A legutóbbi másolásban melyik melyik?'}</button></div>${revealed ? lastL.map((x, i) => `<p class="tsm">${i + 1}. változat = <b>${x ? `${x.no}. próba: ${esc(aiTestComp(x))}` : '(törölt próba)'}</b></p>`).join('') : ''}` : ''}` : ''}`;
   };
+  const keep = () => { names = [0, 1].map(i => mq(m, `[data-f=n${i}]`).value.trim()); };
   draw();
-  m.el.addEventListener('change', async e => { const x = e.target.closest('[data-aims]'); if (x) await aiModelChange(x); });
+  m.el.addEventListener('change', async e => { const x = e.target.closest('[data-aims]'); if (x) { keep(); await aiModelChange(x); draw(); } else if (e.target.closest('[data-f]')) setTimeout(() => { if (m.el.isConnected && !m.el.contains(document.activeElement)) { keep(); draw(); } }, 500); });   // késleltetve, hogy a közben megnyomott gomb ne tűnjön el
   m.el.addEventListener('click', async e => {
-    const b = e.target.closest('[data-tl],[data-act=tsgo]');
+    const b = e.target.closest('[data-tl],[data-tu],[data-te],[data-tp],[data-to],[data-td],[data-act]');
     if (!b) return;
-    names = [0, 1].map(i => mq(m, `[data-f=n${i}]`).value.trim());
-    open = mq(m, 'details').open;
-    if (b.dataset.tl) { len = b.dataset.tl; draw(); return; }
-    if (!names[0] || !names[1] || aiNorm(names[0]) === aiNorm(names[1])) { toast('Két különböző nevet írj be'); return; }
-    const miss = AI_ORDER.filter(k => !aiKeys()[k]);
-    if (miss.length) { toast(`A próbához mindhárom kulcs kell. Hiányzik: ${miss.map(k => AI_PROV[k].label).join(', ')} (⚙️ → 🤖 AI)`, 4500); return; }
-    const order = Object.keys(AI_TEST);                    // véletlen sorrend, hogy ne lehessen tudni, melyik melyik
-    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-    const md = {};
-    Object.keys(AI_TEST_DEF).forEach(k => { md[k] = aiModelOf(k); });
-    const T = { names, len, web: S.ai_web === '1', at: Date.now(), order, md, r: {} };
-    await m.close();
-    return aiTestRun(T);
+    keep();
+    const d = b.dataset;
+    if (d.tl) { len = d.tl; await setS({ ai_tl: len }); }
+    else if (d.tu) { if (use.has(d.tu)) use.delete(d.tu); else use.add(d.tu); await setS({ ai_tu: [...use].join(',') }); }
+    else if (d.te) await setS({ ai_eff: d.te });
+    else if (d.tp) { if (pick.has(d.tp)) pick.delete(d.tp); else pick.add(d.tp); }
+    else if (d.to) { const T = aiTests().find(x => x.id === d.to); if (T) { await m.close(); return aiTestShow(T); } }
+    else if (d.td) {
+      const T = aiTests().find(x => x.id === d.td);
+      if (!T || !confirm(`Törlöd a(z) ${T.no}. próbát?`)) return;
+      pick.delete(d.td);
+      await aiTestsSave(aiTests().filter(x => x.id !== d.td));
+    } else if (d.act === 'tsre') re = !re;
+    else if (d.act === 'tsrev') revealed = !revealed;
+    else if (d.act === 'tscp') {
+      const l = aiTests().filter(x => pick.has(x.id));
+      if (!l.length) { toast('Pipálj be legalább egy próbát'); return; }
+      for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }   // keverve
+      try { await navigator.clipboard.writeText(aiTestText(l)); } catch { toast('A másolás nem sikerült'); return; }
+      await setS({ ai_tcp: JSON.stringify({ at: Date.now(), ids: l.map(x => x.id) }) });
+      revealed = false;
+      toast('📋 Kimásolva (modellnevek nélkül) – illeszd be a beszélgetésbe', 3500);
+    } else if (d.act === 'tsgo') {
+      if (!names[0] || !names[1] || aiNorm(names[0]) === aiNorm(names[1])) { toast('Két különböző nevet írj be'); return; }
+      if (!use.size) { toast('Válassz legalább egy írót'); return; }
+      const miss = [...new Set(aiNeedKeys(AI_ORDER.filter(p => use.has(p))))].filter(k => !aiKeys()[k]);
+      if (miss.length) { toast(`Hiányzó API-kulcs: ${miss.map(k => AI_PROV[k].label).join(', ')} (⚙️ → 🤖 AI)`, 4500); return; }
+      await setS({ ai_tn: JSON.stringify(names) });
+      const T = { id: String(Date.now()), no: Math.max(0, ...aiTests().map(x => x.no)) + 1, at: Date.now(), ...build() };
+      if (re) Object.entries(aiTestReuse(T)).forEach(([p, x]) => { T.r[p] = { ...x.r, re: x.no }; });
+      await m.close();
+      return aiTestRun(T);
+    } else return;
+    draw();
   });
 }
 async function aiTestRun(T) {
-  const ac = new AbortController(), t0 = Date.now(), stat = {};
-  const jobs = [...AI_ORDER.map(p => ['s_' + p, p, T.md['t_s_' + p]]), ...AI_ORDER.map(p => ['w_' + p, p, T.md['t_w_' + p]]), ['solo', 'anthropic', T.md.t_solo]];
-  const m = modal('🧪 Próba folyamatban', '<div data-aiprog></div>', { full: true, footer: '<button data-act="aistop">■ Megszakítás</button>' });
-  const row = (k, l) => { const x = T.r[k] ? { s: 'ok', msg: `${Math.round(T.r[k].t / 1000)} mp · ${usd(T.r[k].cost)}` } : stat[k] || { s: 'wait' }; return `<div class="aist ${x.s}"><span class="aiic">${{ wait: '⏸', run: '⏳', ok: '✔', err: '✖' }[x.s]}</span><span class="ail">${l}</span><span class="aim">${esc(x.msg || '')}</span></div>`; };
-  const total = () => Object.values(T.r).reduce((a, x) => a + (x.cost || 0), 0);
+  const ac = new AbortController(), t0 = Date.now(), stat = {}, provs = aiTestProvs(T), solo = aiTestSolo(T);
+  const m = modal(`🧪 ${T.no}. próba folyamatban`, '<div data-aiprog></div>', { full: true, footer: '<button data-act="aistop">■ Megszakítás</button>' });
+  const row = (k, l) => { const r = T.r[k], x = r ? { s: 'ok', msg: r.re ? `♻ a(z) ${r.re}. próbából` : `${Math.round(r.t / 1000)} mp · ${usd(r.cost)}` } : stat[k] || { s: 'wait' }; return `<div class="aist ${x.s}"><span class="aiic">${{ wait: '⏸', run: '⏳', ok: '✔', err: '✖' }[x.s]}</span><span class="ail">${l}</span><span class="aim">${esc(x.msg || '')}</span></div>`; };
+  const paid = () => Object.values(T.r).reduce((a, x) => a + (x.re ? 0 : x.cost || 0), 0);
   const draw = () => {
     const sec = Math.round((Date.now() - t0) / 1000);
-    mq(m, '[data-aiprog]').innerHTML = `<p class="hint" style="margin-top:0">${T.names.map(esc).join(' · ')}</p>
-      <h3>Erős írók</h3>${AI_ORDER.map(p => row('s_' + p, AI_PROV[p].label)).join('')}<h3>Gyenge írók</h3>${AI_ORDER.map(p => row('w_' + p, AI_PROV[p].label)).join('')}
-      <h3>Egyedül dolgozó</h3>${row('solo', 'Claude')}<h3>Összesítők</h3>${['A', 'B', 'C'].map(v => row('sum_' + v, v)).join('')}
-      <p class="aitime">⏱ ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} · költség eddig: ${usd(total())}</p>`;
+    mq(m, '[data-aiprog]').innerHTML = `<p class="hint" style="margin-top:0"><b>${esc(aiTestComp(T))}</b><br>${esc(aiTestSub(T))}<br>${T.names.map(esc).join(' · ')}</p>
+      <h3>${solo ? 'Egyedül dolgozó' : 'Írók'}</h3>${provs.map(p => row(p, AI_PROV[p].label)).join('')}${solo ? '' : `<h3>Összesítő</h3>${row('sum', 'Claude')}`}
+      <p class="aitime">⏱ ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} · költség eddig: ${usd(paid())}</p>`;
   };
   draw();
   const tick = setInterval(draw, 1000);
   try { await N.keepAwake({ on: true }); } catch { /* */ }
   mq(m, '[data-act=aistop]').onclick = () => ac.abort();
-  const base = { tl: true, len: T.len, web: T.web, n: 2, req: 'Lexikonba való szócikkek', list: T.names.map(c => ({ cim: c })), target: { label: 'Történelmi idővonal', existing: [], bookOnly: [], ex: [] } };
+  const base = { tl: true, len: T.len, web: T.web, n: 2, req: 'Lexikonba való szócikkek', list: T.names.map(c => ({ cim: c })), target: { label: 'Történelmi idővonal', existing: [], bookOnly: [], ex: [] }, provs };
   const one = async (k, prov, model, prompt, o) => {
     if (T.r[k]) return;
-    stat[k] = { s: 'run', msg: model };
+    stat[k] = { s: 'run', msg: aiMName(model) };
+    draw();
     const t = Date.now();
     try {
       const r = await aiCall(prov, model, AI_SYS, prompt, { ...o, web: T.web, signal: ac.signal });
       const c = aiCost(model, r);
       await aiAddSpend(c);
       T.r[k] = { items: aiItems(r.text), cost: c || 0, t: Date.now() - t };
-      await aiTestSave(T);
+      await aiTestPut(T);
     } catch (er) { stat[k] = { s: 'err', msg: er.name === 'AbortError' ? 'megszakítva' : errText(er) }; }
     draw();
   };
-  const eff = S.ai_eff || 'high';
-  await Promise.all(jobs.map(([k, p, mod]) => one(k, p, mod, aiPromptData({ ...base, provs: k === 'solo' ? [p] : AI_ORDER }), k === 'solo' ? { maxTokens: 64000, effort: eff, maxSearch: 10 } : { maxTokens: 32000, maxSearch: 5 })));
-  if (!ac.signal.aborted) {
-    await Promise.all(['A', 'B', 'C'].map(v => {
-      const data = {};
-      AI_TEST[v].data.forEach((k, i) => { if (T.r[k]) data[AI_ORDER[i]] = T.r[k].items; });
-      if (!Object.keys(data).length) { stat['sum_' + v] = { s: 'err', msg: 'nincs mit összefésülni' }; return null; }
-      return one('sum_' + v, 'anthropic', T.md[AI_TEST[v].sum], aiPromptSum({ ...base, provs: AI_ORDER, data }), { maxTokens: 64000, effort: eff, maxSearch: 10 });
-    }));
+  const eff = T.eff || S.ai_eff || 'high';
+  if (Object.keys(T.r).length) await aiTestPut(T);
+  await Promise.all(provs.map(p => one(p, p, T.w[p], aiPromptData(base), solo ? { maxTokens: 64000, effort: eff, maxSearch: 10 } : { maxTokens: 32000, maxSearch: 5 })));
+  // Az összesítő csak akkor indul, ha minden író elkészült: különben hiányos anyagból ítélnénk meg az összeállítást.
+  if (!solo && !ac.signal.aborted && provs.every(p => T.r[p])) {
+    const data = {};
+    provs.forEach(p => { data[p] = T.r[p].items; });
+    await one('sum', 'anthropic', T.sum, aiPromptSum({ ...base, data }), { maxTokens: 64000, effort: eff, maxSearch: 10 });
   }
   clearInterval(tick);
   try { await N.keepAwake({ on: false }); } catch { /* */ }
   draw();
-  const miss = Object.entries(stat).filter(([k, x]) => x.s === 'err' && !T.r[k]);
-  if (!miss.length) { await m.close(); return aiTestShow(T); }
-  mq(m, '[data-aiprog]').insertAdjacentHTML('afterbegin', `<div class="aierr">✖ ${ac.signal.aborted ? 'Megszakítva.' : 'Valamelyik hívás nem sikerült.'}<br><small>Ami már kész, megmarad: az ↻ Újra csak a hiányzókat kéri.</small></div>`);
-  mq(m, '.mf').innerHTML = `<button data-act="c">Bezárás</button>${aiTestDone(T) ? '<button data-act="s">📋 Eredmény így is</button>' : ''}<button class="pri" data-act="r">↻ Újra</button>`;
+  if (aiTestItems(T)) { await m.close(); return aiTestShow(T); }
+  mq(m, '[data-aiprog]').insertAdjacentHTML('afterbegin', `<div class="aierr">✖ ${ac.signal.aborted ? 'Megszakítva.' : 'Valamelyik hívás nem sikerült.'}<br><small>Ami már kész, megmarad: az ↻ Újra (vagy később az Eddigi próbák listája) csak a hiányzót kéri.</small></div>`);
+  aiBillAfterErr(m, mq(m, '[data-aiprog]'), Object.values(stat).map(x => x.msg));
+  mq(m, '.mf').innerHTML = '<button data-act="c">Bezárás</button><button class="pri" data-act="r">↻ Újra</button>';
   mq(m, '[data-act=c]').onclick = () => m.close();
-  if (aiTestDone(T)) mq(m, '[data-act=s]').onclick = async () => { await m.close(); aiTestShow(T); };
   mq(m, '[data-act=r]').onclick = async () => { await m.close(); aiTestRun(T); };
 }
 /** Másolható szöveg az ellenőrzéshez – modellnevek, ár és idő nélkül (az eltérés-jegyzetek is kimaradnak, mert elárulnák). */
-function aiTestText(T) {
-  const it = (v, i) => { const l = aiTestVar(T, v).items || []; return l.find(x => aiNorm(x.cim) === aiNorm(T.names[i])) || l[i]; };
-  return `🧪 PRÓBA – ugyanaz a két szócikk négy változatban (nem árulom el, melyiket mi készítette).
-Kérlek, ellenőrizd a tényeket a weben, sorold fel változatonként a hibákat és a hiányzó fontos adatokat, és rangsorold őket.
+function aiTestText(l) {
+  const it = (T, n, i) => { const a = aiTestItems(T) || []; return a.find(x => aiNorm(x.cim) === aiNorm(n)) || a[i]; };
+  return `🧪 PRÓBA – ${l.length === 1 ? 'két szócikk' : `ugyanazok a szócikkek ${l.length} változatban`} (nem árulom el, melyiket mi készítette).
+Kérlek, ellenőrizd a tényeket a weben, sorold fel ${l.length === 1 ? '' : 'változatonként '}a hibákat és a hiányzó fontos adatokat${l.length === 1 ? '' : ', és rangsorold őket'}.
 
-${T.order.map((v, k) => `===== ${k + 1}. VÁLTOZAT =====\n${[0, 1].map(i => { const x = it(v, i); return x ? `## ${x.cim}${x.foglalkozas ? ` – ${x.foglalkozas}` : ''}\nKezdet: ${x.kezdet || '–'} | Vége: ${x.veg || '–'}\nRövid: ${x.rovid || '–'}${x.reszletes ? `\nRészletes: ${x.reszletes}` : ''}` : `## ${T.names[i]}\n(hiányzik)`; }).join('\n\n')}`).join('\n\n')}`;
+${l.map((T, k) => `===== ${k + 1}. VÁLTOZAT =====\n${T.names.map((n, i) => { const x = it(T, n, i); return x ? `## ${x.cim}${x.foglalkozas ? ` – ${x.foglalkozas}` : ''}\nKezdet: ${x.kezdet || '–'} | Vége: ${x.veg || '–'}\nRövid: ${x.rovid || '–'}${x.reszletes ? `\nRészletes: ${x.reszletes}` : ''}` : `## ${n}\n(hiányzik)`; }).join('\n\n')}`).join('\n\n')}`;
 }
 function aiTestShow(T) {
-  let show = false;
-  const ready = aiTestDone(T);
-  const m = modal('🧪 A próba eredménye', '<div data-tr></div>', { full: true, footer: `<button data-act="new">↻ Új próba</button>${ready ? '<button class="pri" data-act="cp">📋 Másolás Claude-nak</button>' : '<button class="pri" data-act="go">▶ Folytatás</button>'}` });
-  const md = k => esc(T.md[k]);
-  const comp = v => ({ A: `${md('t_s_anthropic')}, ${md('t_s_openai')}, ${md('t_s_gemini')} → ${md('t_s_sum')}`, B: `${md('t_w_anthropic')}, ${md('t_w_openai')}, ${md('t_w_gemini')} → ${md('t_s_sum')}`, C: `${md('t_w_anthropic')}, ${md('t_w_openai')}, ${md('t_w_gemini')} → ${md('t_w_sum')}`, D: md('t_solo') })[v];
-  const draw = () => {
-    mq(m, '[data-tr]').innerHTML = `<p class="hint" style="margin-top:0">${esc(fmtDateTime(T.at))} · ${T.names.map(esc).join(' · ')}. ${ready ? 'Olvasd el a négy változatot, és döntsd el, melyik tetszik – utána nézd meg, melyik melyik.' : 'Még nem készült el minden változat.'}</p>
-      <div class="hrow"><button data-act="rev">${show ? '🙈 Elrejtés' : '👁 Melyik melyik? (ár, idő)'}</button></div>
-      ${T.order.map((v, k) => { const r = aiTestVar(T, v); return `<div class="tsv"><h3>${k + 1}. változat</h3>${show ? `<p class="tsm"><b>${AI_TEST[v].name}</b><br>${comp(v)}<br>💰 ${usd(r.cost)} · ⏱ ${Math.round(r.time / 1000)} mp</p>` : ''}
-        ${r.items ? r.items.map(x => `<details><summary><b>${esc(x.cim)}</b> <small>${esc([x.kezdet, x.veg].filter(Boolean).join(' – '))}</small></summary><p>${esc(x.rovid || '')}</p>${x.reszletes ? `<p class="tsr">${esc(x.reszletes)}</p>` : ''}</details>`).join('') : '<p class="hint">nem készült el</p>'}</div>`; }).join('')}`;
-  };
-  draw();
+  const items = aiTestItems(T);
+  const m = modal(`🧪 ${T.no}. próba`, '<div data-tr></div>', { full: true, footer: `<button data-act="back">‹ Próbák</button>${items ? '' : '<button class="pri" data-act="go">▶ Folytatás</button>'}` });
+  const part = (k, l) => { const r = T.r[k]; return `${l}: ${r ? `${usd(r.cost)} · ${Math.round(r.t / 1000)} mp${r.re ? ` (♻ ${r.re}. próba)` : ''}` : '–'}`; };
+  mq(m, '[data-tr]').innerHTML = `<div class="tsv"><h3>${esc(aiTestComp(T))}</h3><p class="tsm">${esc(aiTestSub(T))} · ${esc(fmtDateTime(T.at))}<br><b>💰 ${usd(aiTestCost(T))} · ⏱ ${Math.round(aiTestTime(T) / 1000)} mp</b><br>${[...aiTestProvs(T).map(p => part(p, esc(aiMName(T.w[p])))), ...(aiTestSolo(T) ? [] : [part('sum', `Összesítő (${esc(aiMName(T.sum))})`)])].join('<br>')}</p>
+    ${items ? items.map(x => `<details open><summary><b>${esc(x.cim)}</b> <small>${esc([x.kezdet, x.veg].filter(Boolean).join(' – '))}</small></summary><p>${esc(x.rovid || '')}</p>${x.reszletes ? `<p class="tsr">${esc(x.reszletes)}</p>` : ''}</details>`).join('') : '<p class="hint">Még nem készült el. A ▶ Folytatás csak a hiányzó részt kéri.</p>'}</div>`;
   m.el.addEventListener('click', async e => {
     const b = e.target.closest('[data-act]');
     if (!b) return;
-    if (b.dataset.act === 'rev') { const op = [...m.el.querySelectorAll('.tsv details')].map(x => x.open); show = !show; draw(); m.el.querySelectorAll('.tsv details').forEach((x, i) => { x.open = op[i]; }); }
-    else if (b.dataset.act === 'cp') { try { await navigator.clipboard.writeText(aiTestText(T)); toast('📋 Kimásolva (modellnevek nélkül) – illeszd be a beszélgetésbe', 3500); } catch { toast('A másolás nem sikerült'); } }
-    else if (b.dataset.act === 'go') { await m.close(); aiTestRun(T); }
-    else if (b.dataset.act === 'new') { if (!confirm('Új próbát kezdesz? A mostani eredmény törlődik.')) return; await setS({ ai_test: '' }); await m.close(); openAiTest(); }
+    if (b.dataset.act === 'go') { await m.close(); aiTestRun(T); }
+    else if (b.dataset.act === 'back') { await m.close(); openAiTest(); }
   });
 }
 
@@ -5588,6 +5641,13 @@ const aiBillHtml = () => {
   const l = AI_ORDER.filter(p => S['ai_url_' + p]);
   return l.length ? `<div class="fld"><label>💳 Egyenleg, számlázás</label><div class="hrow">${l.map(p => `<button data-aibill="${p}">${AI_PROV[p].label}</button>`).join('')}</div></div>` : '';
 };
+/** Ha elfogyott az egyenleg: a számlázási gombok a hibaüzenet alá. */
+function aiBillAfterErr(m, box, msgs) {
+  if (!msgs.some(x => /Elfogyott az egyenleg/.test(x || ''))) return;
+  const e = box.querySelector('.aierr');
+  if (e) e.insertAdjacentHTML('afterend', aiBillHtml() || '<p class="hint">A számlázási oldalak címét a ⚙️ → 🤖 AI fülön adhatod meg, akkor itt gomb lesz belőlük.</p>');
+  m.el.addEventListener('click', ev => { const b = ev.target.closest('[data-aibill]'); if (b) N.openUrl({ url: S['ai_url_' + b.dataset.aibill] }); });
+}
 function aiSettingsHtml() {
   const k = aiKeys();
   return `<div class="sec" data-pane="ai"><h3>🤖 AI-feltöltés</h3>

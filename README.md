@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v4.7)
+# Norbi-Jegyzet (Android, v4.8)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -156,7 +156,11 @@ Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi esemén
 - **Forrásjel (v4.3):** az idővonalon a dátum sorában, a lexikon soroknál a keret jobb felső sarkán (nem vesz el helyet a szövegtől): 🌐 = internetről (AI), 📖 = könyvből, 🌐📖 = mindkettőből összefésülve. A könyv neve és oldalszáma a hosszú nyomásos menü alján és az olvasó nézetben látszik.
 - **Csak összefoglaló (v4.7, idővonalon):** a leírás hosszánál; név, dátumok, 1–3 mondat és kép – ez a legolcsóbb. A hosszú szöveg később: 🤖 → **📖 Részletes leírás pótlása (N)**: pipával választhatók az elemek és a hossz; csak a jegyzet kerül be, a név, a dátum és az összefoglaló nem változik. A lexikon hosszbeállítása külön van.
 - **Egyetlen AI (v4.7):** ha csak egy AI van bepipálva, nincs mit összefésülni, ezért az összesítő kimarad; a dolgozó AI maga ellenőriz, és jelzi a bizonytalan adatokat.
-- **🧪 Próba (v4.7, idővonalon):** ugyanazt a két embert négyféleképpen készítteti el (A: 3 erős + erős összesítő, B: 3 gyenge + erős összesítő, C: 3 gyenge + gyenge összesítő, D: 1 erős egyedül). Az eredmény véletlen sorrendben, a modellek neve nélkül látszik; 👁 Melyik melyik? mutatja az összeállítást, az árat és az időt. 📋 Másolás Claude-nak: ellenőrzéshez, modellnevek nélkül. Az idővonalra semmi nem kerül be; félbeszakadva folytatható.
+- **🧪 Próba (v4.8, idővonalon):** egyszerre **egy** összeállítás készít el két szócikket, hogy össze lehessen hasonlítani a modelleket. Te választod ki az írókat (☑ + modell), az összesítőt, az effortot és a leírás hosszát; az app megjegyzi. Egyetlen írónál nincs összesítő. Az idővonalra semmi nem kerül be.
+  - **Eddigi próbák:** a kész eredmények megmaradnak (az utolsó 20), árral és idővel; koppintásra elolvashatók, 🗑 törli. A félbemaradt próba ▶ Folytatással csak a hiányzó részt kéri.
+  - **♻ Kész írói anyag felhasználása:** ha ugyanazok az írók ugyanezt már megírták (ugyanilyen hosszal), csak az összesítő fut le újra. Így olcsóbb, és csak az összesítők különbsége látszik. Kikapcsolható.
+  - **📋 Kijelöltek másolása Claude-nak:** a bepipált próbák keverve, a modellek neve nélkül; a 👁 gomb mutatja meg, melyik változat melyik volt.
+- **Elfogyott egyenleg (v4.8):** az app magyarul írja ki, és a hiba alatt ott vannak a 💳 számlázási gombok (ha a címüket megadtad).
 - **📝 Saját szólista (v4.5)** (a 🤖 ablak tetején): ha a szavak megvannak, csak a leírás hiányzik. Beilleszthető (soronként vagy vesszővel), vagy 📷 fotóról (kézírásról is) kiolvastatható; a bizonytalan szavakat jelzi, a mezőben javíthatók. Megadható, hány szót dolgozzon fel most (20 / 40 / 100 / Mind; 20-as adagokban halad); a már meglévőket kihagyja, a feldolgozottak import után kikerülnek a listából, a többi megmarad.
 - **Hibás AI-válasz (v4.5–4.6):** a Geminitől kötelezően szabályos JSON-t kér, a rosszat (tipográfiai idézőjel a szerkezetben, fölösleges fordított perjel, nyers idézőjel, sortörés, félbeszakadt vége) az app magától javítja.
 - **📷 Könyvoldal beolvasása (v4.3)** (a 🤖 ablak tetején): könyv neve (megjegyzi), oldalszám − / ＋ gombokkal (fotónként magától lép), egyszerre legfeljebb 6 fotó (kamera vagy galéria), igény szerint csak a megnevezett szócikkek. A Claude kiolvassa a szócikkeket (csak azt, ami a képen van); ami még nincs meg, 📖 jellel új; ami már megvan, azt az összesítő összefésüli, és az átnézésnél „Előtte” / „Utána” látszik. Idővonalra csak embereket és eseményeket vesz fel. A fotók a feldolgozás után törlődnek (addig: `Norbi/Jegyzet/.ocr/`).
