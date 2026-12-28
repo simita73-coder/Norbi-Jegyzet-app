@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '4.8';
+const VERSION = '4.9';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -4200,16 +4200,23 @@ function aiSetKey(prov, key) {
   try { localStorage.setItem(AI_KEYS_LS, JSON.stringify(k)); } catch { toast('A kulcs mentése nem sikerült'); }
 }
 const aiModel = prov => String(S['ai_m_' + prov] || AI_PROV[prov].def).trim();
-/** Modellválasztó legördülő lista. key: szolgáltató vagy 'sum' (összesítő, mindig Claude). */
+/** Modellválasztó legördülő lista. key: szolgáltató, 'sum' / 't_s_sum' (összesítő: bármelyik szolgáltatótól) vagy 'ocr' (Claude). */
 // 🧪 próba: t_w_* = írók, t_s_sum = összesítő
 const AI_TEST_DEF = { t_s_sum: 'claude-opus-5-6', t_w_anthropic: 'claude-haiku-5-5', t_w_openai: 'gpt-6-luna', t_w_gemini: 'gemini-3.5-flash-lite' };
 const aiKeyProv = key => { const k = key.replace(/^t_[sw]_/, ''); return AI_PROV[k] ? k : 'anthropic'; };
 const aiModelOf = key => (AI_TEST_DEF[key] ? String(S['ai_' + key] || AI_TEST_DEF[key]) : key === 'sum' ? String(S.ai_sum || 'claude-opus-5-6') : key === 'ocr' ? String(S.ai_ocr || 'claude-sonnet-5-6') : aiModel(key));
+/** Melyik szolgáltatóé a modell? (Egyéni névnél a neve alapján.) */
+function aiProvOf(model) {
+  const id = String(model || '').toLowerCase().replace(/^models\//, '');
+  return AI_ORDER.find(p => AI_PROV[p].models.some(x => x[0] === id)) || (/^(gpt|chatgpt|o\d)/.test(id) ? 'openai' : /^(gemini|gemma)/.test(id) ? 'gemini' : 'anthropic');
+}
+const aiIsSum = key => key === 'sum' || key === 't_s_sum';
 function aiModelSelect(key) {
-  const list = AI_PROV[aiKeyProv(key)].models;
+  const sum = aiIsSum(key), list = sum ? AI_ORDER.reduce((a, p) => a.concat(AI_PROV[p].models), []) : AI_PROV[aiKeyProv(key)].models;
   const cur = aiModelOf(key);
   const price = id => { const p = aiPrice(id); return p ? ` · $${String(p[0]).replace('.', ',')} / $${String(p[1]).replace('.', ',')}` : ''; };
-  return `<select data-aims="${key}">${list.map(([id, n, d]) => `<option value="${id}"${id === cur ? ' selected' : ''}>${n} – ${d}${price(id)}</option>`).join('')}
+  const opts = l => l.map(([id, n, d]) => `<option value="${id}"${id === cur ? ' selected' : ''}>${n} – ${d}${price(id)}</option>`).join('');
+  return `<select data-aims="${key}">${sum ? AI_ORDER.map(p => `<optgroup label="${AI_PROV[p].label}">${opts(AI_PROV[p].models)}</optgroup>`).join('') : opts(list)}
     ${list.some(x => x[0] === cur) ? '' : `<option value="${esc(cur)}" selected>${esc(cur)} (egyéni)</option>`}<option value="*">✏ Más modell (név beírása)…</option></select>`;
 }
 /** A lista változása. Visszatérés: true, ha újra kell rajzolni (egyéni név vagy visszalépés). */
@@ -4588,7 +4595,7 @@ function aiPromptManual(st) {
 
 // ── 1. a kérés ablak ──
 /** Egy feltöltés (st) több kérésből áll: st.parts = [{req, lists, list, data, cost, log, final}] – sorban készülnek, együtt nézed át. */
-const aiNeedKeys = provs => (provs.length === 1 ? provs : [...new Set([...provs, 'anthropic'])]);     // az összesítő Claude
+const aiNeedKeys = (provs, sumKey = 'sum') => (provs.length === 1 ? provs : [...new Set([...provs, aiProvOf(aiModelOf(sumKey))])]);     // az összesítő kulcsa is kell
 const aiNewPart = req => ({ req, lists: {}, data: {}, cost: {}, log: {} });
 function aiNormRun(st) {                       // v4.1-es, egykérdéses mentett állapot átalakítása
   if (!Array.isArray(st.parts)) {
@@ -4810,7 +4817,7 @@ async function aiRunPipeline(st) {
       if (stop) throw new Error('Megszakítva');
       if (!Object.keys(part.lists).length) throw new Error('Egyik AI sem adott listát');
       await aiSaveRun(st);
-      const picked = solo ? part.lists[st.provs[0]] : await one(part, 'pick', 'anthropic', sumModel, aiPromptPick(aiView(st, part)), { maxTokens: 8000, effort: 'medium' });
+      const picked = solo ? part.lists[st.provs[0]] : await one(part, 'pick', aiProvOf(sumModel), sumModel, aiPromptPick(aiView(st, part)), { maxTokens: 8000, effort: 'medium' });
       if (!picked) throw new Error('Az összesítő nem adott listát');
       const seen = new Set(v.target.existing.map(aiNorm));
       const list = picked.filter(x => { const k = aiNorm(x.cim); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, st.n);
@@ -4842,7 +4849,7 @@ async function aiRunPipeline(st) {
     if (!Object.keys(part.data).length) throw new Error(solo ? 'A szócikkek megírása nem sikerült: ' + (part.log['data|' + st.provs[0]] || '') : 'Egyik AI sem írta meg a szócikkeket');
     await aiSaveRun(st);
     // 3. összesítés (egyetlen AI-nál kimarad)
-    const fin = solo ? part.data[st.provs[0]] : await one(part, 'sum', 'anthropic', sumModel, aiPromptSum(aiView(st, part)), { maxTokens: 64000, effort: S.ai_eff || 'high', web: st.web, maxSearch: 10 });
+    const fin = solo ? part.data[st.provs[0]] : await one(part, 'sum', aiProvOf(sumModel), sumModel, aiPromptSum(aiView(st, part)), { maxTokens: 64000, effort: S.ai_eff || 'high', web: st.web, maxSearch: 10 });
     if (!fin) throw new Error('Az összesítés nem sikerült: ' + (part.log.sum || ''));
     if (part.det) {                                         // pótlás: csak a részletes leírás változik
       const by = new Map(part.list.map(x => [aiNorm(x.cim), x]));
@@ -5232,7 +5239,8 @@ async function openAiTest() {
   const build = () => {
     const w = {};
     AI_ORDER.filter(p => use.has(p)).forEach(p => { w[p] = aiModelOf('t_w_' + p); });
-    return { names, len, web: S.ai_web === '1', eff: S.ai_eff || 'high', w, sum: Object.keys(w).length > 1 ? aiModelOf('t_s_sum') : '', r: {} };
+    const wp = Object.keys(w), sum = wp.length > 1 ? aiModelOf('t_s_sum') : '';
+    return { names, len, web: S.ai_web === '1', eff: (sum ? aiProvOf(sum) : wp[0]) === 'anthropic' ? S.ai_eff || 'high' : '', w, sum, r: {} };
   };
   const draw = () => {
     const l = aiTests(), T = build(), ru = aiTestReuse(T), rk = Object.keys(ru), last = aiJson(S.ai_tcp || '', null);
@@ -5241,7 +5249,7 @@ async function openAiTest() {
       <div class="fld"><label>Két ember (vagy esemény)</label><input data-f="n0" value="${esc(names[0])}"><input data-f="n1" value="${esc(names[1])}" style="margin-top:6px"></div>
       <div class="fld"><label>Írók</label>${AI_ORDER.map(p => `<div class="aimr"><button data-tu="${p}"${use.has(p) ? ' class="on"' : ''}>${use.has(p) ? '☑' : '☐'} ${AI_PROV[p].label}</button>${aiModelSelect('t_w_' + p)}</div>`).join('')}</div>
       ${use.size > 1 ? `<div class="fld"><label>Összesítő</label><div class="aimr">${aiModelSelect('t_s_sum')}</div></div>` : '<p class="hint">Egyetlen AI-nál nincs összesítő: ő maga ellenőriz.</p>'}
-      <div class="fld"><label>${use.size > 1 ? 'Az összesítő effortja' : 'Effort (csak Claude-nál számít)'} <small>(ugyanaz, mint a ⚙️-ben)</small></label><div class="hrow">${AI_EFFORTS.map(([v, n]) => `<button data-te="${v}"${(S.ai_eff || 'high') === v ? ' class="pri"' : ''}>${n}</button>`).join('')}</div></div>
+      ${T.eff ? `<div class="fld"><label>${use.size > 1 ? 'Az összesítő effortja' : 'Effort'} <small>(ugyanaz, mint a ⚙️-ben)</small></label><div class="hrow">${AI_EFFORTS.map(([v, n]) => `<button data-te="${v}"${(S.ai_eff || 'high') === v ? ' class="pri"' : ''}>${n}</button>`).join('')}</div></div>` : ''}
       <div class="fld"><label>A részletes leírás hossza</label>${aiLenSeg(true, len, 'data-tl')}</div>
       <p class="hint">🌐 Webes ellenőrzés: ${S.ai_web === '1' ? 'be' : 'ki'} (a 🤖 ablakban állítható)</p>
       ${rk.length ? `<div class="fld"><button data-act="tsre"${re ? ' class="pri"' : ''}>${re ? '☑' : '☐'} ♻ Kész írói anyag felhasználása</button><p class="hint">${rk.map(p => `${AI_PROV[p].label}: ${ru[p].no}. próba`).join(' · ')}. Így nem kell újra kifizetni, és csak az összesítők különbsége látszik.</p></div>` : ''}
@@ -5281,7 +5289,7 @@ async function openAiTest() {
     } else if (d.act === 'tsgo') {
       if (!names[0] || !names[1] || aiNorm(names[0]) === aiNorm(names[1])) { toast('Két különböző nevet írj be'); return; }
       if (!use.size) { toast('Válassz legalább egy írót'); return; }
-      const miss = [...new Set(aiNeedKeys(AI_ORDER.filter(p => use.has(p))))].filter(k => !aiKeys()[k]);
+      const miss = aiNeedKeys(AI_ORDER.filter(p => use.has(p)), 't_s_sum').filter(k => !aiKeys()[k]);
       if (miss.length) { toast(`Hiányzó API-kulcs: ${miss.map(k => AI_PROV[k].label).join(', ')} (⚙️ → 🤖 AI)`, 4500); return; }
       await setS({ ai_tn: JSON.stringify(names) });
       const T = { id: String(Date.now()), no: Math.max(0, ...aiTests().map(x => x.no)) + 1, at: Date.now(), ...build() };
@@ -5300,7 +5308,7 @@ async function aiTestRun(T) {
   const draw = () => {
     const sec = Math.round((Date.now() - t0) / 1000);
     mq(m, '[data-aiprog]').innerHTML = `<p class="hint" style="margin-top:0"><b>${esc(aiTestComp(T))}</b><br>${esc(aiTestSub(T))}<br>${T.names.map(esc).join(' · ')}</p>
-      <h3>${solo ? 'Egyedül dolgozó' : 'Írók'}</h3>${provs.map(p => row(p, AI_PROV[p].label)).join('')}${solo ? '' : `<h3>Összesítő</h3>${row('sum', 'Claude')}`}
+      <h3>${solo ? 'Egyedül dolgozó' : 'Írók'}</h3>${provs.map(p => row(p, AI_PROV[p].label)).join('')}${solo ? '' : `<h3>Összesítő</h3>${row('sum', AI_PROV[aiProvOf(T.sum)].label)}`}
       <p class="aitime">⏱ ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} · költség eddig: ${usd(paid())}</p>`;
   };
   draw();
@@ -5329,7 +5337,7 @@ async function aiTestRun(T) {
   if (!solo && !ac.signal.aborted && provs.every(p => T.r[p])) {
     const data = {};
     provs.forEach(p => { data[p] = T.r[p].items; });
-    await one('sum', 'anthropic', T.sum, aiPromptSum({ ...base, data }), { maxTokens: 64000, effort: eff, maxSearch: 10 });
+    await one('sum', aiProvOf(T.sum), T.sum, aiPromptSum({ ...base, data }), { maxTokens: 64000, effort: eff, maxSearch: 10 });
   }
   clearInterval(tick);
   try { await N.keepAwake({ on: false }); } catch { /* */ }
@@ -5565,7 +5573,7 @@ async function aiRunBook(st) {
     stat[k] = { s: 'run', msg: model };
     draw();
     try {
-      const r = await aiCall('anthropic', model, AI_SYS, user, { ...o, signal: ac.signal });
+      const r = await aiCall(aiProvOf(model), model, AI_SYS, user, { ...o, signal: ac.signal });
       const c = aiCost(model, r);
       part.cost[k] = (part.cost[k] || 0) + (c || 0);
       await aiAddSpend(c);
@@ -5655,10 +5663,10 @@ function aiSettingsHtml() {
     ${AI_ORDER.map(p => `<div class="fld"><label>${AI_PROV[p].keyLabel} ${k[p] ? '<small>✔ megadva</small>' : '<small>– nincs</small>'}</label><div class="hrow"><input type="password" data-aik="${p}" value="${esc(k[p] || '')}" autocapitalize="off" spellcheck="false" placeholder="kulcs"><button data-aisk="${p}">✔ Mentés</button></div></div>`).join('')}
     <h3>Modellek</h3>
     ${AI_ORDER.map(p => `<div class="fld"><label>${AI_PROV[p].label} (dolgozó)</label>${aiModelSelect(p)}</div>`).join('')}
-    <div class="fld"><label>Összesítő (Claude)</label>${aiModelSelect('sum')}</div>
+    <div class="fld"><label>Összesítő</label>${aiModelSelect('sum')}</div>
     <div class="fld"><label>📷 Könyvoldal kiolvasása (Claude)</label>${aiModelSelect('ocr')}</div>
     <p class="hint">Az ár: dollár / 1 millió token (bemenet / kimenet). Ugyanez a kérés ablakban is átállítható.</p>
-    <div class="fld"><label>Az összesítő effortja</label><div class="hrow">${AI_EFFORTS.map(([v, l]) => `<button data-aie="${v}"${S.ai_eff === v ? ' class="pri"' : ''}>${l}</button>`).join('')}</div></div>
+    <div class="fld"><label>Az összesítő effortja <small>(csak Claude-nál számít)</small></label><div class="hrow">${AI_EFFORTS.map(([v, l]) => `<button data-aie="${v}"${S.ai_eff === v ? ' class="pri"' : ''}>${l}</button>`).join('')}</div></div>
     <h3>💳 Számlázási oldalak</h3>
     <p class="hint">Ide másold be a böngészőből a számlázási oldalak címét. A 🤖 ablak alján is megjelenik hozzájuk egy-egy gomb.</p>
     ${AI_ORDER.map(p => `<div class="fld"><label>${AI_PROV[p].label}</label><input type="url" data-aiu="${p}" value="${esc(S['ai_url_' + p])}" placeholder="https://…" autocapitalize="off" autocorrect="off" spellcheck="false"><div class="hrow" style="margin-top:6px"><button data-aius="${p}">✔ Mentés</button><button data-aiuo="${p}">🌐 Megnyitás</button></div></div>`).join('')}

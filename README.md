@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v4.8)
+# Norbi-Jegyzet (Android, v4.9)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -143,7 +143,7 @@ Harmadik oldaltípus: ⚙️ → 📑 Oldalak → ➕ Új oldal → **Az oldal t
 - A 🔍 keresés a dátumot is mutatja. Jegyzetoldalról áthelyezett bejegyzés a mai dátumot kapja. A zárolás (elemenként vagy az egész oldal) itt is működik.
 
 ## 🤖 AI-feltöltés (v4.1)
-Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi események) három AI-val: **Claude, GPT, Gemini** dolgozik, az **összesítő (Claude Opus, high effort)** összefésüli és ellenőrzi.
+Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi események) három AI-val: **Claude, GPT, Gemini** dolgozik, az **összesítő (alapból Claude Opus, magas effort; v4.9-től GPT vagy Gemini is lehet)** összefésüli és ellenőrzi.
 - **Beállítás:** ⚙️ → **🤖 AI** fül: a három API-kulcs (csak ezen a telefonon tárolódik, nem kerül az adatbázisba és a mentésekbe – az AI-Aréna beállításaiból kimásolható), a modellek **legördülő listából** (v4.2: szolgáltatónként 5–6, általános feladatra való, különböző erősségű modell, árral; „✏ Más modell…” = név beírása; alapból Claude Sonnet 5.5, GPT-6.1 Sol, Gemini 3.1 Pro; összesítő: Claude Opus 5.6), az összesítő effortja (Közepes / Magas / Nagyon magas), a havi költség (becslés).
 - **Hol:** a kinyitott bejegyzés alján az „Új sor…” sorban a **🤖** (vagy a bejegyzés hosszú nyomásos menüjében: 🤖 AI-feltöltés ide); idővonalon a gombsorban a **🤖**. Mindig oda tölt, ahonnan indítottad.
 - **A kérés ablak:** **a kérések listája (v4.2)** – célhelyenként megmaradnak, ☑ / ☐ pipával ki-be kapcsolhatók, ✏ átírás, 🗑 törlés, új kérés: ➕ Felvétel a listára. Ami be van pipálva, azt mind elkészíti egymás után, és a végén egyben nézed át. Darabszám **kérésenként** (alapból 15, − / ＋), melyik AI dolgozzon és milyen modellel, a leírás hossza (Rövid / Közepes / Hosszú), **🌐 Webes ellenőrzés** (alapból be: bizonytalan adatnál az AI-k a weben utánanéznek).
@@ -160,6 +160,7 @@ Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi esemén
   - **Eddigi próbák:** a kész eredmények megmaradnak (az utolsó 20), árral és idővel; koppintásra elolvashatók, 🗑 törli. A félbemaradt próba ▶ Folytatással csak a hiányzó részt kéri.
   - **♻ Kész írói anyag felhasználása:** ha ugyanazok az írók ugyanezt már megírták (ugyanilyen hosszal), csak az összesítő fut le újra. Így olcsóbb, és csak az összesítők különbsége látszik. Kikapcsolható.
   - **📋 Kijelöltek másolása Claude-nak:** a bepipált próbák keverve, a modellek neve nélkül; a 👁 gomb mutatja meg, melyik változat melyik volt.
+- **Összesítő bármelyik szolgáltatótól (v4.9):** a 🤖 ablakban, a ⚙️ → 🤖 AI fülön és a 🧪 Próbában is lehet Claude, GPT vagy Gemini. Csak a kiválasztottak API-kulcsa kell. Az effort továbbra is csak Claude-nál számít.
 - **Elfogyott egyenleg (v4.8):** az app magyarul írja ki, és a hiba alatt ott vannak a 💳 számlázási gombok (ha a címüket megadtad).
 - **📝 Saját szólista (v4.5)** (a 🤖 ablak tetején): ha a szavak megvannak, csak a leírás hiányzik. Beilleszthető (soronként vagy vesszővel), vagy 📷 fotóról (kézírásról is) kiolvastatható; a bizonytalan szavakat jelzi, a mezőben javíthatók. Megadható, hány szót dolgozzon fel most (20 / 40 / 100 / Mind; 20-as adagokban halad); a már meglévőket kihagyja, a feldolgozottak import után kikerülnek a listából, a többi megmarad.
 - **Hibás AI-válasz (v4.5–4.6):** a Geminitől kötelezően szabályos JSON-t kér, a rosszat (tipográfiai idézőjel a szerkezetben, fölösleges fordított perjel, nyers idézőjel, sortörés, félbeszakadt vége) az app magától javítja.
