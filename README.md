@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v4.9)
+# Norbi-Jegyzet (Android, v5.0)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -32,7 +32,7 @@ Görgetéskor is fent marad.
   - **🎲 Véletlen**: minden elem saját színt kap, amikor létrejön (átkapcsoláskor a meglévők is). A színek élénkek és jól olvashatók (sötét, fakó nincs), egy oldalon belül nincs két egyforma, és utána megmaradnak.
   - A bejegyzés alatti elemek a bejegyzés színét kapják.
 - **↕ Rendezés: KI/BE** – lásd lent.
-- Az oldal színét kapja minden kezelőelem is: a vonal, az „Új bejegyzés…” mező, a gombok és a jobb alsó ＋ gomb. Egy bejegyzésen belül az „Új sor…” mező és gombjai a bejegyzés színét kapják.
+- Az oldal színét kapja minden kezelőelem is: a vonal, az „Új bejegyzés…” mező és a gombok. Egy bejegyzésen belül az „Új sor…” mező és gombjai a bejegyzés színét kapják.
 
 ## Elemek
 Az oldalon közvetlenül, a vonal alatt **bármilyen sorrendben** állhatnak:
@@ -59,7 +59,7 @@ Egy **bejegyzés alatt** ugyanezek lehetnek, szintén bármilyen sorrendben: ▫
   - 🖼: 📷 Kamera vagy 🖼 Galéria.
   - Az új elem a **meglévők után**, a lista végére kerül (az app odagörget, és egy pillanatra kiemeli).
 - **Egy bejegyzésen belül** (lenyitva, alul): „Új sor…” mező, mellette ＋ (sor) 📝 🔗 🖼 – ugyanígy, a bejegyzés végére.
-- **A jobb alsó ＋ gomb:** választás: 📄 Bejegyzés · 📝 Jegyzet · 🔗 Link · 🖼 Kép.
+- **Hozzáadás (v5.0):** mindig az oldal tetején lévő mezővel és gombjaival. Görgetéskor ez a rész fent marad (idővonalon az Eleje / Vége / Ugrás / 🤖 / 🔍 sorral együtt), a bejegyzések alá gördülnek. A jobb alsó kerek ＋ gomb megszűnt. Fektetett telefonnál, ahol kevés a hely, a felső rész is elgördül.
 - **Pontosan egy elem alá:** hosszú nyomás az elemen → ⤵️ **Beszúrás alá**.
 
 ### Koppintás és hosszú nyomás
@@ -85,7 +85,7 @@ Egy **bejegyzés alatt** ugyanezek lehetnek, szintén bármilyen sorrendben: ▫
 Egy oldal jegyzetek helyett **mappa** is lehet (pl. Videók, Fotók, Office). Beállítás: ⚙️ → 📑 Oldalak → ➕ Új oldal → **Az oldal típusa: 📁 Mappa**. (Üres jegyzetoldal is átállítható mappára.)
 - A telefonon a `Norbi/Jegyzet/<oldal neve>` mappa tartozik hozzá (ha már van ilyen, azt használja). Az oldal átnevezésekor a mappa is átnevez; törléskor megkérdezi, hogy a mappa a fájlokkal együtt törlődjön-e. A `Kepek`, `Mentes`, `Hangok` név foglalt.
 - **Almappák két szintig:** oldal → almappák (pl. Fontos, Kell, Egyéb) egymás alatt, koppintásra lenyílnak → azokon belül még egy szint almappa. Mélyebbre nem.
-- Felül: **📁 Új mappa** és **＋ Fájl hozzáadása** (a telefon fájlválasztója, több fájl is). A jobb alsó ＋ gomb ugyanezt kínálja. Fájlt a telefon **Megosztás** menüjéből is küldhetsz (az ablakban kiválasztod a mappát). A fájlkezelővel bemásolt fájlokat és létrehozott mappákat az app magától felveszi.
+- Felül: **📁 Új mappa** és **＋ Fájl hozzáadása** (a telefon fájlválasztója, több fájl is). Fájlt a telefon **Megosztás** menüjéből is küldhetsz (az ablakban kiválasztod a mappát). A fájlkezelővel bemásolt fájlokat és létrehozott mappákat az app magától felveszi.
 - Minden mappa saját eszközsora: **☰ Lista / ▦ Bélyegkép** nézet és **Név / Méret / Egyéni** rendezés – mappánként külön megjegyzi. Képeknél és videóknál bélyegkép, a többinél típusikon (📕 PDF, 📘 Word, 📗 Excel…). A listában név, méret, dátum és a címkék látszanak.
 - **Egyéni sorrend:** ↕ Rendezés: BE, majd nyomd meg és húzd a fájlt vagy mappát. Az új sorrend abban a mappában „Egyéni” rendezésként marad meg.
 - **Koppintás:** kép → a belső teljes képernyős nézegető (a mappa képei között lapozható); minden más fájl → a telefon megfelelő appja (videólejátszó, Word, Excel, PDF-olvasó…).
@@ -111,7 +111,7 @@ Jegyzetoldalon bekapcsolható: ⚙️ → 📑 Oldalak → ✏ → **🛒 Bevás
 
 ## 🏋 Edzés (v3.8)
 Új oldaltípus: ⚙️ → 📑 Oldalak → ➕ Új oldal → **🏋 Edzés**.
-- Felül „Új gyakorlat…” mező + ➕ (vagy a jobb alsó ＋). A gyakorlatok kártyáin az utolsó edzés összesítése látszik; felül a mai összesítés.
+- Felül „Új gyakorlat…” mező + ➕. A gyakorlatok kártyáin az utolsó edzés összesítése látszik; felül a mai összesítés.
 - A gyakorlatra koppintva a **rögzítő**: 📅 nap (alapból a mai), **Sorozat** − / ＋, **Ismétlés** − / ＋, **Súly (kg)** −10 | −5 | −1 | ＋1 | ＋5 | ＋10 (0 = súly nélkül), **Két kézi (×2)** – ilyenkor a súly kezenként értendő, a statisztikában duplán számít. **✔ Hozzáadás** a beállított számú sorozatot egyszerre veszi fel. Az utolsó beállítást gyakorlatonként megjegyzi.
 - Alatta a nap sorozatai (🗑 törlés, visszavonható), a gyakorlat statisztikája (hét / hónap / év / összes, rekord) és az előzmények naponként (koppintásra az a nap nyílik meg).
 - **📊 Statisztika** (a fejlécben): időszak (Hét / Hónap / Év / Összes), összesen sorozat, ismétlés, megmozgatott súly (ismétlés × súly × szorzó), edzésnapok; gyakorlatonként rekorddal; az utolsó 12 hónap oszlopai (kg / ismétlés / sorozat).
@@ -123,7 +123,7 @@ Harmadik oldaltípus: ⚙️ → 📑 Oldalak → ➕ Új oldal → **Az oldal t
 - Minden esemény elején **dátum**, mellette a neve; alá (➕ Hozzáadás a bejegyzésbe) jegyzetben bővebb leírás, link, kép tehető, ugyanúgy, mint a jegyzetoldalon.
 - **Dátumállító:** az évszám minden számjegye külön ▲▼ (körbeforog: 9 után 0, 0 előtt 9), a hónap és a nap ▲▼, mindkettő elhagyható („–” – pl. csak „1241”). A nap csak a hónap hosszáig megy (szökőévvel). **i. sz. / i. e.** váltó. Gombok: 📅 Ma, Csak év, Mégse; mentés a zöld ✓-tel. Új esemény mindig a mai dátummal indul.
 - **Kezdete / Vége (v4.0):** a dátumállító tetején **▶ Kezdete | ⏹ Vége** kapcsoló. A „Vége” állásban ugyanígy állítható a záró dátum (pl. egy életrajznál a halál, egy háború vége; saját i. sz. / i. e., Csak év); **✕ Nincs vége** törli. Nem kötelező. Ha a vége a kezdet elé esne, szól és nem menti. Az esemény a kezdő dátumánál áll; a dátum helyén a tartomány („1879.03.14. – 1955.04.18.”), a Részletes nézetben mellette az **eltelt idő** (⏳ 76 év 1 hónap; egy évnél rövidebbnél hónap és nap). A gyorsbevitel vége dátuma csak a következő egy eseményre szól.
-- Felül: a 📅 dátumgomb (az új esemény dátuma), a név, ➕. A jobb alsó ＋ előbb a dátumot, aztán a nevet kéri.
+- Felül: a 📅 dátumgomb (az új esemény dátuma), a név, ➕.
 - **Automatikus időrend**; a sorrendgomb a mostani állapotot mutatja: **↑ Régi felül** vagy **↓ Régi alul** (koppintásra megfordul, oldalanként). Régi felül esetén az oldal megnyitáskor a legaljára, a legfrissebbekhez gördül. **⤒ Eleje / ⤓ Vége**, **📅 Ugrás dátumra** (▲▼-val, billentyűzet nélkül).
 - **A csík alapból a jobb oldalon van** (hüvelykujjal elérhető; ⚙️ → Megjelenés → Idővonal: Bal / Jobb). A rajta lévő nagyobb pötty mutatja, hol jársz.
 - **A csík húzható:** végighúzva az ujjad gyorsan görget, buborékban mutatja, hol jársz, és megjelennek az évszázad- (évtized-) jelek. A skála egyenletes (az események egyenletesen oszlanak el rajta).
@@ -138,7 +138,7 @@ Harmadik oldaltípus: ⚙️ → 📑 Oldalak → ➕ Új oldal → **Az oldal t
 - **Dátum és név (v4.2):** a Részletes nézetben a dátum és az eltelt idő a kereten belül, a név fölött van; a jobb szélén a ▸ jelzi, ha van alatta tartalom (v4.4: az „1 sor · 📝” sor helyett). A Tömör nézetben és a keretekben, ha vége dátum is van, felül a két dátum, alatta teljes szélességben a név. A dátum színe alapból fehér (nappali módban fekete); a dátum és a név színe külön állítható: ⚙️ → ⏳ Idővonal.
 - **🔍 Szűrő (v4.3):** a gombsorban a 🔍: név, esemény vagy év részletére szűr (ékezet nélkül is), minden nézetben, gépelés közben; a csík is csak a találatokat mutatja. Kikapcsolás: ✕.
 - **Sortörés (v4.0):** ha egy naphoz sortöréssel több eseményt írsz, a Tömör, Hetek, Hónapok, Évek nézetben a fejléc **☐ / ☑ Sortörés** gombja (oldalanként) dönti el, hogyan látszik: kikapcsolva egy sorban, „ · ”-tal elválasztva, és a sor végén egy kis szám mutatja, hány esemény van aznap; bekapcsolva egymás alatt. (A Részletes nézetben mindig minden látszik.)
-- **Kiegészítés gépelés közben:** az „Új esemény…” mezőben (és a ＋ gombos új eseménynél) 2 betűtől a mező alatt legfeljebb 5 javaslat jelenik meg az oldal korábbi bejegyzéseiből (a legutóbbiak elöl, ékezet nélkül is talál). Koppintásra a mezőbe kerül, a vége átírható.
+- **Kiegészítés gépelés közben:** az „Új esemény…” mezőben 2 betűtől a mező alatt legfeljebb 5 javaslat jelenik meg az oldal korábbi bejegyzéseiből (a legutóbbiak elöl, ékezet nélkül is talál). Koppintásra a mezőbe kerül, a vége átírható.
 - **Hosszú nyomás:** 📅 Dátum, 🎨 Jelölés (🟢 kellemes, 🟠 semleges, 🔴 szomorú, ⚪ nincs), ➕ Hozzáadás, ⇄ Áthelyezés, 🔒 Zárolás, 🗑 Törlés. A jelölés színe a csíkon lévő pöttyön és a kereten látszik; a három szín a ⚙️ → Megjelenés alatt hexa kóddal átírható. A dátumra koppintva is módosítható.
 - A 🔍 keresés a dátumot is mutatja. Jegyzetoldalról áthelyezett bejegyzés a mai dátumot kapja. A zárolás (elemenként vagy az egész oldal) itt is működik.
 
@@ -160,6 +160,7 @@ Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi esemén
   - **Eddigi próbák:** a kész eredmények megmaradnak (az utolsó 20), árral és idővel; koppintásra elolvashatók, 🗑 törli. A félbemaradt próba ▶ Folytatással csak a hiányzó részt kéri.
   - **♻ Kész írói anyag felhasználása:** ha ugyanazok az írók ugyanezt már megírták (ugyanilyen hosszal), csak az összesítő fut le újra. Így olcsóbb, és csak az összesítők különbsége látszik. Kikapcsolható.
   - **📋 Kijelöltek másolása Claude-nak:** a bepipált próbák keverve, a modellek neve nélkül; a 👁 gomb mutatja meg, melyik változat melyik volt.
+- **Linkek nélkül (v5.0):** a webes keresés hivatkozásait (pl. `([oldal](https://…))`, `[1]`) az app kivágja az AI szövegeiből. A korábban bekerülteket az első indításkor egyszer kijavítja (előtte mentés készül); a saját szövegeidhez nem nyúl.
 - **Összesítő bármelyik szolgáltatótól (v4.9):** a 🤖 ablakban, a ⚙️ → 🤖 AI fülön és a 🧪 Próbában is lehet Claude, GPT vagy Gemini. Csak a kiválasztottak API-kulcsa kell. Az effort továbbra is csak Claude-nál számít.
 - **Elfogyott egyenleg (v4.8):** az app magyarul írja ki, és a hiba alatt ott vannak a 💳 számlázási gombok (ha a címüket megadtad).
 - **📝 Saját szólista (v4.5)** (a 🤖 ablak tetején): ha a szavak megvannak, csak a leírás hiányzik. Beilleszthető (soronként vagy vesszővel), vagy 📷 fotóról (kézírásról is) kiolvastatható; a bizonytalan szavakat jelzi, a mezőben javíthatók. Megadható, hány szót dolgozzon fel most (20 / 40 / 100 / Mind; 20-as adagokban halad); a már meglévőket kihagyja, a feldolgozottak import után kikerülnek a listából, a többi megmarad.

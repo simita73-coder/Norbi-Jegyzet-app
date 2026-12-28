@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '4.9';
+const VERSION = '5.0';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -718,6 +718,11 @@ async function subsHtml(parent, sorting, col) {
   </div>`;
 }
 
+/** Az oldal fent maradó része (vonalas fejléc + hozzáadás mező + gombjai): a magassága; fektetett telefonnál nem marad fent (0). */
+function headH(sec) {
+  const h = sec.querySelector('.pht');
+  return h && getComputedStyle(h).position === 'sticky' ? h.offsetHeight : 0;
+}
 async function renderPage(sec, p) {
   if (isDirPage(p)) { sec.classList.remove('tlpage', 'gympage'); return renderDirPage(sec, p); }
   sec.classList.remove('dirpage');
@@ -743,12 +748,12 @@ async function renderPage(sec, p) {
   sec.classList.toggle('pc', !!pc);
   sec.style.cssText = pc ? `--pc:${pc};--pcink:${inkFor(pc)}` : '';
   const rnd = p.cmode === 'rnd';
-  sec.innerHTML = `<div class="ph"${pc ? ` style="border-bottom:3px solid ${pc}"` : ''}>
+  sec.innerHTML = `<div class="pht"><div class="ph"${pc ? ` style="border-bottom:3px solid ${pc}"` : ''}>
       <button class="upb" data-act="top" title="Az oldal tetejére">⬆</button>
       <span class="seg"><button data-act="cmode" data-m=""${rnd ? '' : ' class="on"'}>🎨 Oldal</button><button data-act="cmode" data-m="rnd"${rnd ? ' class="on"' : ''}>🎲 Véletlen</button></span>
       <span class="fill"></span>
       <span class="switch${sorting ? ' on' : ''}" data-act="sort">↕ Rendezés: ${sorting ? 'BE' : 'KI'}</span></div>
-    <div class="quick"><textarea rows="1" placeholder="Új bejegyzés…"></textarea><button data-act="quick" title="Bejegyzés">📄</button><button data-act="qnote" title="Jegyzet">📝</button><button data-act="qlink" title="Link">🔗</button><button data-act="qimg" title="Kép">🖼</button></div>
+    <div class="quick"><textarea rows="1" placeholder="Új bejegyzés…"></textarea><button data-act="quick" title="Bejegyzés">📄</button><button data-act="qnote" title="Jegyzet">📝</button><button data-act="qlink" title="Link">🔗</button><button data-act="qimg" title="Kép">🖼</button></div></div>
     ${p.shop ? await shopBoxHtml(p, sorting) : ''}
     <div class="list" data-list="items">${(await elsHtml(active, o)) || '<div class="empty">Még üres. Írj fent egy bejegyzést, vagy adj hozzá jegyzetet 📝, linket 🔗, képet 🖼.</div>'}</div>
     ${parked.length ? `<div class="sep">Kész ebben a körben (ismétlődő)</div><div class="list">${await elsHtml(parked, o)}</div>` : ''}
@@ -853,7 +858,7 @@ async function renderAll() {
   anyLocked = pages.some(p => p.plk) || num(await qVal('SELECT COUNT(*) FROM items WHERE lk = 1'), 0) > 0;
   renderPageBtn();
   updateLockBtn();
-  updateFab();
+  updateSnap();
 }
 async function rerenderPageById(pid) {
   const i = pages.findIndex(p => p.id === pid);
@@ -866,16 +871,10 @@ function goTo(idx, smooth = true) {
   const pager = $('pager');
   pager.scrollTo({ left: idx * pager.clientWidth, behavior: smooth ? 'smooth' : 'auto' });
   renderPageBtn();
-  updateFab();
+  updateSnap();
 }
-function updateFab() {
+function updateSnap() {
   const p = pages[curIdx - 1];
-  const fab = $('fab');
-  fab.style.display = curIdx === 0 || pageClosed(p) ? 'none' : '';
-  const c = pageColor(p);
-  fab.style.background = c || '';
-  fab.style.borderColor = c || '';
-  fab.style.color = c ? inkFor(c) : '';
   $('pager').classList.toggle('nosnap', !!p && sortMode.has(p.id));   // rendezés közben ne lapozzon el húzáskor
 }
 
@@ -1860,14 +1859,6 @@ function viewImages(srcs, start) {
   document.body.appendChild(v);
 }
 
-// ── ＋ gomb (jobb alsó sarok) ─────────────────────────────────────────────────
-function newMenu() {
-  const p = pages[curIdx - 1];
-  if (isDirPage(p)) { dirNewMenu(p); return; }
-  if (isTlPage(p)) { newTlEvent(p).catch(e => toast('❌ ' + errText(e), 4000)); return; }
-  if (isGymPage(p)) { gymNewEx(p).catch(e => toast('❌ ' + errText(e), 4000)); return; }
-  if (p) addChooser(p.id, null, 'end', false);
-}
 
 // ── rendezés (▲▼ és húzás) ────────────────────────────────────────────────────
 function listIds(list) {
@@ -1953,7 +1944,7 @@ function bindPager() {
     st = setTimeout(() => {
       const W = Math.max(1, pager.clientWidth);
       const idx = Math.round(pager.scrollLeft / W);
-      if (idx !== curIdx) { curIdx = idx; renderPageBtn(); updateFab(); }
+      if (idx !== curIdx) { curIdx = idx; renderPageBtn(); updateSnap(); }
       // ha a beugrás félúton elakadt (pl. frissülő oldal miatt), az app maga igazítja a helyére
       if (!touching && !pager.classList.contains('nosnap') && Math.abs(pager.scrollLeft - idx * W) > 2) pager.scrollTo({ left: idx * W, behavior: 'smooth' });
     }, 140);
@@ -2073,9 +2064,9 @@ function bindPager() {
     const d = sd;
     if (!d || !d.grabbed) return;
     const r = d.sec.getBoundingClientRect();
-    const edge = 70;
+    const edge = 70, top = r.top + headH(d.sec);         // a fent maradó rész alatt kezdődik a lista
     let v = 0;
-    if (d.y < r.top + edge) v = -Math.ceil((r.top + edge - d.y) / 6);
+    if (d.y < top + edge) v = -Math.min(25, Math.ceil((top + edge - d.y) / 6));
     else if (d.y > r.bottom - edge) v = Math.ceil((d.y - (r.bottom - edge)) / 6);
     if (v) { d.sec.scrollTop += v; sdMove(); }
     d.raf = requestAnimationFrame(sdScroll);
@@ -2183,7 +2174,7 @@ function bindPager() {
         }
         case 'sort':
           if (sortMode.has(pid)) sortMode.delete(pid); else sortMode.add(pid);
-          updateFab();
+          updateSnap();
           await rerender();
           break;
         case 'cmode': {
@@ -2254,6 +2245,11 @@ function bindPager() {
       }
     } catch (er) { toast('❌ ' + errText(er), 4000); }
   });
+  // egy lejjebb lévő mezőbe koppintva a mező ne a fent maradó rész alá kerüljön
+  pager.addEventListener('focusin', e => {
+    const sec = e.target.closest('.page');
+    if (sec) sec.style.scrollPaddingTop = e.target.closest('.pht') ? '' : `${headH(sec) + 8}px`;
+  });
   // a beviteli mezők (Új bejegyzés…, Új sor…) gépelés közben a tartalomhoz nőnek; az Enter új sort kezd
   pager.addEventListener('input', e => {
     const ta = e.target;
@@ -2262,8 +2258,6 @@ function bindPager() {
     ta.style.height = `${Math.min(ta.scrollHeight + 2, 200)}px`;
   });
 }
-
-$('fab').onclick = () => newMenu();
 
 // ── 🔍 keresés ────────────────────────────────────────────────────────────────
 /** Kisbetűs, ékezet nélküli alak – karakterenként, hogy a találat helye visszakereshető legyen. */
@@ -2716,12 +2710,12 @@ async function renderDirPage(sec, p) {
   sec.classList.toggle('sorting', sorting);
   sec.classList.toggle('pc', !!pc);
   sec.style.cssText = pc ? `--pc:${pc};--pcink:${inkFor(pc)}` : '';
-  sec.innerHTML = `<div class="ph"${pc ? ` style="border-bottom:3px solid ${pc}"` : ''}>
+  sec.innerHTML = `<div class="pht"><div class="ph"${pc ? ` style="border-bottom:3px solid ${pc}"` : ''}>
       <button class="upb" data-act="top" title="Az oldal tetejére">⬆</button>
       <span class="fpath" title="${esc(pageDir(p))}">📁 ${esc(p.dir)}</span><span class="fill"></span>
       <span class="switch${sorting ? ' on' : ''}" data-act="sort">↕ Rendezés: ${sorting ? 'BE' : 'KI'}</span></div>
     <div class="quick fq"><button data-act="fnewdir">📁 Új mappa</button><button data-act="faddfile">＋ Fájl</button>
-      <button data-act="ftfilter"${ftState(p.id).open ? ' class="on"' : ''}>🏷 Címkék</button></div>
+      <button data-act="ftfilter"${ftState(p.id).open ? ' class="on"' : ''}>🏷 Címkék</button></div></div>
     ${tf}
     ${sorting ? '<p class="hint" style="margin:-4px 2px 8px">Nyomd meg és húzd a mappát vagy fájlt. Az új sorrend az adott mappában „Egyéni” rendezésként marad meg.</p>' : ''}
     ${ftState(p.id).sel.size ? '' : `<div class="froot">${body}</div>`}`;
@@ -3165,17 +3159,6 @@ async function deleteDirPage(p) {
   return true;
 }
 
-/** ＋ gomb mappás oldalon. */
-function dirNewMenu(p) {
-  const m = modal('➕ Új', `<div class="newgrid"><button data-k="dir"><span class="ni">📁</span>Új mappa</button>
-    <button data-k="file"><span class="ni">📎</span>Fájl hozzáadása</button></div>`);
-  m.el.addEventListener('click', async e => {
-    const b = e.target.closest('[data-k]');
-    if (!b) return;
-    await m.close();
-    try { if (b.dataset.k === 'dir') await newSubdir(p, ''); else await addFilesTo(p, ''); } catch (er) { toast('❌ ' + errText(er), 4000); }
-  });
-}
 
 // ── ⏳ idővonalas oldalak ─────────────────────────────────────────────────────
 // Minden bejegyzés elején dátum (év, ha ismert hónap és nap; i. e. is), a sorrend automatikus (régi felül vagy új felül).
@@ -3527,7 +3510,7 @@ async function renderTlPage(sec, p) {
   sec.classList.toggle('tlr', S.tl_side !== 'left');          // a csík a jobb oldalon (hüvelykujjal elérhető)
   sec.classList.toggle('pc', !!pc);
   sec.style.cssText = pc ? `--pc:${pc};--pcink:${inkFor(pc)}` : '';
-  sec.innerHTML = `<div class="ph"${pc ? ` style="border-bottom:3px solid ${pc}"` : ''}>
+  sec.innerHTML = `<div class="pht"><div class="ph"${pc ? ` style="border-bottom:3px solid ${pc}"` : ''}>
       <button class="upb" data-act="top" title="Az oldal tetejére">⬆</button>
       <button class="tlzb" data-act="tlzpick" title="Nézet választása">👁 ${TL_LABELS[z].replace(/^\S+ /, '')} ▾</button>
       <button class="tleb${p.tle ? ' on' : ''}" data-act="tlempty" title="Bejegyzés nélküli napok is">${p.tle ? '☑' : '☐'} Üres napok</button>
@@ -3536,7 +3519,7 @@ async function renderTlPage(sec, p) {
     <div class="quick tlq"><button class="tlchip${tlEnd(qd) ? ' rng' : ''}" data-act="tlqdate" title="Az új esemény dátuma">${tlEnd(qd) ? `${esc(fmtTl(qd, true))}<br>– ${esc(fmtTl(tlEnd(qd), true))}` : `📅 ${esc(fmtTl(qd, true))}`}</button><textarea rows="1" placeholder="Új esemény…"></textarea><button data-act="tladd" title="Hozzáadás">➕</button></div>
     <div class="tltb"><button data-act="tlstart">⤒ Eleje</button><button data-act="tlend">⤓ Vége</button><button data-act="tljump" title="Ugrás dátumra">📅 Ugrás</button><button data-act="aifill" title="AI-feltöltés, könyvoldal, képek">🤖</button><button data-act="tlfilt" title="Szűrés névre, eseményre, évre"${tlFilter.has(p.id) ? ' class="on"' : ''}>🔍</button>
       <button class="tlo" data-act="tlo" title="Koppintásra megfordul">${asc ? '↑ Régi felül' : '↓ Régi alul'}</button></div>
-    ${tlFilter.has(p.id) ? `<div class="tlfl"><input type="text" data-tlf value="${esc(tlFilter.get(p.id))}" placeholder="🔍 Név, esemény vagy év…" enterkeyhint="search" autocapitalize="off" spellcheck="false"><span class="tlfn"></span><button data-act="tlfiltx" title="Szűrő kikapcsolása">✕</button></div>` : ''}
+    ${tlFilter.has(p.id) ? `<div class="tlfl"><input type="text" data-tlf value="${esc(tlFilter.get(p.id))}" placeholder="🔍 Név, esemény vagy év…" enterkeyhint="search" autocapitalize="off" spellcheck="false"><span class="tlfn"></span><button data-act="tlfiltx" title="Szűrő kikapcsolása">✕</button></div>` : ''}</div>
     <div class="tlwrap"><div class="tlscrub"><div class="tlline"></div><div class="tlticks"></div><div class="tlthumb"></div><div class="tlbub"></div></div>
       <div class="tlbody">${body || '<div class="empty">Még üres. Fent állítsd be a dátumot (📅), írd be az esemény nevét, és ➕. Bővebb leírást a bejegyzés menüjében (➕ Hozzáadás a bejegyzésbe) tehetsz alá jegyzetként.</div>'}</div></div>`;
   hydrateImgs(sec);
@@ -3596,7 +3579,7 @@ function bindTlFilter(sec, p, items, z) {
 function tlScrollEnd(sec, smooth) {
   const last = sec.querySelector('.tlbody > :last-child');
   if (!last) return;
-  const over = last.getBoundingClientRect().bottom - sec.getBoundingClientRect().bottom + 96;   // + hely a ＋ gombnak
+  const over = last.getBoundingClientRect().bottom - sec.getBoundingClientRect().bottom + 24;
   if (over > 0) sec.scrollTo({ top: sec.scrollTop + over, behavior: smooth ? 'smooth' : 'auto' });
 }
 
@@ -3605,12 +3588,10 @@ function tlSetupScrub(sec, items, z) {
   const scrub = sec.querySelector('.tlscrub');
   const units = [...sec.querySelectorAll('.tlbody > [data-tid]:not(.tlhid)')];
   if (!scrub) return;
-  const ph = sec.querySelector('.ph');
-  // a ragadós fejléc alja (a fejléc maga is lejjebb ragadhat, ezért a „top” értékét is hozzá kell adni)
-  const top = ph ? (parseFloat(getComputedStyle(ph).top) || 0) + ph.offsetHeight : 0;
+  const top = headH(sec);                                // a fent maradó rész alja
   // a csík a látható részen belül marad, és nem hosszabb a listánál (különben fölöslegesen görgethető lenne az oldal)
   const bodyH = (sec.querySelector('.tlbody') || { offsetHeight: 0 }).offsetHeight;
-  // az oldal alsó belső margója (a ＋ gomb helye) is levonódik, különben a lista végén a csík teteje a fejléc alá csúszna
+  // az oldal alsó belső margója is levonódik, különben a lista végén a csík teteje a fejléc alá csúszna
   const padB = parseFloat(getComputedStyle(sec).paddingBottom) || 0;
   const H = Math.max(60, Math.min(sec.clientHeight - top - 16 - padB, bodyH));
   scrub.style.top = `${top + 6}px`;
@@ -3706,7 +3687,7 @@ function bindTlGestures(sec) {
 async function setTlLevel(sec, p, lv, keep = true) {
   let anchor = null;
   if (keep) {
-    const lim = sec.getBoundingClientRect().top + (sec.querySelector('.ph') || { offsetHeight: 0 }).offsetHeight + 4;
+    const lim = sec.getBoundingClientRect().top + headH(sec) + 4;
     anchor = [...sec.querySelectorAll('.tlbody > [data-tid]')].find(el => el.getBoundingClientRect().bottom > lim);
   }
   p.tlz = lv;
@@ -3714,7 +3695,7 @@ async function setTlLevel(sec, p, lv, keep = true) {
   await renderPage(sec, p);
   if (anchor) {
     const el = sec.querySelector(`.tlbody > [data-tid="${anchor.dataset.tid}"]`) || sec.querySelector(`.tlbody [data-id="${anchor.dataset.tid}"]`);
-    if (el) sec.scrollTop += el.getBoundingClientRect().top - sec.getBoundingClientRect().top - (sec.querySelector('.ph') || { offsetHeight: 0 }).offsetHeight - 8;
+    if (el) sec.scrollTop += el.getBoundingClientRect().top - sec.getBoundingClientRect().top - headH(sec) - 8;
   }
 }
 
@@ -3885,19 +3866,6 @@ async function addTlEvent(p, title, date) {
   revealId = id;
   await rerenderPageById(p.id);
 }
-/** ＋ gomb idővonalon: előbb a dátum, aztán a név. */
-async function newTlEvent(p) {
-  const v = await tlPicker(tlQuick.get(p.id) || todayTl(), '📅 Az új esemény dátuma');
-  if (!v) return;
-  tlQuick.set(p.id, v.tey != null ? { ...v, tey: null, tem: 0, ted: 0 } : v);
-  const list = await tlSuggestList(p.id);
-  const pr = askText(`⏳ Új esemény – ${fmtTlR(v)}`, { placeholder: 'Az esemény neve', multi: true });
-  const ta = document.querySelector('.ov:last-child [data-f=t]');
-  if (ta) attachSuggest(ta, list, ta);
-  const t = await pr;
-  if (!t || !t.trim()) { await rerenderPageById(p.id); return; }
-  await addTlEvent(p, t.replace(/^\s*\n/, '').replace(/\s+$/, ''), v);
-}
 
 // ── 🏋 edzés oldal ────────────────────────────────────────────────────────────
 // Gyakorlatok (gym_ex) és sorozatok (gym_sets: nap, ismétlés, súly, szorzó ×1/×2). Megmozgatott súly = ismétlés × súly × szorzó.
@@ -3955,11 +3923,11 @@ async function renderGymPage(sec, p) {
   sec.classList.add('gympage');
   sec.classList.toggle('pc', !!pc);
   sec.style.cssText = pc ? `--pc:${pc};--pcink:${inkFor(pc)}` : '';
-  sec.innerHTML = `<div class="ph"${pc ? ` style="border-bottom:3px solid ${pc}"` : ''}>
+  sec.innerHTML = `<div class="pht"><div class="ph"${pc ? ` style="border-bottom:3px solid ${pc}"` : ''}>
       <button class="upb" data-act="top" title="Az oldal tetejére">⬆</button>
       <span class="seg"><button data-act="cmode" data-m=""${rnd ? '' : ' class="on"'}>🎨 Oldal</button><button data-act="cmode" data-m="rnd"${rnd ? ' class="on"' : ''}>🎲 Véletlen</button></span><span class="fill"></span>
       <button class="gstatb" data-act="gstat">📊 Statisztika</button></div>
-    <div class="quick gq"><textarea rows="1" placeholder="Új gyakorlat (pl. Fekvenyomás)…"></textarea><button data-act="gadd" title="Hozzáadás">➕</button></div>
+    <div class="quick gq"><textarea rows="1" placeholder="Új gyakorlat (pl. Fekvenyomás)…"></textarea><button data-act="gadd" title="Hozzáadás">➕</button></div></div>
     ${t.sets ? `<div class="gtodayl">Ma: ${gsumText(t)}</div>` : ''}
     <div class="list">${cards || '<div class="empty">Még nincs gyakorlat. Írd be fent a nevét (pl. Fekvenyomás), és ➕. Utána a gyakorlatra koppintva rögzítheted a sorozatokat.</div>'}</div>`;
   sec.scrollTop = keepTop;
@@ -3972,10 +3940,6 @@ async function gymAddEx(p, name) {
   const mx = num(await qVal('SELECT MAX(sort) FROM gym_ex WHERE page_id = ?', [p.id]), 0);
   await run('INSERT INTO gym_ex (page_id, name, sort, created) VALUES (?, ?, ?, ?)', [p.id, n, mx + 1, Date.now()]);
   await rerenderPageById(p.id);
-}
-async function gymNewEx(p) {
-  const n = await askText('🏋 Új gyakorlat', { placeholder: 'pl. Fekvenyomás' });
-  if (n) await gymAddEx(p, n);
 }
 async function gymClick(act, t, sec, p) {
   if (!p) return;
@@ -4408,6 +4372,36 @@ function aiJsonObjects(s) {
   }
   return out;
 }
+/** A webes keresés hivatkozásai nem valók a szövegbe: ([oldal](https://…)), csupasz webcím, [1], [cite: 2], <cite> … */
+function aiNoLinks(v) {
+  if (typeof v !== 'string' || !/https?:|www\.|\[|<\/?cite|\ue200/.test(v)) return v;
+  const L = String.raw`\[[^\[\]\n]*\]\(\s*(?:https?:|www\.)(?:[^\s()]|\([^\s()]*\))*(?:\s+"[^"\n]*")?\s*\)`;
+  return v
+    .replace(/\s*\ue200[^\ue201]*\ue201/g, '')
+    .replace(/<\/?cite[^>]*>/g, '')
+    .replace(new RegExp(String.raw`[ \t]*[(\[]\s*(?:(?:Forr[áa]s(?:ok)?|Source)\s*:\s*)?${L}(?:[\s,;·|]*${L})*\s*[)\]]`, 'gi'), '')
+    .replace(new RegExp(`([ \\t]*)${L}`, 'g'), (m, sp) => {             // [szöveg](cím): a szöveg marad, kivéve ha az is csak egy oldal neve
+      const t = m.trim().slice(1).split('](')[0].trim();
+      return !t || /^\d+$/.test(t) || /^(?:https?:|www\.)|^[\w.-]+\.[a-z]{2,}(?:\/\S*)?$/i.test(t) ? '' : sp + t;
+    })
+    .replace(/[ \t]*[(\[]\s*(?:https?:\/\/|www\.)[^\s()\[\]]*\s*[)\]]/g, '')
+    .replace(/[ \t]*(?:https?:\/\/|www\.)[^\s<>"„”]*[^\s<>"„”.,;:!?)\]]/g, '')
+    .replace(/[ \t]*\[(?:cite[^\]\n]*|\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\]/g, '')
+    .replace(/[ \t]+([.,;])/g, '$1').replace(/,(?:\s*,)+/g, ',').replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+$/gm, '').trim();
+}
+const aiClean = x => { const o = { ...x }; for (const k of Object.keys(o)) if (typeof o[k] === 'string' && !k.startsWith('_')) o[k] = aiNoLinks(o[k]); return o; };
+/** Egyszeri javítás (v5.0): a v4.9-ig bekerült hivatkozások kivágása az AI-tól származó, lezárt szövegekből. */
+async function aiFixLinks() {
+  if (S.ai_lfix === '1') return 0;
+  const ops = [];
+  for (const [id, kind, title, note] of await q("SELECT id, kind, title, note FROM items WHERE ro = 1 AND lk = 0 AND kind IN ('', 'note') AND (title LIKE '%http%' OR note LIKE '%http%' OR title LIKE '%www.%' OR note LIKE '%www.%')")) {
+    const c = kind === 'note' ? 'note' : 'title', old = String((kind === 'note' ? note : title) || ''), nw = aiNoLinks(old);
+    if (nw && nw !== old) ops.push({ sql: `UPDATE items SET ${c} = ? WHERE id = ?`, params: [nw, id] });
+  }
+  if (ops.length) { try { await doBackup(false); } catch (e) { console.warn('mentés', e); } await batch(ops); }
+  await setS({ ai_lfix: '1' });
+  return ops.length;
+}
 function aiItems(text) {
   let s = String(text || '').trim();
   const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
@@ -4426,7 +4420,7 @@ function aiItems(text) {
   }
   const list = Array.isArray(o) ? o : Array.isArray(o.items) ? o.items : Array.isArray(o.elemek) ? o.elemek : null;
   if (!list) throw new Error('a JSON-ban nincs „items” lista');
-  return list.filter(x => x && typeof x === 'object' && String(x.cim || x.title || '').trim()).map(x => ({ ...x, cim: String(x.cim || x.title).trim() }));
+  return list.filter(x => x && typeof x === 'object' && String(x.cim || x.title || '').trim()).map(x => aiClean({ ...x, cim: String(x.cim || x.title).trim() }));
 }
 /** Dátum az MI-től: „1879-03-14”, „1526-08”, „1241”, „-0044-03-15”, „i. e. 44”. */
 function aiDate(v) {
@@ -4497,7 +4491,7 @@ async function markOldAiImports() {
 }
 
 // ── a kérések szövegei ──
-const AI_SYS = 'Pontos, tárgyilagos lexikonszerkesztő vagy, magyarul írsz. Csak ellenőrizhető, valós tényeket írsz le; semmit sem találsz ki. ' +
+const AI_SYS = 'Pontos, tárgyilagos lexikonszerkesztő vagy, magyarul írsz. A szövegbe ne írj linket, webcímet vagy hivatkozásjelet. Csak ellenőrizhető, valós tényeket írsz le; semmit sem találsz ki. ' +
   'Ha valamiben nem vagy biztos, és van webes keresésed, nézz utána (pl. Wikipédia, megbízható lexikonok). ' +
   'A válaszod KIZÁRÓLAG egyetlen érvényes JSON objektum legyen – előtte és utána semmi szöveg, kódblokk nélkül. A JSON kulcsait és értékeit szabályos, egyenes idézőjel (") határolja.';
 const aiLenHint = (tl, len) => (tl
@@ -5001,7 +4995,8 @@ async function aiImport(st, sel) {
   const lockKids = ids => batch(ids.map(id => ({ sql: 'UPDATE items SET ro = 1 WHERE id = ?', params: [id] })));
   let bad = 0, first = null;
   if (st.tl) {
-    for (const { x, upd, kep, kepOn } of sel) {
+    for (const { x: x0, upd, kep, kepOn } of sel) {
+      const x = aiClean(x0);                                // a korábban elkezdett, félbehagyott feltöltésekben még lehet link
       const a = aiDate(x.kezdet), e = aiDate(x.veg);
       const rovid = String(x.rovid || '').trim(), resz = String(x.reszletes || '').trim();
       let id, rowId = null;
@@ -6204,7 +6199,6 @@ async function start() {
     $('perm').style.display = 'block';
     $('pbar').style.display = 'none';
     $('pager').style.display = 'none';
-    $('fab').style.display = 'none';
     return false;
   }
   $('perm').style.display = 'none';
@@ -6213,8 +6207,11 @@ async function start() {
   await N.mkdirs({ path: P.img });
   await N.mkdirs({ path: P.voice });
   await openDb();
+  let fixed = 0;
+  try { fixed = await aiFixLinks(); } catch (e) { console.warn('linkek', e); }
   await renderAll();
   goTo(0, false);
+  if (fixed) toast(`🧹 ${fixed} szövegből kivágtam a linkeket`, 5000);
   await initNotifications(onNotifAction);
   lastResync = Date.now();
   await resyncAll();
