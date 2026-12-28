@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '5.0';
+const VERSION = '5.1';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -4194,6 +4194,47 @@ async function aiModelChange(sel) {
   if (v) await setS({ [AI_PROV[key] ? 'ai_m_' + key : 'ai_' + key]: v });
   sel.outerHTML = aiModelSelect(key);
 }
+/** Három kész összeállítás (v5.1): egy gomb a három írót és az összesítőt is beállítja. A gombok tartalma a ⚙️ → 🤖 AI fülön átírható. */
+const AI_SETS = {
+  strong: { l: '💪 Erős', m: { anthropic: 'claude-sonnet-5-6', openai: 'gpt-6.2-sol', gemini: 'gemini-3.1-pro-preview', sum: 'claude-opus-5-6' } },
+  mid: { l: '⚖️ Közepes', m: { anthropic: 'claude-haiku-5-5', openai: 'gpt-6.1-terra', gemini: 'gemini-4-hydrogen', sum: 'claude-sonnet-5-6' } },
+  cheap: { l: '🪙 Olcsó', m: { anthropic: 'claude-haiku-5-5', openai: 'gpt-6-luna', gemini: 'gemini-3.5-flash-lite', sum: 'claude-haiku-5-5' } },
+};
+const AI_SET_KEYS = ['anthropic', 'openai', 'gemini', 'sum'];
+const aiSetOwn = () => { try { return JSON.parse(S.ai_sets || '{}') || {}; } catch { return {}; } };      // amit a felhasználó átírt
+const aiSetOf = k => ({ ...AI_SETS[k].m, ...(aiSetOwn()[k] || {}) });
+const aiSetIs = k => { const x = aiSetOf(k); return AI_SET_KEYS.every(y => aiModelOf(y) === x[y]); };
+const aiSetHit = () => (AI_SETS[S.ai_set] && aiSetIs(S.ai_set) ? S.ai_set : Object.keys(AI_SETS).find(aiSetIs) || '');
+function aiSetHtml(edit) {
+  const hit = aiSetHit(), last = AI_SETS[S.ai_set] ? S.ai_set : '';
+  return `<div data-aisets${edit ? '="e"' : ''}><div class="aisets">${Object.entries(AI_SETS).map(([k, x]) => `<button data-aiset="${k}"${k === hit ? ' class="on"' : ''}>${x.l}</button>`).join('')}</div>
+    ${edit && last && !hit ? `<div class="hrow" style="margin-bottom:8px"><button data-aisetsv="${last}" class="pri">💾 Ez legyen a(z) ${AI_SETS[last].l} gomb</button></div>` : ''}
+    ${edit && hit && aiSetOwn()[hit] ? `<div class="hrow" style="margin-bottom:8px"><button data-aisetrs="${hit}">↺ ${AI_SETS[hit].l}: eredeti modellek</button></div>` : ''}</div>`;
+}
+/** A gombsor és (all) a legördülők frissítése. */
+function aiSetRefresh(m, all) {
+  const b = m.el.querySelector('[data-aisets]');
+  if (b) b.outerHTML = aiSetHtml(b.dataset.aisets === 'e');
+  if (all) AI_SET_KEYS.forEach(k => { const x = m.el.querySelector(`[data-aims="${k}"]`); if (x) x.outerHTML = aiModelSelect(k); });
+}
+async function aiSetPick(k) {
+  const x = aiSetOf(k);
+  await setS({ ai_set: k, ai_sum: x.sum, ...Object.fromEntries(AI_ORDER.map(p => ['ai_m_' + p, x[p]])) });
+}
+/** Koppintás a gombsoron. true: elintézve. */
+async function aiSetClick(e, m) {
+  const b = e.target.closest('[data-aiset],[data-aisetsv],[data-aisetrs]');
+  if (!b) return false;
+  const d = b.dataset, own = aiSetOwn();
+  if (d.aiset) await aiSetPick(d.aiset);
+  else if (d.aisetsv) {
+    own[d.aisetsv] = Object.fromEntries(AI_SET_KEYS.map(k => [k, aiModelOf(k)]));
+    await setS({ ai_sets: JSON.stringify(own) });
+    toast(`✔ ${AI_SETS[d.aisetsv].l} mentve`);
+  } else { delete own[d.aisetrs]; await setS({ ai_sets: JSON.stringify(own) }); await aiSetPick(d.aisetrs); }
+  aiSetRefresh(m, true);
+  return true;
+}
 const aiUse = () => String(S.ai_use || '').split(',').filter(p => AI_PROV[p]);
 
 async function ensureAiTables() {
@@ -4649,6 +4690,7 @@ async function openAiFill(pid, parent) {
       <div class="hrow"><button data-act="aiadd">➕ Felvétel a listára</button></div></div>
     <div class="fld"><label>Darabszám kérésenként${on > 1 ? ` (${on} kérés × ${esc(S.ai_n)} = ${on * num(S.ai_n, 15)} db)` : ''}</label><div class="hrow stp"><button data-ain="-5">−5</button><button data-ain="-1">−</button><span class="stv" data-ainv>${esc(S.ai_n)}</span><button data-ain="1">＋</button><button data-ain="5">＋5</button></div></div>
     <div class="fld"><label>Melyik AI dolgozzon, milyen modellel <small>(ár: $ / 1 millió token, be / ki)</small></label>
+      ${aiSetHtml(false)}
       ${AI_ORDER.map(k => `<div class="aimr"><button data-aip="${k}" class="${use.has(k) ? 'on' : ''}">${use.has(k) ? '☑' : '☐'} ${AI_PROV[k].label}</button>${keys[k] ? aiModelSelect(k) : '<small>nincs kulcs (⚙️ → 🤖 AI)</small>'}</div>`).join('')}
       <div class="aimr"><span class="aiml">Összesítő</span>${use.size === 1 ? '<small>egy AI-nál kimarad (nincs mit összefésülni)</small>' : aiModelSelect('sum')}</div></div>
     <div class="fld"><label>${target.tl ? 'A részletes leírás hossza' : 'A magyarázat hossza'}</label>${aiLenSeg(target.tl, aiLen(target.tl), 'data-ail')}${target.tl && aiLen(true) === 'none' ? '<p class="hint">Név, dátumok, 1–3 mondat és kép – ez a legolcsóbb. A részletes leírást később a 📖 gombbal pótolhatod.</p>' : ''}</div>
@@ -4670,8 +4712,9 @@ async function openAiFill(pid, parent) {
     return v && !l.includes(v) ? [...l, v] : l;
   };
   const st0 = () => ({ n: num(S.ai_n, 15), len: aiLen(target.tl), web: S.ai_web === '1', tl: target.tl, target, provs: AI_ORDER.filter(k => use.has(k)) });
-  m.el.addEventListener('change', async e => { const x = e.target.closest('[data-aims]'); if (x) await aiModelChange(x); });
+  m.el.addEventListener('change', async e => { const x = e.target.closest('[data-aims]'); if (x) { await aiModelChange(x); aiSetRefresh(m); } });
   m.el.addEventListener('click', async e => {
+    if (await aiSetClick(e, m)) return;
     const b = e.target.closest('[data-ain],[data-aip],[data-ail],[data-aiw],[data-aipt],[data-aipe],[data-aipd],[data-aibill],[data-act]');
     if (!b) return;
     if (b.dataset.aibill) { await N.openUrl({ url: S['ai_url_' + b.dataset.aibill] }); return; }
@@ -5657,6 +5700,8 @@ function aiSettingsHtml() {
     <p class="hint">A kulcsok csak ezen a telefonon tárolódnak (nem kerülnek az adatbázisba és a mentésekbe). Az AI-Aréna beállításaiból kimásolhatod őket.</p>
     ${AI_ORDER.map(p => `<div class="fld"><label>${AI_PROV[p].keyLabel} ${k[p] ? '<small>✔ megadva</small>' : '<small>– nincs</small>'}</label><div class="hrow"><input type="password" data-aik="${p}" value="${esc(k[p] || '')}" autocapitalize="off" spellcheck="false" placeholder="kulcs"><button data-aisk="${p}">✔ Mentés</button></div></div>`).join('')}
     <h3>Modellek</h3>
+    ${aiSetHtml(true)}
+    <p class="hint">Egy gomb mind a négyet beállítja. Ha mást szeretnél egy gomb alá: koppints rá, állítsd át lent a modelleket, majd 💾.</p>
     ${AI_ORDER.map(p => `<div class="fld"><label>${AI_PROV[p].label} (dolgozó)</label>${aiModelSelect(p)}</div>`).join('')}
     <div class="fld"><label>Összesítő</label>${aiModelSelect('sum')}</div>
     <div class="fld"><label>📷 Könyvoldal kiolvasása (Claude)</label>${aiModelSelect('ocr')}</div>
@@ -5671,8 +5716,9 @@ function aiSettingsHtml() {
     <p class="hint">Költség ebben a hónapban (becslés): <b>${usd(aiMonthSpend())}</b></p></div>`;
 }
 function aiSettingsBind(m) {
-  m.el.addEventListener('change', async e => { const x = e.target.closest('[data-aims]'); if (x) { await aiModelChange(x); toast('✔ Mentve'); } });
+  m.el.addEventListener('change', async e => { const x = e.target.closest('[data-aims]'); if (x) { await aiModelChange(x); aiSetRefresh(m); toast('✔ Mentve'); } });
   m.el.addEventListener('click', async e => {
+    if (await aiSetClick(e, m)) return;
     const b = e.target.closest('[data-aisk],[data-aie],[data-ailock],[data-aius],[data-aiuo]');
     if (!b) return;
     try {

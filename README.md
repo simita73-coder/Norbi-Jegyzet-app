@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v5.0)
+# Norbi-Jegyzet (Android, v5.1)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -161,6 +161,7 @@ Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi esemén
   - **♻ Kész írói anyag felhasználása:** ha ugyanazok az írók ugyanezt már megírták (ugyanilyen hosszal), csak az összesítő fut le újra. Így olcsóbb, és csak az összesítők különbsége látszik. Kikapcsolható.
   - **📋 Kijelöltek másolása Claude-nak:** a bepipált próbák keverve, a modellek neve nélkül; a 👁 gomb mutatja meg, melyik változat melyik volt.
 - **Linkek nélkül (v5.0):** a webes keresés hivatkozásait (pl. `([oldal](https://…))`, `[1]`) az app kivágja az AI szövegeiből. A korábban bekerülteket az első indításkor egyszer kijavítja (előtte mentés készül); a saját szövegeidhez nem nyúl.
+- **💪 Erős · ⚖️ Közepes · 🪙 Olcsó (v5.1):** a 🤖 ablakban és a ⚙️ → 🤖 AI fülön egy gomb beállítja mindhárom írót és az összesítőt. Az aktív gomb kiemelve látszik; ha egy modellt külön átállítasz, egyik sem aktív. A gombok tartalma a ⚙️ → 🤖 AI fülön átírható (gomb → modellek átállítása → 💾), ↺ visszaállítja az eredetit. A pipák (melyik AI dolgozzon) és az effort nem változnak.
 - **Összesítő bármelyik szolgáltatótól (v4.9):** a 🤖 ablakban, a ⚙️ → 🤖 AI fülön és a 🧪 Próbában is lehet Claude, GPT vagy Gemini. Csak a kiválasztottak API-kulcsa kell. Az effort továbbra is csak Claude-nál számít.
 - **Elfogyott egyenleg (v4.8):** az app magyarul írja ki, és a hiba alatt ott vannak a 💳 számlázási gombok (ha a címüket megadtad).
 - **📝 Saját szólista (v4.5)** (a 🤖 ablak tetején): ha a szavak megvannak, csak a leírás hiányzik. Beilleszthető (soronként vagy vesszővel), vagy 📷 fotóról (kézírásról is) kiolvastatható; a bizonytalan szavakat jelzi, a mezőben javíthatók. Megadható, hány szót dolgozzon fel most (20 / 40 / 100 / Mind; 20-as adagokban halad); a már meglévőket kihagyja, a feldolgozottak import után kikerülnek a listából, a többi megmarad.
