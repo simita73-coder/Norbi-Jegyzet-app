@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v5.1)
+# Norbi-Jegyzet (Android, v5.2)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -161,6 +161,10 @@ Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi esemén
   - **♻ Kész írói anyag felhasználása:** ha ugyanazok az írók ugyanezt már megírták (ugyanilyen hosszal), csak az összesítő fut le újra. Így olcsóbb, és csak az összesítők különbsége látszik. Kikapcsolható.
   - **📋 Kijelöltek másolása Claude-nak:** a bepipált próbák keverve, a modellek neve nélkül; a 👁 gomb mutatja meg, melyik változat melyik volt.
 - **Linkek nélkül (v5.0):** a webes keresés hivatkozásait (pl. `([oldal](https://…))`, `[1]`) az app kivágja az AI szövegeiből. A korábban bekerülteket az első indításkor egyszer kijavítja (előtte mentés készül); a saját szövegeidhez nem nyúl.
+- **🏷 Címkék a szócikkeken (v5.2):** a lexikonban és a történelmi idővonalon. Oldalanként kapcsolható (⚙️ → Oldalak → ✏ → „🏷 Címkék ezen az oldalon”); az oldal belső azonosítójához tartozik, így átnevezés után is megmarad. Frissítéskor ott kapcsolódik be, ahol már van AI-s vagy könyvből való szócikk.
+  - Új AI-szócikk legfeljebb 5 címkét kap ugyanabban a kérésben. A régiekhez: 🏷 vagy 🤖 → **Címkék pótlása** (modell választható; csak a 🌐 / 📖 szócikkek mennek ki). Egy címke egyetlen szó, szótári alakban (a „fizikai” és a „fizika” nem lesz két címke), személynevek nélkül. Az AI előbb a már meglévő címkékből választ, és a saját címkéket nem veszi le.
+  - Szűrés: a 🏷 gombbal (több címkénél csak az marad, amelyiken mind rajta van), vagy egy szócikk címkéjére koppintva. Kézi átírás: hosszú nyomás → 🏷 Címkék.
+  - 🔍 Keresés: címkés oldalon a névben és a címkékben keres; a „A szócikkek szövegében is” gombbal a szövegekben is. Zárt elemnek nincs látható címkéje.
 - **💪 Erős · ⚖️ Közepes · 🪙 Olcsó (v5.1):** a 🤖 ablakban és a ⚙️ → 🤖 AI fülön egy gomb beállítja mindhárom írót és az összesítőt. Az aktív gomb kiemelve látszik; ha egy modellt külön átállítasz, egyik sem aktív. A gombok tartalma a ⚙️ → 🤖 AI fülön átírható (gomb → modellek átállítása → 💾), ↺ visszaállítja az eredetit. A pipák (melyik AI dolgozzon) és az effort nem változnak.
 - **Összesítő bármelyik szolgáltatótól (v4.9):** a 🤖 ablakban, a ⚙️ → 🤖 AI fülön és a 🧪 Próbában is lehet Claude, GPT vagy Gemini. Csak a kiválasztottak API-kulcsa kell. Az effort továbbra is csak Claude-nál számít.
 - **Elfogyott egyenleg (v4.8):** az app magyarul írja ki, és a hiba alatt ott vannak a 💳 számlázási gombok (ha a címüket megadtad).

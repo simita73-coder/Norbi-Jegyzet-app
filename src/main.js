@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '5.1';
+const VERSION = '5.2';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -69,7 +69,7 @@ const ICONS = ('✅ 📝 🛒 🗂 🎂 ⏰ 📅 📞 📱 💻 🖥 💳 💰 �
   .split(' ').filter(Boolean);
 
 const ICOLS = 'id, page_id, title, note, links, images, enc, due_at, lead_min, renotify_min, recur, recur_n, anchor_day, ' +
-  'done, done_at, parked_until, sort, created, updated, parent_id, kind, shown, fg, bd, lk, olk, voice, tly, tlm, tld, tlc, buy, tey, tem, ted, src, srcb, ro';
+  'done, done_at, parked_until, sort, created, updated, parent_id, kind, shown, fg, bd, lk, olk, voice, tly, tlm, tld, tlc, buy, tey, tem, ted, src, srcb, ro, tags';
 
 // ── hangfelvételek (Norbi/Jegyzet/Hangok) ──────────────────────────────────────
 const AUDIO_EXT = ['m4a', 'mp3', 'wav', 'ogg', 'oga', 'opus', 'aac', 'amr', '3gp', 'flac', 'webm', 'mp4'];
@@ -302,14 +302,14 @@ async function setS(obj) {
   await batch(Object.entries(obj).map(([k, v]) => ({ sql: 'INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)', params: [k, String(v)] })));
 }
 async function loadPages() {
-  pages = (await q('SELECT id, name, icon, sort, fg, bd, cmode, plk, ptype, dir, tlo, tlz, tle, shop, tlw, tlk FROM pages ORDER BY sort, id'))
+  pages = (await q('SELECT id, name, icon, sort, fg, bd, cmode, plk, ptype, dir, tlo, tlz, tle, shop, tlw, tlk, tagp FROM pages ORDER BY sort, id'))
     .map(r => ({ id: r[0], name: r[1], icon: r[2] || '', sort: r[3], fg: r[4] || '', bd: r[5] || '', cmode: r[6] || '', plk: !!r[7], ptype: r[8] || '', dir: r[9] || '',
-      tlo: r[10] || 'asc', tlz: r[11] || 'full', tle: r[12] ? 1 : 0, shop: r[13] ? 1 : 0, tlw: r[14] ? 1 : 0, tlk: r[15] === 0 ? 0 : 1 }));
+      tlo: r[10] || 'asc', tlz: r[11] || 'full', tle: r[12] ? 1 : 0, shop: r[13] ? 1 : 0, tlw: r[14] ? 1 : 0, tlk: r[15] === 0 ? 0 : 1, tagp: r[16] ? 1 : 0 }));
 }
 
 function rowToItem(r) {
   const [id, page_id, title, note, links, images, enc, due_at, lead_min, renotify_min, recur, recur_n, anchor_day,
-    done, done_at, parked_until, sort, created, updated, parent_id, kind, , fg, bd, lk, olk, voice, tly, tlm, tld, tlc, buy, tey, tem, ted, src, srcb, ro] = r;
+    done, done_at, parked_until, sort, created, updated, parent_id, kind, , fg, bd, lk, olk, voice, tly, tlm, tld, tlc, buy, tey, tem, ted, src, srcb, ro, tags] = r;
   let L = [], I = [];
   try { L = JSON.parse(links || '[]'); } catch { L = []; }
   try { I = JSON.parse(images || '[]'); } catch { I = []; }
@@ -317,7 +317,7 @@ function rowToItem(r) {
     lead_min, renotify_min, recur: recur || '', recur_n: recur_n || 1, anchor_day, done: !!done, done_at, parked_until, sort: sort || 0,
     created, updated, parent_id: parent_id || null, kind: kind || '', fg: fg || '', bd: bd || '', lk: !!lk, olk: !!olk, voice: voice || '',
     tly: tly == null ? null : Number(tly), tlm: Number(tlm) || 0, tld: Number(tld) || 0, tlc: tlc || '', buy: Number(buy) || 0,
-    tey: tey == null ? null : Number(tey), tem: Number(tem) || 0, ted: Number(ted) || 0, src: src || '', srcb: srcb || '', ro: !!ro };
+    tey: tey == null ? null : Number(tey), tem: Number(tem) || 0, ted: Number(ted) || 0, src: src || '', srcb: srcb || '', ro: !!ro, tags: parseTags(tags) };
 }
 const normLinks = L => (Array.isArray(L) ? L : []).map(l => (typeof l === 'string' ? { url: l, name: '' } : { url: l.url || '', name: l.name || '' })).filter(l => l.url);
 
@@ -595,7 +595,7 @@ const mvHtml = () => '';
 function entryHtml(it, o) {
   const parked = isParked(it);
   return `<div class="row el${o.sub ? ' sub' : ''}${it.done ? ' done' : ''}${parked ? ' parked' : ''}${colCls(o.col)}" data-id="${it.id}"${it.lk ? ' data-lk="1"' : ''}${colVar(o.col)}>
-    <div class="body" data-act="${o.sub ? 'menu' : 'tap'}" data-hold><div class="t">${o.sub ? rowTitleHtml(it.title) : esc(it.title || '(üres)')}${o.tl ? '' : srcMark(it)}${!o.sub && it.olk ? ' <span class="lkm">🔒</span>' : ''}</div>${dueLine(it)}${o.sub || o.tl ? '' : expBtn(it, o.cc)}</div>
+    <div class="body" data-act="${o.sub ? 'menu' : 'tap'}" data-hold><div class="t">${o.sub ? rowTitleHtml(it.title) : esc(it.title || '(üres)')}${o.tl ? '' : srcMark(it)}${!o.sub && it.olk ? ' <span class="lkm">🔒</span>' : ''}</div>${o.tl || o.sorting ? '' : itemTagsHtml(it)}${dueLine(it)}${o.sub || o.tl ? '' : expBtn(it, o.cc)}</div>
     ${o.shop && o.sub && !o.sorting && !it.hidden ? `<button class="buyb${it.buy ? ' on' : ''}" data-act="${it.buy ? 'unbuy' : 'buy'}" title="${it.buy ? 'Megvan (vissza a helyére)' : 'Venni kell'}">${it.buy ? '☑' : '☐'}</button>` : ''}
     ${o.sorting && !it.done ? mvHtml(o, !parked) : ''}
   </div>`;
@@ -711,7 +711,7 @@ async function subsHtml(parent, sorting, col) {
   const { active, parked, done } = splitItems(kids);
   const o = { sorting, sub: true, col, shop };
   const rest = [...parked, ...done];
-  return `<div class="subs${colCls(col)}" data-parent="${parent.id}"${colVar(col)}>
+  return `<div class="subs${colCls(col)}" data-parent="${parent.id}"${colVar(col)}>${isTlPage(pp) ? itemTagsHtml(parent) : ''}
     <div class="list" data-list="rows" data-parent="${parent.id}">${await elsHtml(active, o)}</div>
     ${rest.length ? `<div class="list">${await elsHtml(rest, o)}</div>` : ''}
     <div class="addrow"><textarea rows="1" placeholder="Új sor…"></textarea>${addBtns('addrow', 'Új sor')}<button data-act="addnote" title="Jegyzet">📝</button><button data-act="addlink" title="Link">🔗</button><button data-act="addimg" title="Kép">🖼</button><button data-act="aifill" title="AI-feltöltés ide">🤖</button></div>
@@ -748,16 +748,18 @@ async function renderPage(sec, p) {
   sec.classList.toggle('pc', !!pc);
   sec.style.cssText = pc ? `--pc:${pc};--pcink:${inkFor(pc)}` : '';
   const rnd = p.cmode === 'rnd';
+  const tagOn = isTagPage(p), hits = tagOn && !sorting && tagSelOf(p.id).size ? await tagHitsHtml(p) : null;
+  const tagRow = tagOn ? `<div class="tltb">${tagBtnHtml(p, true)}</div>${hits ? tagBarHtml(p, await pageTags(p.id), hits.n) : ''}` : '';
   sec.innerHTML = `<div class="pht"><div class="ph"${pc ? ` style="border-bottom:3px solid ${pc}"` : ''}>
       <button class="upb" data-act="top" title="Az oldal tetejére">⬆</button>
       <span class="seg"><button data-act="cmode" data-m=""${rnd ? '' : ' class="on"'}>🎨 Oldal</button><button data-act="cmode" data-m="rnd"${rnd ? ' class="on"' : ''}>🎲 Véletlen</button></span>
       <span class="fill"></span>
       <span class="switch${sorting ? ' on' : ''}" data-act="sort">↕ Rendezés: ${sorting ? 'BE' : 'KI'}</span></div>
-    <div class="quick"><textarea rows="1" placeholder="Új bejegyzés…"></textarea><button data-act="quick" title="Bejegyzés">📄</button><button data-act="qnote" title="Jegyzet">📝</button><button data-act="qlink" title="Link">🔗</button><button data-act="qimg" title="Kép">🖼</button></div></div>
-    ${p.shop ? await shopBoxHtml(p, sorting) : ''}
+    <div class="quick"><textarea rows="1" placeholder="Új bejegyzés…"></textarea><button data-act="quick" title="Bejegyzés">📄</button><button data-act="qnote" title="Jegyzet">📝</button><button data-act="qlink" title="Link">🔗</button><button data-act="qimg" title="Kép">🖼</button></div>${tagRow}</div>
+    ${hits ? hits.html : `${p.shop ? await shopBoxHtml(p, sorting) : ''}
     <div class="list" data-list="items">${(await elsHtml(active, o)) || '<div class="empty">Még üres. Írj fent egy bejegyzést, vagy adj hozzá jegyzetet 📝, linket 🔗, képet 🖼.</div>'}</div>
     ${parked.length ? `<div class="sep">Kész ebben a körben (ismétlődő)</div><div class="list">${await elsHtml(parked, o)}</div>` : ''}
-    ${done.length ? `<div class="sep">Kész <button class="ghost" data-act="cleardone" style="font-size:12px;padding:2px 6px;color:var(--txt3)">🗑 készek törlése</button></div><div class="list">${await elsHtml(done, o)}</div>` : ''}`;
+    ${done.length ? `<div class="sep">Kész <button class="ghost" data-act="cleardone" style="font-size:12px;padding:2px 6px;color:var(--txt3)">🗑 készek törlése</button></div><div class="list">${await elsHtml(done, o)}</div>` : ''}`}`;
   sec.scrollTop = keepTop;
   sec.classList.toggle('scrolled', sec.scrollTop > 250);
   hydrateImgs(sec);
@@ -794,13 +796,12 @@ async function renderHome(sec) {
     const pt = await parentTitle(it);
     const c = await homeColor(it);
     html += `<div class="crow${c ? ' colored' : ''}" data-id="${it.id}" style="${c ? `border-color:${c};--bcol:${c};color:${c}` : ''}">
-        <div data-act="cdmode">${cdHtml(it, true)}</div>
+        <div data-act="open">${cdHtml(it, true)}</div>
         <div class="ct" data-act="open">${pt ? `<span class="pt2">${esc(pt)} ›</span> ` : ''}${esc(it.title || '(üres)')}</div>
         <div class="cm" data-act="open"><span>${esc(fmtDateTime(it.due))}</span>${p ? `<span class="chip">${esc(pageLabel(p))}</span>` : ''}${it.recur ? '<span class="chip">↻</span>' : ''}${parked ? '<span class="chip next">kész ebben a körben</span>' : ''}</div>
       </div>`;
   }
-  sec.innerHTML = `<div class="list" style="margin-top:6px">${html || '<div class="empty">Nincs időzített bejegyzés.<br>Egy bejegyzést hosszan nyomva, a menüben a ⏰ Időzítés résznél állíthatsz be időpontot.</div>'}</div>
-    ${items.length ? `<div class="cdmode">Nézet: <b>${CD_LABEL[S.cd_mode] || 'vegyes'}</b> – koppints a visszaszámlálóra a váltáshoz</div>` : ''}`;
+  sec.innerHTML = `<div class="list" style="margin-top:6px">${html || '<div class="empty">Nincs időzített bejegyzés.<br>Egy bejegyzést hosszan nyomva, a menüben a ⏰ Időzítés résznél állíthatsz be időpontot.</div>'}</div>`;
 }
 
 // ── oldalválasztó (felül középen, lenyíló rács) ───────────────────────────────
@@ -809,6 +810,27 @@ function renderPageBtn() {
   const t = allTabs()[curIdx] || allTabs()[0];
   $('pagebtn').innerHTML = `${esc(t.icon)} ${esc(t.name)}${t.plk ? ' 🔒' : ''} <span class="car">▾</span>`;
   $('pagebtn').style.cssText = pgStyle(t);
+  const cb = $('cdbtn');                                   // csak a ⏰ oldalon: miben mutassa a hátralévő időt
+  cb.style.display = curIdx === 0 ? '' : 'none';
+  cb.innerHTML = `${CD_LABEL[S.cd_mode] || CD_LABEL.mix} <span class="car">▾</span>`;
+}
+/** A visszaszámláló nézete (vegyes / másodperc / perc / óra / nap) – lenyíló lista a gomb alatt, mindegyiknél minta. */
+async function openCdMenu() {
+  closePageGrid();
+  const next = num(await qVal("SELECT due_at FROM items WHERE due_at > ? AND done = 0 AND kind = '' ORDER BY due_at LIMIT 1", [Date.now()]), 0) || Date.now() + 100000000;
+  const wrap = document.createElement('div');
+  wrap.className = 'pgwrap';
+  wrap.id = 'pgwrap';
+  wrap.innerHTML = `<div class="pgrid cdmenu" style="top:${$('pbar').getBoundingClientRect().bottom + 4}px">${CD_MODES.map(k => `<button class="pgi${k === S.cd_mode ? ' on' : ''}" data-cd="${k}"><b>${CD_LABEL[k]}</b><small>${esc(countdownText(next, k, Date.now()))}</small></button>`).join('')}</div>`;
+  wrap.onclick = async e => {
+    const b = e.target.closest('[data-cd]');
+    if (!b) { if (e.target === wrap) closePageGrid(); return; }
+    closePageGrid();
+    await setS({ cd_mode: b.dataset.cd });
+    await renderAll();
+  };
+  modalStack.push({ el: wrap, close: () => closePageGrid() });
+  document.body.appendChild(wrap);
 }
 function openPageGrid(onPick = null, title = '') {
   closePageGrid();
@@ -1299,6 +1321,7 @@ async function openMenu(id, { onClosed = null } = {}) {
     items.push(it.ro ? btn('ro', '✏', 'Szerkesztés engedélyezése', `le van zárva, hogy véletlenül se módosuljon${entry && !it.parent_id ? ' – az alatta lévő szövegekkel együtt oldja fel' : ''}`)
       : btn('ro', '🔏', 'Szerkesztés lezárása', 'csak olvasható lesz, a billentyűzet sem jön elő'));
   }
+  if (canTag(it, p)) items.push(btn('tags', '🏷', 'Címkék', it.tags.length ? it.tags.map(x => '#' + esc(x)).join(' ') : 'még nincs'));
   if (!tlTop) items.push(btn('ins', '⤵️', 'Beszúrás alá', 'új elem közvetlenül ez alá'));
   items.push(btn('move', '⇄', 'Áthelyezés', 'másik oldalra vagy bejegyzés alá'));
   if (!it.parent_id) {
@@ -1346,6 +1369,7 @@ async function openMenu(id, { onClosed = null } = {}) {
         }
         case 'aifill': after = () => openAiFill(it.page_id, it.id); expanded.add(it.id); await m.close(); break;
         case 'alpha': await sortRowsAlpha(it.id); expanded.add(it.id); toast('🔤 ABC sorrendbe téve'); await m.close(); break;
+        case 'tags': after = async () => { await editItemTags(it); await renderAll(); }; await m.close(); break;
         case 'tlcol': after = () => pickTlMark(it.id); await m.close(); break;
         case 'time': after = () => openTimer(it.id, { onClosed }); await m.close(); break;
         case 'note': after = () => openNoteEditor({ id: it.id }); await m.close(); break;
@@ -2165,13 +2189,6 @@ function bindPager() {
           if (it) { await toggleDone(it); await rerenderPageById(it.page_id); }
           break;
         }
-        case 'cdmode': {
-          const i = CD_MODES.indexOf(S.cd_mode);
-          await setS({ cd_mode: CD_MODES[(i + 1) % CD_MODES.length] });
-          toast(`Visszaszámláló: ${CD_LABEL[S.cd_mode]}`, 1200);
-          await renderAll();
-          break;
-        }
         case 'sort':
           if (sortMode.has(pid)) sortMode.delete(pid); else sortMode.add(pid);
           updateSnap();
@@ -2261,7 +2278,7 @@ function bindPager() {
 
 // ── 🔍 keresés ────────────────────────────────────────────────────────────────
 /** Kisbetűs, ékezet nélküli alak – karakterenként, hogy a találat helye visszakereshető legyen. */
-const normCh = ch => { const n = ch.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); return n.length === 1 ? n : ch; };
+const normCh = ch => { if ('-–_'.includes(ch)) return ' '; const n = ch.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); return n.length === 1 ? n : ch; };
 function prepText(text) {
   const chars = [...text];
   const nch = chars.map(normCh);
@@ -2294,12 +2311,17 @@ async function openSearch() {
     if (it.parent_id && (!par || par.hidden || it.hidden)) continue;
     if (it.hidden && !isEntry(it)) continue;
     const parts = [];
-    if (isEntry(it)) parts.push(it.title);
+    // címkés oldalon (lexikon, történelem) alapból a névben és a címkékben keres; az AI-s szövegekben csak külön kérésre
+    const art = isTagPage(p) && !it.hidden, tg = art ? it.tags.map(x => '#' + x) : [];
+    const deep = art && isTlPage(p) && it.parent_id && it.ro;
+    const cut = art && it.parent_id && !deep && it.src ? it.title.indexOf(' – ') : -1;
+    if (isEntry(it)) parts.push(it.title, ...tg);
     if (!it.hidden && it.kind === 'note') parts.push(it.note);
     if (!it.hidden && it.kind === 'link') for (const l of it.links) parts.push(l.name, l.url);
     const text = parts.filter(Boolean).join('  ·  ');
     if (!text.trim()) continue;
-    idx.push({ it, p, par, d: prepText(text), order: [pIdx.get(p.id), par ? par.sort : it.sort, par ? it.sort : -1] });
+    const full = prepText(text);
+    idx.push({ it, p, par, d: deep ? null : cut > 0 ? prepText([it.title.slice(0, cut), ...tg].join('  ·  ')) : full, dd: full, order: [pIdx.get(p.id), par ? par.sort : it.sort, par ? it.sort : -1] });
   }
   // mappás oldalak: a fájlnevekben és a címkékben is keres
   const frows = (await q('SELECT id, page_id, rel, tags, gone FROM files')).sort((a, b) => coll(a[2], b[2]));
@@ -2312,6 +2334,7 @@ async function openSearch() {
   idx.sort((a, b) => a.order[0] - b.order[0] || a.order[1] - b.order[1] || a.order[2] - b.order[2]);
 
   const m = modal('🔍 Keresés', `<input data-f="q" placeholder="Keresés (legalább 3 betű)…" enterkeyhint="search" autocomplete="off">
+    ${pages.some(isTagPage) ? '<div class="hrow" style="margin-top:8px"><button data-deep></button></div>' : ''}
     <div class="sres" data-res><p class="hint">Írj legalább 3 karaktert. Az ékezet és a kis-/nagybetű nem számít.${SEC.isUnlocked() ? '' : ' A zárt tartalomban csak feloldás után keres.'}</p></div>`, { full: true });
   const inp = mq(m, '[data-f=q]');
   const res = mq(m, '[data-res]');
@@ -2324,16 +2347,22 @@ async function openSearch() {
     if ([...qs].length < 3) { res.innerHTML = '<p class="hint">Írj legalább 3 karaktert.</p>'; found = []; return; }
     const qn = [...qs].map(normCh).join('');
     found = [];
+    const deep = S.sr_deep === '1';
     for (const x of idx) {
-      const k = x.d.norm.indexOf(qn);
-      if (k >= 0) found.push({ x, k });
+      const d = deep && x.dd ? x.dd : x.d;
+      const k = d ? d.norm.indexOf(qn) : -1;
+      if (k >= 0) found.push({ x, k, d });
     }
     const shown = found.slice(0, 100);
     res.innerHTML = `<p class="hint">${found.length ? `${found.length} találat${found.length > shown.length ? ` (az első ${shown.length})` : ''}` : 'Nincs találat.'}</p>` +
-      shown.map(({ x, k }, i) => `<button class="sr" data-i="${i}"><span class="sri">${icon(x)}</span><span class="srb">
-        <span class="srt">${snippet(x.d, k, qn.length)}</span>
+      shown.map(({ x, k, d }, i) => `<button class="sr" data-i="${i}"><span class="sri">${icon(x)}</span><span class="srb">
+        <span class="srt">${snippet(d, k, qn.length)}</span>
         <small>${whereOf(x)}</small></span></button>`).join('');
   };
+  const db = m.el.querySelector('[data-deep]');
+  const deepTxt = () => { if (db) { db.textContent = `${S.sr_deep === '1' ? '☑' : '☐'} A szócikkek szövegében is`; db.classList.toggle('pri', S.sr_deep === '1'); } };
+  deepTxt();
+  if (db) db.onclick = async () => { await setS({ sr_deep: S.sr_deep === '1' ? '0' : '1' }); deepTxt(); draw(); };
   let tmr = null;
   inp.addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(draw, 120); });
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
@@ -2357,6 +2386,7 @@ async function openSearch() {
   });
   setTimeout(() => inp.focus(), 150);
 }
+$('cdbtn').onclick = () => { if (dbOpen) openCdMenu(); };
 $('btn-search').onclick = () => { if (dbOpen) openSearch(); };
 $('btn-theme').onclick = async () => {
   if (!dbOpen) return;
@@ -2465,6 +2495,12 @@ async function ensureFolderTables() {
   }
   // a már AI-val vagy könyvből töltött (történelmi) idővonalon a jelölés induláskor ki van kapcsolva
   if (newTlk) await exec("UPDATE pages SET tlk = 0 WHERE ptype = 'tl' AND id IN (SELECT page_id FROM items WHERE src != '')");
+  // v5.2: címkék a szócikkeken – oldalanként kapcsolható; induláskor ott van bekapcsolva, ahol AI-s vagy könyvből való szócikk van
+  if (!haveI.includes('tags')) await exec('ALTER TABLE items ADD COLUMN tags TEXT');
+  if (!haveP2.includes('tagp')) {
+    await exec('ALTER TABLE pages ADD COLUMN tagp INTEGER DEFAULT 0');
+    await exec("UPDATE pages SET tagp = 1 WHERE IFNULL(ptype, '') IN ('', 'tl') AND id IN (SELECT page_id FROM items WHERE src != '')");
+  }
   // v3.0: kivett fájlok (gone = 1: nincs a telefonon, de a neve, címkéi, bélyegképe megmarad)
   const haveF = (await q('PRAGMA table_info(files)')).map(r => r[1]);
   if (!haveF.includes('gone')) await exec('ALTER TABLE files ADD COLUMN gone INTEGER DEFAULT 0');
@@ -3072,19 +3108,21 @@ async function allTags() {
 }
 /** Egyszavas címkék: szóközzel, vesszővel elválasztva több címke lesz belőle; csak betű, szám, - és _ marad. */
 const cleanTags = s => String(s || '').split(/[\s,;]+/).map(x => x.replace(/^#+/, '').replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 40)).filter(Boolean);
-function editTags(f) {
-  return new Promise(async resolve => {
-    const all = await allTags();
-    const on = new Set(f.tags.map(x => x.toLowerCase()));
-    for (const x of f.tags) if (!all.some(a => a.toLowerCase() === x.toLowerCase())) all.push(x);
-    const m = modal('🏷 Címkék', `<p class="hint" style="margin-top:0">${esc(f.name)}</p>
+const editTags = async f => tagDialog(f.name, f.tags, await allTags(), tags => run('UPDATE files SET tags = ? WHERE id = ?', [JSON.stringify(tags), f.id]));
+/** Szócikk címkéi: az oldalon már használt címkék közül, vagy új. */
+const editItemTags = async it => tagDialog((it.title || '').split('\n')[0].split(' – ')[0], it.tags, [...(await pageTags(it.page_id)).values()].map(x => x.name).sort(coll), tags => setItemTags(it.id, tags));
+function tagDialog(name, cur, all, save) {
+  return new Promise(resolve => {
+    const on = new Set(cur.map(x => x.toLowerCase()));
+    for (const x of cur) if (!all.some(a => a.toLowerCase() === x.toLowerCase())) all.push(x);
+    const m = modal('🏷 Címkék', `<p class="hint" style="margin-top:0">${esc(name)}</p>
       <div class="tagpick" data-tp></div>
       <div class="hrow" style="margin-top:12px"><input data-f="nt" placeholder="Új címke…" enterkeyhint="done" style="flex:1;min-width:0"><button data-act="nt">➕ Hozzáad</button></div>
       <p class="hint">Egy címke egy szó. Ha többet írsz be szóközzel vagy vesszővel elválasztva, mindegyik külön címke lesz. Koppints egy címkére a be- vagy kikapcsoláshoz. Mentés: a zöld ✓.</p>`, {
       ok: true,
       onClose: async () => {
         const tags = all.filter(x => on.has(x.toLowerCase()));
-        try { await run('UPDATE files SET tags = ? WHERE id = ?', [JSON.stringify(tags), f.id]); } catch (e) { toast('❌ ' + errText(e)); }
+        try { await save(tags); } catch (e) { toast('❌ ' + errText(e)); }
         resolve(tags);
       },
     });
@@ -3518,8 +3556,9 @@ async function renderTlPage(sec, p) {
       <span class="fill"></span><span class="tln">${items.length} db</span></div>
     <div class="quick tlq"><button class="tlchip${tlEnd(qd) ? ' rng' : ''}" data-act="tlqdate" title="Az új esemény dátuma">${tlEnd(qd) ? `${esc(fmtTl(qd, true))}<br>– ${esc(fmtTl(tlEnd(qd), true))}` : `📅 ${esc(fmtTl(qd, true))}`}</button><textarea rows="1" placeholder="Új esemény…"></textarea><button data-act="tladd" title="Hozzáadás">➕</button></div>
     <div class="tltb"><button data-act="tlstart">⤒ Eleje</button><button data-act="tlend">⤓ Vége</button><button data-act="tljump" title="Ugrás dátumra">📅 Ugrás</button><button data-act="aifill" title="AI-feltöltés, könyvoldal, képek">🤖</button><button data-act="tlfilt" title="Szűrés névre, eseményre, évre"${tlFilter.has(p.id) ? ' class="on"' : ''}>🔍</button>
+      ${isTagPage(p) ? tagBtnHtml(p) : ''}
       <button class="tlo" data-act="tlo" title="Koppintásra megfordul">${asc ? '↑ Régi felül' : '↓ Régi alul'}</button></div>
-    ${tlFilter.has(p.id) ? `<div class="tlfl"><input type="text" data-tlf value="${esc(tlFilter.get(p.id))}" placeholder="🔍 Név, esemény vagy év…" enterkeyhint="search" autocapitalize="off" spellcheck="false"><span class="tlfn"></span><button data-act="tlfiltx" title="Szűrő kikapcsolása">✕</button></div>` : ''}</div>
+    ${tlFilter.has(p.id) ? `<div class="tlfl"><input type="text" data-tlf value="${esc(tlFilter.get(p.id))}" placeholder="🔍 Név, esemény vagy év…" enterkeyhint="search" autocapitalize="off" spellcheck="false"><span class="tlfn"></span><button data-act="tlfiltx" title="Szűrő kikapcsolása">✕</button></div>` : ''}${isTagPage(p) && tagSelOf(p.id).size ? tagBarHtml(p, await pageTags(p.id)) : ''}</div>
     <div class="tlwrap"><div class="tlscrub"><div class="tlline"></div><div class="tlticks"></div><div class="tlthumb"></div><div class="tlbub"></div></div>
       <div class="tlbody">${body || '<div class="empty">Még üres. Fent állítsd be a dátumot (📅), írd be az esemény nevét, és ➕. Bővebb leírást a bejegyzés menüjében (➕ Hozzáadás a bejegyzésbe) tehetsz alá jegyzetként.</div>'}</div></div>`;
   hydrateImgs(sec);
@@ -3551,11 +3590,13 @@ async function renderTlPage(sec, p) {
 /** 🔍 Szűrő: az idővonalon csak a találatok látszanak (név, esemény vagy év; ékezet nélkül is). Gépelés közben azonnal frissül. */
 function applyTlFilter(sec, p, items, z) {
   const words = sugNorm(tlFilter.get(p.id) || '').split(/\s+/).filter(Boolean);
+  const sel = isTagPage(p) ? tagSelOf(p.id) : new Set();
   const hit = new Set(items.filter(i => {
-    const k = sugNorm(`${tlTitle(i)} ${i.hidden ? '' : i.title} ${fmtTlR(i)} ${fmtTlR(i, true)}`);
+    if (sel.size && (i.hidden || !tagHit(i, sel))) return false;
+    const k = sugNorm(`${tlTitle(i)} ${i.hidden ? '' : i.title} ${fmtTlR(i)} ${fmtTlR(i, true)} ${isTagPage(p) && !i.hidden ? i.tags.join(' ') : ''}`);
     return words.every(w => k.includes(w));
   }).map(i => String(i.id)));
-  const on = words.length > 0;
+  const on = words.length > 0 || sel.size > 0;
   sec.querySelectorAll('.tlblk,.tlc[data-tid]').forEach(e => e.classList.toggle('tlhid', on && !hit.has(e.dataset.tid)));
   sec.querySelectorAll('.tlc.tlempty,.tlc.tlgap').forEach(e => e.classList.toggle('tlhid', on));
   sec.querySelectorAll('.tlbox').forEach(b => {
@@ -3564,13 +3605,15 @@ function applyTlFilter(sec, p, items, z) {
     b.querySelector('.cnt').textContent = `${n} esemény`;
   });
   const c = sec.querySelector('.tlfn');
-  if (c) c.textContent = on ? `${hit.size} találat` : '';
+  if (c) c.textContent = words.length ? `${hit.size} találat` : '';
+  const c2 = sec.querySelector('.tgn');
+  if (c2) c2.textContent = `${hit.size} találat`;
   tlSetupScrub(sec, on ? items.filter(i => hit.has(String(i.id))) : items, z);
 }
 function bindTlFilter(sec, p, items, z) {
   const inp = sec.querySelector('[data-tlf]');
+  if ((inp && inp.value) || (isTagPage(p) && tagSelOf(p.id).size)) applyTlFilter(sec, p, items, z);
   if (!inp) return;
-  if (inp.value) applyTlFilter(sec, p, items, z);
   inp.addEventListener('input', () => { tlFilter.set(p.id, inp.value); applyTlFilter(sec, p, items, z); });
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); });
 }
@@ -4168,13 +4211,13 @@ const aiModel = prov => String(S['ai_m_' + prov] || AI_PROV[prov].def).trim();
 // 🧪 próba: t_w_* = írók, t_s_sum = összesítő
 const AI_TEST_DEF = { t_s_sum: 'claude-opus-5-6', t_w_anthropic: 'claude-haiku-5-5', t_w_openai: 'gpt-6-luna', t_w_gemini: 'gemini-3.5-flash-lite' };
 const aiKeyProv = key => { const k = key.replace(/^t_[sw]_/, ''); return AI_PROV[k] ? k : 'anthropic'; };
-const aiModelOf = key => (AI_TEST_DEF[key] ? String(S['ai_' + key] || AI_TEST_DEF[key]) : key === 'sum' ? String(S.ai_sum || 'claude-opus-5-6') : key === 'ocr' ? String(S.ai_ocr || 'claude-sonnet-5-6') : aiModel(key));
+const aiModelOf = key => (AI_TEST_DEF[key] ? String(S['ai_' + key] || AI_TEST_DEF[key]) : key === 'sum' ? String(S.ai_sum || 'claude-opus-5-6') : key === 'ocr' ? String(S.ai_ocr || 'claude-sonnet-5-6') : key === 'tag' ? String(S.ai_tag || 'claude-sonnet-5-6') : aiModel(key));
 /** Melyik szolgáltatóé a modell? (Egyéni névnél a neve alapján.) */
 function aiProvOf(model) {
   const id = String(model || '').toLowerCase().replace(/^models\//, '');
   return AI_ORDER.find(p => AI_PROV[p].models.some(x => x[0] === id)) || (/^(gpt|chatgpt|o\d)/.test(id) ? 'openai' : /^(gemini|gemma)/.test(id) ? 'gemini' : 'anthropic');
 }
-const aiIsSum = key => key === 'sum' || key === 't_s_sum';
+const aiIsSum = key => key === 'sum' || key === 't_s_sum' || key === 'tag';          // bármelyik szolgáltató modellje lehet
 function aiModelSelect(key) {
   const sum = aiIsSum(key), list = sum ? AI_ORDER.reduce((a, p) => a.concat(AI_PROV[p].models), []) : AI_PROV[aiKeyProv(key)].models;
   const cur = aiModelOf(key);
@@ -4494,7 +4537,8 @@ async function aiTarget(pid, parent) {
   const ex = (await q(`SELECT i.id, i.title, i.src, i.srcb, (SELECT COUNT(*) FROM items k WHERE k.parent_id = i.id AND k.kind = 'img'), (SELECT COUNT(*) FROM items k WHERE k.parent_id = i.id AND k.kind = 'note') FROM items i WHERE ${cond} AND i.kind = '' AND i.lk = 0`, [tl ? pid : parent]))
     .map(r => ({ id: r[0], title: String(r[1] || ''), cim: String(r[1] || '').split('\n')[0].split(' – ')[0].trim(), src: r[2] || '', srcb: r[3] || '', img: Number(r[4]) || 0, note: Number(r[5]) || 0 })).filter(x => x.cim);
   // a csak könyvből meglévőket az AI-feltöltés kiegészítheti, ezért azok nincsenek a kizárt címszavak között
-  return { pid, parent: tl ? null : parent, tl, label, ex, existing: ex.filter(x => x.src !== 'b').map(x => x.cim), bookOnly: ex.filter(x => x.src === 'b').map(x => x.cim) };
+  const tagp = isTagPage(p);
+  return { pid, parent: tl ? null : parent, tl, tagp, known: tagp ? await pageTags(pid) : null, notag: tagp ? await tagPending(pid) : 0, label, ex, existing: ex.filter(x => x.src !== 'b').map(x => x.cim), bookOnly: ex.filter(x => x.src === 'b').map(x => x.cim) };
 }
 /** A meglévő elem adatai ugyanolyan mezőkkel, ahogy az MI-k adják (összefésüléshez és az „előtte” nézethez). */
 async function aiOldData(e, tl) {
@@ -4579,7 +4623,7 @@ function aiPromptData(st) {
     `Címszavak:\n${st.list.map((x, i) => `${i + 1}. ${x.cim}`).join('\n')}\n\n${aiKnown(st)}` +
     (st.old && st.old.length ? `Nyomtatott könyvből már megvan (megbízható forrás – minden hasznos adata maradjon benne):\n${JSON.stringify({ items: st.old })}\n\n` : '') +
     `${aiFieldsText(st)}\n` +
-    (aiSolo(st) ? '"elteres": ami bizonytalan, vagy amiben a források eltérnek, röviden ([] ha nincs ilyen). Mielőtt válaszolsz, ellenőrizd még egyszer a dátumokat, neveket és számokat.\n' : '') +
+    (aiSolo(st) ? aiTagLine(st) + '"elteres": ami bizonytalan, vagy amiben a források eltérnek, röviden ([] ha nincs ilyen). Mielőtt válaszolsz, ellenőrizd még egyszer a dátumokat, neveket és számokat.\n' : '') +
     `Formátum: {"items":[{ ...a fenti mezők... }]}`;
 }
 function aiPromptSum(st) {
@@ -4591,7 +4635,7 @@ function aiPromptSum(st) {
     `2) Ahol a tények eltérnek (dátum, hely, szám, név), döntsd el, melyik a helyes${st.web ? ' – ha bizonytalan vagy, nézz utána a weben (pl. Wikipédia)' : ''}. Az eltérést írd röviden az "elteres" listába: mit mondtak az egyes MI-k, és mi lett a végleges, miért.\n` +
     '3) Hibás vagy kitalált állítás ne kerüljön bele. Ami sehogy sem biztos, azt hagyd el, és írd az "elteres" listába.\n' +
     '4) Ha egy címszóról egyik MI sem írt (vagy hibásan), írd meg te.\n\n' +
-    `${aiFieldsText(st)}\n"elteres": a 2–3. pont szerinti megjegyzések listája (ha nincs eltérés: []).\n` +
+    `${aiFieldsText(st)}\n${aiTagLine(st)}"elteres": a 2–3. pont szerinti megjegyzések listája (ha nincs eltérés: []).\n` +
     'Formátum: {"items":[{ ...a fenti mezők..., "elteres":[] }]}';
 }
 /** Könyvoldal(ak) kiolvasása fényképről: csak az, ami a képen olvasható. */
@@ -4620,11 +4664,11 @@ function aiPromptMerge(st, pairs) {
     `### Meglévő szöveg\n${JSON.stringify({ items: pairs.map(x => x.old) })}\n\n### Könyv: ${st.parts[0].book}\n${JSON.stringify({ items: pairs.map(x => x.x) })}\n\nA feladatod:\n` +
     '1) Minden címszóhoz EGYETLEN, összefésült változatot írj: minden hasznos és helyes adat maradjon benne mindkettőből, ismétlés nélkül, egységes, jól olvasható magyar stílusban.\n' +
     `2) Ahol a tények eltérnek, döntsd el, melyik a helyes${st.web ? ' – ha bizonytalan vagy, nézz utána a weben' : ''}, és az eltérést írd röviden az "elteres" listába (mit mond a meglévő, mit a könyv, mi lett a végleges). Vedd figyelembe, hogy egy régebbi könyv adata elavult lehet.\n` +
-    `3) A "cim" pontosan a meglévő szöveg címszava legyen.\n\n${aiFieldsText(st)}\nA szöveg lehet hosszabb is a megadottnál, ha különben hasznos adat maradna ki.\n"elteres": lista ([] ha nincs).\nFormátum: {"items":[{ ...a fenti mezők..., "elteres":[] }]}`;
+    `3) A "cim" pontosan a meglévő szöveg címszava legyen.\n\n${aiFieldsText(st)}\nA szöveg lehet hosszabb is a megadottnál, ha különben hasznos adat maradna ki.\n${aiTagLine(st)}"elteres": lista ([] ha nincs).\nFormátum: {"items":[{ ...a fenti mezők..., "elteres":[] }]}`;
 }
 /** Kézi mód: egyetlen kérés, amit a Claude (vagy más MI) csevegőablakába lehet bemásolni – a válasz JSON-ja beilleszthető. */
 function aiPromptManual(st) {
-  return `${AI_SYS}\n\nFeladat: készíts ${st.n} szócikket.\n${aiWhere(st)}\nA kérésem: ${st.req || '(ide írd, mit szeretnél)'}${aiExisting(st)}\n\n${aiFieldsText(st)}\n` +
+  return `${AI_SYS}\n\nFeladat: készíts ${st.n} szócikket.\n${aiWhere(st)}\nA kérésem: ${st.req || '(ide írd, mit szeretnél)'}${aiExisting(st)}\n\n${aiFieldsText(st)}\n${aiTagLine(st)}` +
     `Ha bizonytalan vagy, nézz utána. A válaszod csak a JSON legyen: {"items":[{ ...a fenti mezők... }]}`;
 }
 
@@ -4684,7 +4728,7 @@ async function openAiFill(pid, parent) {
     const on = prompts.filter(x => x.on).length;
     return `
     <p class="hint" style="margin-top:0">Ide kerül: <b>${esc(target.label)}</b>${target.tl ? ' (idővonal)' : ''}</p>
-    <div class="hrow"><button data-act="aibook">📷 Könyvoldal beolvasása</button><button data-act="aiwords">📝 Saját szólista</button>${noImg ? `<button data-act="aiwiki">🖼 Képek a meglévőkhöz (${noImg})</button>` : ''}${noNote ? `<button data-act="aidet">📖 Részletes leírás pótlása (${noNote})</button>` : ''}${target.tl ? '<button data-act="aitest">🧪 Próba</button>' : ''}</div>
+    <div class="hrow"><button data-act="aibook">📷 Könyvoldal beolvasása</button><button data-act="aiwords">📝 Saját szólista</button>${noImg ? `<button data-act="aiwiki">🖼 Képek a meglévőkhöz (${noImg})</button>` : ''}${noNote ? `<button data-act="aidet">📖 Részletes leírás pótlása (${noNote})</button>` : ''}${target.notag ? `<button data-act="aitags">🏷 Címkék pótlása (${target.notag})</button>` : ''}${target.tl ? '<button data-act="aitest">🧪 Próba</button>' : ''}</div>
     ${prompts.length ? `<div class="fld"><label>Kéréseim – ami be van pipálva, azt mind elkészíti</label><div class="aiprl">${prompts.map(x => `<div class="aipr${x.on ? ' on' : ''}"><button data-aipt="${x.id}">${x.on ? '☑' : '☐'}</button><div class="aiprt" data-aipt="${x.id}">${esc(x.txt)}</div><button data-aipe="${x.id}" title="Átírás">✏</button><button data-aipd="${x.id}" title="Törlés">🗑</button></div>`).join('')}</div></div>` : ''}
     <div class="fld"><label>Új kérés</label><textarea data-f="req" rows="2" placeholder="${target.tl ? 'pl. Híres tudósok a 19–20. századból, vegyesen' : 'pl. Gyakori orvosi és jogi idegen szavak'}"></textarea>
       <div class="hrow"><button data-act="aiadd">➕ Felvétel a listára</button></div></div>
@@ -4723,6 +4767,7 @@ async function openAiFill(pid, parent) {
     if (b.dataset.act === 'aiwords') { await m.close(); return openWordList(target); }
     if (b.dataset.act === 'aibook') { await m.close(); return openAiBook(target); }
     if (b.dataset.act === 'aidet') { await m.close(); return openDetailFill(target); }
+    if (b.dataset.act === 'aitags') { await m.close(); return openTagFill(pageById(target.pid)); }
     if (b.dataset.act === 'aitest') { await m.close(); return openAiTest(); }
     if (b.dataset.act === 'aiwiki') { await m.close(); return openWikiFill(target); }
     if (b.dataset.ain) await setS({ ai_n: String(Math.max(1, Math.min(30, num(S.ai_n, 15) + Number(b.dataset.ain)))) });
@@ -4956,7 +5001,7 @@ async function aiReview(st) {
     mq(m, '[data-airl]').innerHTML = items.map((i, k) => `<div class="air${i.warn.length ? ' aiwarn' : ''}${i.dup ? ' dup' : ''}${i.on ? ' on' : ''}" data-k="${k}">
       <button class="aichk" data-aic="${k}">${i.on ? '☑' : '☐'}</button>
       <div class="airb" data-aio="${k}"><div class="airt">${i.warn.length ? '⚠ ' : ''}<b>${esc(titleOf(i.x))}</b>${st.tl ? ` <small>${esc(dateTxt(i.x._det && i.old ? i.old : i.x) || '❓ nincs dátum')}</small>` : ''}${i.dup ? ' <small>· már szerepel</small>' : ''}${i.upd ? ` <small class="aiupd">${i.x._det ? '＋ részletes leírás' : `⟳ kiegészítés (${st.book ? '+📖' : '+🌐'})`}</small>` : ''}</div>
-        <div class="airs">${esc(st.tl ? (i.x._det && i.old ? i.old.rovid : i.x.rovid) || '' : i.x.magyarazat || '')}</div>
+        <div class="airs">${esc(st.tl ? (i.x._det && i.old ? i.old.rovid : i.x.rovid) || '' : i.x.magyarazat || '')}</div>${st.target.tagp ? tagsHtml(tagList(i.x.cimkek, st.target.known || undefined, i.x.cim)) : ''}
         <div class="aird">${i.old && !i.x._det ? `<details class="aiold"><summary>Előtte (a mostani szöveg)</summary>${st.tl ? `<p><b>${esc(dateTxt(i.old))}</b></p><p>${esc(i.old.rovid)}</p>` : ''}<p>${esc(i.old.reszletes || i.old.magyarazat || '')}</p></details><b class="aiafter">Utána:</b>` : ''}${st.tl && i.x.reszletes ? `<div class="airl">${esc(i.x.reszletes).replace(/\n/g, '<br>')}</div>` : ''}
           ${i.warn.length ? `<div class="airw"><b>⚠ Eltérések, bizonytalanságok:</b><ul>${i.warn.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>` : ''}</div></div>
       ${i.kep ? `<button class="aikep${i.kepOn ? ' on' : ''}" data-aik="${k}" title="${esc(i.kep.lic)}"><img src="${esc(i.kep.thumb)}" alt="" referrerpolicy="no-referrer"><span>${i.kepOn ? '☑' : '☐'} kép</span></button>` : ''}</div>`).join('');
@@ -5036,6 +5081,7 @@ async function aiImport(st, sel) {
     await run('UPDATE items SET src = ?, srcb = ?, ro = 1 WHERE id = ?', [src, refs.join('; '), id]);
   };
   const lockKids = ids => batch(ids.map(id => ({ sql: 'UPDATE items SET ro = 1 WHERE id = ?', params: [id] })));
+  const known = isTagPage(p) ? await pageTags(pid) : null;
   let bad = 0, first = null;
   if (st.tl) {
     for (const { x: x0, upd, kep, kepOn } of sel) {
@@ -5063,6 +5109,7 @@ async function aiImport(st, sel) {
       if (a) await setTl(id, e && tlCmp(e, a) >= 0 ? { ...a, tey: e.tly, tem: e.tlm, ted: e.tld } : a);
       // dátum nélkül marad („📅 nincs dátum – koppints”), nem kap mai dátumot
       await mark(id, x, upd);
+      if (known && !x._det) await addAiTags(id, x.cimkek, known, x.cim);
       if (kep && kepOn) { try { await wikiAttach(pid, id, rowId, kep); } catch (er) { bad++; console.warn('kép', er); } }
     }
   } else {
@@ -5072,6 +5119,7 @@ async function aiImport(st, sel) {
       if (upd) { const it = await getItem(upd.id); it.title = text(x); await saveItem(it); id = it.id; }
       else [id] = await addEls(pid, parent, [{ kind: '', title: text(x) }], 'end');
       await mark(id, x, upd);
+      if (known) await addAiTags(id, x.cimkek, known, x.cim);
       if (first == null) first = id;
     }
     await sortRowsAlpha(parent);                  // lexikon: minden sor ábécérendben (a jegyzetek, linkek, képek a helyükön)
@@ -5751,6 +5799,199 @@ function aiSettingsBind(m) {
     } catch (er) { toast('❌ ' + errText(er), 4000); }
   });
 }
+// ── 🏷 címkék a szócikkeken (v5.2): azokon az oldalakon, ahol be van kapcsolva (pages.tagp) ─────────────────
+// A kapcsoló az oldal belső azonosítójához tartozik, ezért átnevezés után is megmarad.
+// items.tags: NULL = még nem volt címkézve, '[]' = volt, de nincs címkéje, '["Nobel-díj", …]'
+const TAG_AI_MAX = 5;
+const isTagPage = p => !!p && !!p.tagp && !isDirPage(p) && !isGymPage(p);
+/** Összevetéshez: „Nobel-díj” = „nobel díj” = „nobeldíj”. */
+const tagFold = t => sugNorm(t).replace(/[^\p{L}\p{N}]/gu, '');
+const tagSel = new Map();                       // oldal → kiválasztott címkék (tagFold), az app újraindításáig
+const tagSelOf = pid => tagSel.get(pid) || new Set();
+const tagHit = (it, sel) => { const f = new Set((it.tags || []).map(tagFold)); return [...sel].every(k => f.has(k)); };
+/** Egy elem kaphat-e címkét: idővonalon a fő elemek, jegyzetoldalon a bejegyzések és a sorok (zárt elem nem). */
+const canTag = (it, p) => isTagPage(p) && isEntry(it) && !it.lk && !(isTlPage(p) && it.parent_id);
+/** Az oldal címkéi: Map(tagFold → {name, n}). */
+async function pageTags(pid) {
+  const m = new Map();
+  for (const [t] of await q("SELECT tags FROM items WHERE page_id = ? AND lk = 0 AND tags IS NOT NULL AND tags <> '[]'", [pid])) {
+    for (const x of parseTags(t)) { const k = tagFold(x), c = m.get(k) || { name: x, n: 0 }; c.n++; m.set(k, c); }
+  }
+  return m;
+}
+const setItemTags = (id, l) => run('UPDATE items SET tags = ? WHERE id = ?', [JSON.stringify(l), id]);
+/** Ugyanannak a szónak egy ragozott / képzett alakja? („fizikai” ~ „fizika”, „Nobel-díjas” ~ „Nobel-díj”, „csillagok” ~ „csillag”) */
+const TAG_SUF = /^(?:i|s|k|t|as|es|os|ak|ek|ok|at|et|ot|ban|ben|bol|rol|ra|re|val|vel|nak|nek|hoz|hez|ert)$/;
+const tagKin = (a, b) => { const [x, y] = a.length < b.length ? [a, b] : [b, a]; return x.length >= 4 && y.startsWith(x) && TAG_SUF.test(y.slice(x.length)); };
+/** Az AI címkéi → tiszta lista: egy-egy szó, a már használt alakkal, ismétlés és a címszóban szereplő nevek nélkül. */
+function tagList(v, known = new Map(), cim = '') {
+  const out = new Map();
+  const names = new Set([tagFold(cim), ...String(cim).split(/[\s,]+/).filter(w => /^\p{Lu}/u.test(w)).map(tagFold)]);
+  for (const x of Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[,;\n]+/) : []) {
+    const raw = String(x == null ? '' : x).trim().replace(/^#+/, '').trim();
+    const t = raw.replace(/^nobel\s+/i, 'Nobel-').replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/^-+|-+$/g, '').slice(0, 40);
+    let k = tagFold(t);
+    if (!k || names.has(k) || (/\s/.test(t) && !known.has(k))) continue;       // többszavas címke nem kell
+    if (!known.has(k)) k = [...known.keys(), ...out.keys()].find(y => tagKin(k, y)) || k;
+    if (!out.has(k)) out.set(k, (known.get(k) || { name: t }).name);
+  }
+  return [...out.values()].slice(0, TAG_AI_MAX);
+}
+/** AI-címkék felvétele: a meglévőket (a sajátjaidat is) sosem veszi le, összesen legfeljebb 5-ig tölti fel. */
+async function addAiTags(id, v, known, cim) {
+  if (v == null) return [];
+  const cur = parseTags(await qVal('SELECT tags FROM items WHERE id = ?', [id])), have = new Set(cur.map(tagFold));
+  const add = tagList(v, known, cim).filter(t => !have.has(tagFold(t))).slice(0, Math.max(0, TAG_AI_MAX - cur.length));
+  const all = [...cur, ...add];
+  await setItemTags(id, all);
+  for (const t of add) { const k = tagFold(t), c = known.get(k) || { name: t, n: 0 }; c.n++; known.set(k, c); }
+  return all;
+}
+const itemTagsHtml = it => (it.tags && it.tags.length && !it.hidden && canTag(it, pageById(it.page_id))
+  ? `<div class="ftags itt">${it.tags.map(x => `<button class="ftag" data-tga="only" data-tag="${esc(tagFold(x))}">#${esc(x)}</button>`).join('')}</div>` : '');
+/** A kiválasztott címkék sora az oldal fent maradó részében. */
+function tagBarHtml(p, map, n = null) {
+  const sel = tagSelOf(p.id);
+  if (!sel.size) return '';
+  return `<div class="tgbar">${[...sel].map(k => `<button class="ftchip on" data-tga="off" data-tag="${esc(k)}">#${esc((map.get(k) || { name: k }).name)} ✕</button>`).join('')}<span class="tgn">${n == null ? '' : `${n} találat`}</span><button class="ftclr" data-tga="clear">✕ Mind</button></div>`;
+}
+const tagBtnHtml = (p, long) => `<button data-tga="open" title="Szűrés címkére"${tagSelOf(p.id).size ? ' class="on"' : ''}>🏷${long ? ' Címkék ▾' : ''}</button>`;
+/** Jegyzetoldalon a szűrt nézet: a találatok egymás alatt, fölöttük, melyik bejegyzésből valók. */
+async function tagHitsHtml(p) {
+  const sel = tagSelOf(p.id);
+  const rows = (await openAll(await q(`SELECT ${ICOLS} FROM items WHERE page_id = ? AND kind = '' AND lk = 0 AND tags IS NOT NULL ORDER BY sort, id`, [p.id]))).filter(it => tagHit(it, sel));
+  const by = new Map();
+  for (const it of rows) { const k = it.parent_id || 0; if (!by.has(k)) by.set(k, []); by.get(k).push(it); }
+  let h = '';
+  for (const [k, l] of by) {
+    const par = k ? await getItem(k) : null;
+    h += `${par ? `<div class="sep">${esc((par.title || '').split('\n')[0])}</div>` : ''}<div class="list">${l.map(it => entryHtml(it, { sub: true, col: effColor(par || it, p) })).join('')}</div>`;
+  }
+  return { n: rows.length, html: h || '<div class="empty">Nincs ilyen címkéjű szócikk.</div>' };
+}
+/** 🏷 Címkeválasztó: több címkénél csak az marad, amelyiken mind rajta van. */
+async function openTagPicker(p) {
+  if (!p) return;
+  const all = (await q("SELECT tags FROM items WHERE page_id = ? AND lk = 0 AND tags IS NOT NULL AND tags <> '[]'", [p.id])).map(r => ({ tags: parseTags(r[0]) }));
+  const names = await pageTags(p.id), sel = new Set([...tagSelOf(p.id)].filter(k => names.has(k)));
+  const left = await tagPending(p.id);
+  const m = modal('🏷 Címkék', `${names.size > 12 ? '<input data-f="tq" placeholder="🔍 Címke keresése…" enterkeyhint="search" autocapitalize="off" spellcheck="false">' : ''}
+    <div class="tagpick" data-tl style="margin-top:10px"></div><p class="hint" data-tn></p>
+    ${left ? `<div class="hrow"><button data-act="fill">🤖 Címkék pótlása (${left} szócikk)</button></div>` : ''}`,
+  { ok: true, footer: '<button data-act="clr">✕ Szűrés ki</button><button class="pri" data-act="show">Mutat</button>', onClose: async () => { tagSel.set(p.id, sel); await rerenderPageById(p.id); } });
+  const inp = m.el.querySelector('[data-f=tq]');
+  const draw = () => {
+    const hits = all.filter(x => tagHit(x, sel)), cnt = new Map();
+    for (const x of hits) for (const k of new Set(x.tags.map(tagFold))) cnt.set(k, (cnt.get(k) || 0) + 1);
+    const f = inp ? tagFold(inp.value) : '';
+    const l = [...cnt].filter(([k]) => sel.has(k) || !f || k.includes(f)).sort((a, b) => (sel.has(b[0]) - sel.has(a[0])) || b[1] - a[1] || coll(names.get(a[0]).name, names.get(b[0]).name));
+    mq(m, '[data-tl]').innerHTML = l.slice(0, 200).map(([k, n]) => `<button class="tgb${sel.has(k) ? ' on' : ''}" data-tk="${esc(k)}">#${esc(names.get(k).name)} <small>${n}</small></button>`).join('')
+      || `<p class="hint">${names.size ? 'Nincs ilyen címke.' : 'Még nincs címke ezen az oldalon. Az AI is pótolhatja, vagy hosszan nyomva egy szócikket: 🏷 Címkék.'}</p>`;
+    mq(m, '[data-tn]').textContent = l.length > 200 ? `Az első 200 látszik a ${l.length} címkéből – keress rá.` : '';
+    mq(m, '[data-act=show]').textContent = sel.size ? `Mutat (${hits.length})` : 'Bezárás';
+  };
+  draw();
+  if (inp) inp.addEventListener('input', draw);
+  m.el.addEventListener('click', async e => {
+    const b = e.target.closest('[data-tk],[data-act]');
+    if (!b) return;
+    if (b.dataset.tk) { const k = b.dataset.tk; if (sel.has(k)) sel.delete(k); else sel.add(k); draw(); return; }
+    if (b.dataset.act === 'clr') sel.clear();
+    await m.close();
+    if (b.dataset.act === 'fill') await openTagFill(p);
+  });
+}
+$('pager').addEventListener('click', async e => {              // a címkék gombjai minden oldaltípuson
+  const b = e.target.closest('[data-tga]');
+  if (!b) return;
+  e.stopPropagation(); e.preventDefault();
+  const sec = b.closest('.page'), p = sec && pageById(Number(sec.dataset.pid));
+  if (!p) return;
+  if (b.dataset.tga === 'open') { await openTagPicker(p); return; }
+  const s = new Set(tagSelOf(p.id));
+  if (b.dataset.tga === 'only') { s.clear(); s.add(b.dataset.tag); } else if (b.dataset.tga === 'off') s.delete(b.dataset.tag); else s.clear();
+  tagSel.set(p.id, s);
+  if (b.dataset.tga === 'only') sec.scrollTop = 0;
+  await renderPage(sec, p);
+}, true);
+
+// ── a meglévő szócikkek címkézése AI-val ──
+const TAG_WAIT = "kind = '' AND lk = 0 AND src <> '' AND tags IS NULL";
+const tagPending = async pid => num(await qVal(`SELECT COUNT(*) FROM items WHERE page_id = ? AND ${TAG_WAIT}`, [pid]), 0);
+const tagKnownText = known => { const l = [...known.values()].sort((a, b) => b.n - a.n).slice(0, 400).map(x => x.name); return l.length ? `\nMár használt címkék – ha valamelyik illik, betűre pontosan azt használd, ne írj helyette új alakot: ${l.join(', ')}` : ''; };
+const tagRules = known => `legfeljebb ${TAG_AI_MAX} magyar címke, amire később rá lehet keresni (szakterület, szerep, fő eredmény vagy téma, díj, ország). Szabályok: csak olyan címke lehet, ami a címszóra ténylegesen igaz; a "Nobel-díj" címke például azt jelenti, hogy meg is kapta, a jelölés vagy a puszta említés nem elég. Minden címke EGYETLEN szó legyen; kötőjeles csak akkor, ha a magyar helyesírás szerint is úgy írjuk egy szónak (például "Nobel-díj"). Többszavas kifejezés helyett a legjellemzőbb egy szavát add ("elméleti fizika" helyett "fizika"). A szó mindig szótári alakban, egyes számban, rag és képző nélkül álljon ("fizika", nem "fizikai" vagy "fizikában"; "háború", nem "háborús" vagy "háborúk"; "Nobel-díj", nem "Nobel-díjas"), kisbetűvel, kivéve a tulajdonneveket (például országnév). Személynév NE legyen címke (sem a címszóé, sem másé), ahogy maga a címszó, évszám vagy semmitmondó szó (híres, fontos, ember) sem. Ha nincs 5 jó, legyen kevesebb.${tagKnownText(known)}`;
+/** Új szócikkeknél a címkék ugyanabban a kérésben jönnek (csak a végleges szöveget író AI-tól). */
+const aiTagLine = st => (st.target && st.target.tagp && !st.det ? `"cimkek": lista, ${tagRules(st.target.known || new Map())}\n` : '');
+
+async function openTagFill(p) {
+  const n = await tagPending(p.id);
+  if (!n) { toast('Minden AI-s szócikk meg van már címkézve'); return; }
+  if (S.ai_lock === '1' && !SEC.isUnlocked()) { toast('🔒 Az AI zárolva van – add meg a PIN-t'); if (!(await unlockFlow())) return; }
+  const m = modal('🏷 Címkék pótlása', `<p class="hint" style="margin-top:0"><b>${esc(pageLabel(p))}</b>: ${n} szócikknek nincs még címkéje. Az AI a már meglévő szövegüket olvassa el, és abból ad mindegyiknek legfeljebb ${TAG_AI_MAX} címkét. A szövegekhez nem nyúl, a saját címkéidet nem veszi le.</p>
+    <div class="fld"><label>Melyik modell címkézzen</label>${aiModelSelect('tag')}</div>
+    <p class="hint">Csak a 🌐 és 📖 jelű szócikkek mennek ki az AI-hoz, a kézzel írt bejegyzéseid nem.</p>`, { full: true, footer: `<button class="pri" data-act="go">🤖 Indítás (${n} db)</button>` });
+  m.el.addEventListener('change', async e => { const x = e.target.closest('[data-aims]'); if (x) await aiModelChange(x); });
+  mq(m, '[data-act=go]').onclick = async () => {
+    const prov = aiProvOf(aiModelOf('tag'));
+    if (!aiKeys()[prov]) { toast(`Hiányzó API-kulcs: ${AI_PROV[prov].label} (⚙️ → 🤖 AI)`, 4500); return; }
+    await m.close();
+    await runTagFill(p);
+  };
+}
+async function runTagFill(p) {
+  const tl = isTlPage(p), model = aiModelOf('tag'), prov = aiProvOf(model), size = tl ? 20 : 40, ac = new AbortController(), t0 = Date.now();
+  const ids = (await q(`SELECT id, title FROM items WHERE page_id = ? AND ${TAG_WAIT} ORDER BY id`, [p.id])).map(r => ({ id: r[0], cim: String(r[1] || '').split('\n')[0].split(' – ')[0].trim() }));
+  let done = 0, cost = 0, err = '', last = [];
+  const m = modal('🏷 Címkézés folyamatban', '<div data-tf></div>', { full: true, footer: '<button data-act="stop">■ Megszakítás</button>' });
+  const draw = () => {
+    const sec = Math.round((Date.now() - t0) / 1000);
+    mq(m, '[data-tf]').innerHTML = `${err ? `<div class="aierr">✖ ${esc(err)}<br><small>Ami már kész, megmaradt; a folytatás csak a hiányzókat kéri.</small></div>` : ''}<p><b>${done} / ${ids.length}</b> szócikk · ${esc(aiMName(model))}</p>
+      <p class="aitime">⏱ ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} · költség eddig: ${usd(cost)}</p>
+      ${last.map(x => `<div class="tgl"><b>${esc(x.cim)}</b> <span class="ftags">${x.tags.map(t => `<span class="ftag">#${esc(t)}</span>`).join('') || '<small>–</small>'}</span></div>`).join('')}`;
+  };
+  draw();
+  const tick = setInterval(() => { if (!err) draw(); }, 1000);
+  try { await N.keepAwake({ on: true }); } catch { /* */ }
+  mq(m, '[data-act=stop]').onclick = () => ac.abort();
+  try {
+    const known = await pageTags(p.id);
+    for (let i = 0; i < ids.length; i += size) {
+      const part = ids.slice(i, i + size), data = [];
+      for (const [k, x] of part.entries()) {
+        const d = await aiOldData(x, tl);
+        if (d) data.push({ i: k + 1, ...Object.fromEntries(Object.entries(d).filter(([, v]) => v).map(([a, v]) => [a, String(v).slice(0, 2000)])) });
+      }
+      const r = await aiCall(prov, model, AI_SYS, `Feladat: címkézd fel az alábbi, már kész szócikkeket a kereséshez. KIZÁRÓLAG a megadott szövegekre támaszkodj, a szövegeket ne írd át és ne küldd vissza.\n\nSzócikkek:\n${JSON.stringify({ items: data })}\n\nMinden elemhez ezek a mezők:\n"i": a szócikk sorszáma;\n"cim": pontosan a megadott címszó;\n"cimkek": lista, ${tagRules(known)}\nFormátum: {"items":[{"i":1,"cim":"...","cimkek":["...","..."]}]}`,
+        { maxTokens: 16000, effort: 'medium', signal: ac.signal });
+      const c = aiCost(model, r);
+      cost += c || 0;
+      await aiAddSpend(c);
+      const items = aiItems(r.text), by = new Map(items.map(x => [aiNorm(x.cim), x]));
+      let got = 0;
+      for (const [k, x] of part.entries()) {
+        const s = items.find(y => Number(y.i) === k + 1 && aiNorm(y.cim) === aiNorm(x.cim)) || by.get(aiNorm(x.cim));
+        if (!s || !Array.isArray(s.cimkek)) continue;         // amiről nem jött válasz, az hátravan marad
+        last.unshift({ cim: x.cim, tags: await addAiTags(x.id, s.cimkek, known, x.cim) });
+        done++; got++;
+      }
+      last = last.slice(0, 60);
+      draw();
+      if (!got) throw new Error('A válaszban nem voltak használható címkék');
+      if (ac.signal.aborted) throw new Error('Megszakítva');
+    }
+  } catch (er) { err = er.name === 'AbortError' ? 'Megszakítva' : errText(er); }
+  clearInterval(tick);
+  try { await N.keepAwake({ on: false }); } catch { /* */ }
+  draw();
+  aiBillAfterErr(m, mq(m, '[data-tf]'), [err]);
+  const left = await tagPending(p.id);
+  mq(m, '.mt').textContent = left ? '🏷 Címkézés' : '🏷 Címkézés kész ✔';
+  mq(m, '.mf').innerHTML = `<button data-act="c">Bezárás</button>${left ? `<button class="pri" data-act="r">↻ Folytatás (${left} db)</button>` : ''}`;
+  mq(m, '[data-act=c]').onclick = () => m.close();
+  if (left) mq(m, '[data-act=r]').onclick = async () => { await m.close(); runTagFill(p); };
+  await rerenderPageById(p.id);
+}
+
 
 // ── beállítások ───────────────────────────────────────────────────────────────
 const SET_TABS = [['gen', '⏰ Általános'], ['look', '🖥 Megjelenés'], ['pages', '📑 Oldalak'], ['tl', '⏳ Idővonal'], ['dir', '📁 Mappák'], ['ai', '🤖 AI'], ['safe', '🔒 Zár, mentés']];
@@ -5992,6 +6233,8 @@ function editPage(p) {
     : isGymPage(p) ? '<p class="hint">🏋 Edzés oldal (gyakorlatok és sorozatok).</p>' : ''}
       ${!p || (!isDir && !isTlPage(p) && !isGymPage(p)) ? `<div class="fld"><label><input type="checkbox" data-f="shop"${p && p.shop ? ' checked' : ''}> 🛒 Bevásárló lista</label>
         <p class="hint">Jegyzetoldalon: az alsorok végén pipa; a bejelöltek felkerülnek a „🛒 Most venni” keretbe, levételkor vissza a helyükre.</p></div>` : ''}
+      ${!p || (!isDir && !isGymPage(p)) ? `<div class="fld"><label><input type="checkbox" data-f="tagp"${p && p.tagp ? ' checked' : ''}> 🏷 Címkék ezen az oldalon</label>
+        <p class="hint">Jegyzetoldalon (lexikon) és idővonalon: a szócikkek címkét kapnak, az AI is címkéz, és a 🏷 gombbal szűrhetsz rájuk. Az oldal átnevezésétől nem változik.</p></div>` : ''}
       <div class="lbl">Szín (keret és betű) – az oldal minden gombja és eleme ezt kapja („🎨 Oldal” módban)</div><div data-sw></div>
       ${p && !isDir ? `<div class="fld" style="margin-top:12px"><label><input type="checkbox" data-f="plk"${p.plk ? ' checked' : ''}> 🔒 Az egész oldal zárolása (PIN)</label>
         <p class="hint">PIN nélkül az oldal neve látszik a lapválasztóban (🔒 jellel), de a tartalma helyett csak egy lakat. Minden szöveg és kép titkosítva lesz. Az időzített bejegyzések címe a ⏰ oldalon és az értesítésben ilyenkor is látszik.</p></div>` : ''}
@@ -6059,6 +6302,8 @@ function editPage(p) {
         await run('INSERT INTO pages (name, icon, sort, locked, created, updated, fg, bd, ptype, dir, shop) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)',
           [name, icon, mx + 1, now, now, safeColor(fg), safeColor(bd), ptype, dir, shop]);
       }
+      const tg = m.el.querySelector('[data-f=tagp]');
+      if (tg) await run('UPDATE pages SET tagp = ? WHERE id = ?', [tg.checked && !wantDir && !wantGym ? 1 : 0, p ? p.id : num(await qVal('SELECT MAX(id) FROM pages'), 0)]);
       m.close();
     };
   });

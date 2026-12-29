@@ -44,13 +44,19 @@ mark{background:#f0c040;color:#000;border-radius:3px;padding:0 1px}
 .light .pgwrap{background:#0004}
 .light .ov{background:#0007}
 #top h1 small{font-size:13px;color:var(--txt2);font-weight:400;margin-left:6px}
-#pbar{display:flex;justify-content:center;padding:2px 12px 8px;flex-shrink:0}
+#pbar{display:flex;justify-content:center;align-items:center;gap:8px;padding:2px 12px 8px;flex-shrink:0}
 #pagebtn{min-height:var(--tab-h,46px);min-width:60%;max-width:100%;border-radius:22px;background:var(--accent2);border-color:var(--accent);font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cdbtn{flex:0 0 auto;padding:8px 10px;font-size:13px;border-radius:18px;white-space:nowrap}
+#cdbtn .car{color:var(--txt2)}
+#cdbtn:not([style*=none])+#pagebtn{min-width:0;flex:0 1 auto;padding-left:16px;padding-right:16px}
 #pagebtn .car{color:var(--txt2);font-weight:400}
 .pgwrap{position:fixed;inset:0;z-index:60;background:#0008}
 .pgrid{position:absolute;left:10px;right:10px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:var(--bg2);border:1px solid var(--border2);border-radius:var(--r);padding:10px;box-shadow:0 10px 30px #000c;max-height:70vh;overflow-y:auto}
 .pgt{grid-column:1/-1;font-weight:700;padding:2px 4px 4px}
 .pgi{min-height:var(--tab-h,46px);padding:4px 6px;font-size:14px;line-height:1.2;overflow-wrap:anywhere}
+.pgrid.cdmenu{grid-template-columns:1fr;right:auto;min-width:230px}
+.cdmenu .pgi{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:4px 14px}
+.cdmenu .pgi small{color:var(--txt2)}
 .pgi.on{background:var(--accent2);border-color:var(--accent);font-weight:700}
 #pager{flex:1;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
 #pager::-webkit-scrollbar{display:none}
@@ -210,7 +216,6 @@ textarea.ttl{resize:none}
 .crow .ct{font-size:16px;font-weight:600;overflow-wrap:anywhere;white-space:pre-wrap}
 .crow .cm{font-size:13px;color:var(--txt2);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .chip{font-size:12px;padding:2px 8px;border-radius:12px;background:var(--bg4);color:var(--txt2)}
-.cdmode{font-size:12px;color:var(--txt3);text-align:center;margin:12px 0 0}
 .empty{color:var(--txt3);text-align:center;padding:40px 10px}
 .lockcard{text-align:center;padding:50px 20px;color:var(--txt2)}
 .lockcard .big{font-size:48px}
@@ -569,6 +574,14 @@ select[data-aims]{width:100%}
 .noteread{white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;line-height:1.5;user-select:text;-webkit-user-select:text}
 .tlhid{display:none !important}
 .tltb button.on{border-color:var(--accent);background:var(--accent2)}
+.ftags.itt{margin:4px 0 2px}
+.ftags.itt .ftag{width:auto;min-height:0;border:0;line-height:1.5}
+.subs>.ftags.itt{margin:2px 0 6px}
+.tgbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}
+.tgbar .tgn{font-size:13px;color:var(--txt2)}
+.tgb small{color:var(--txt3)}
+.tgl{padding:6px 0;border-bottom:1px solid var(--border)}
+.tgl .ftags{display:inline-flex;margin-left:4px}
 .tlfl{display:flex;gap:6px;align-items:center;margin:0 0 8px}
 .tlfl input{flex:1;min-width:0}
 .tlfl .tlfn{font-size:13px;color:var(--txt2);white-space:nowrap}
@@ -647,7 +660,7 @@ select[data-aims]{width:100%}
     <button id="perm-btn" class="pri">Engedély megadása</button>
     <p class="hint">Engedélyezés után térj vissza az appba.</p>
   </div>
-  <div id="pbar"><button id="pagebtn">⏰ Visszaszámláló ▾</button></div>
+  <div id="pbar"><button id="cdbtn" style="display:none" title="Miben mutassa a hátralévő időt">vegyes ▾</button><button id="pagebtn">⏰ Visszaszámláló ▾</button></div>
   <div id="pager"></div>
 </div>
 <input type="file" id="camfile" accept="image/*" capture="environment" hidden>
