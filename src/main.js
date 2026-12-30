@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '5.5';
+const VERSION = '5.6';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -71,7 +71,7 @@ const ICONS = ('✅ 📝 🛒 🗂 🎂 ⏰ 📅 📞 📱 💻 🖥 💳 💰 �
   .split(' ').filter(Boolean);
 
 const ICOLS = 'id, page_id, title, note, links, images, enc, due_at, lead_min, renotify_min, recur, recur_n, anchor_day, ' +
-  'done, done_at, parked_until, sort, created, updated, parent_id, kind, shown, fg, bd, lk, olk, voice, tly, tlm, tld, tlc, buy, tey, tem, ted, src, srcb, ro, tags, cats';
+  'done, done_at, parked_until, sort, created, updated, parent_id, kind, shown, fg, bd, lk, olk, voice, tly, tlm, tld, tlc, buy, tey, tem, ted, src, srcb, ro, tags, cats, fav';
 
 // ── hangfelvételek (Norbi/Jegyzet/Hangok) ──────────────────────────────────────
 const AUDIO_EXT = ['m4a', 'mp3', 'wav', 'ogg', 'oga', 'opus', 'aac', 'amr', '3gp', 'flac', 'webm', 'mp4'];
@@ -317,7 +317,7 @@ async function loadPages() {
 
 function rowToItem(r) {
   const [id, page_id, title, note, links, images, enc, due_at, lead_min, renotify_min, recur, recur_n, anchor_day,
-    done, done_at, parked_until, sort, created, updated, parent_id, kind, , fg, bd, lk, olk, voice, tly, tlm, tld, tlc, buy, tey, tem, ted, src, srcb, ro, tags, cats] = r;
+    done, done_at, parked_until, sort, created, updated, parent_id, kind, , fg, bd, lk, olk, voice, tly, tlm, tld, tlc, buy, tey, tem, ted, src, srcb, ro, tags, cats, fav] = r;
   let L = [], I = [];
   try { L = JSON.parse(links || '[]'); } catch { L = []; }
   try { I = JSON.parse(images || '[]'); } catch { I = []; }
@@ -325,7 +325,7 @@ function rowToItem(r) {
     lead_min, renotify_min, recur: recur || '', recur_n: recur_n || 1, anchor_day, done: !!done, done_at, parked_until, sort: sort || 0,
     created, updated, parent_id: parent_id || null, kind: kind || '', fg: fg || '', bd: bd || '', lk: !!lk, olk: !!olk, voice: voice || '',
     tly: tly == null ? null : Number(tly), tlm: Number(tlm) || 0, tld: Number(tld) || 0, tlc: tlc || '', buy: Number(buy) || 0,
-    tey: tey == null ? null : Number(tey), tem: Number(tem) || 0, ted: Number(ted) || 0, src: src || '', srcb: srcb || '', ro: !!ro, tags: parseTags(tags), cats: parseCats(cats) };
+    tey: tey == null ? null : Number(tey), tem: Number(tem) || 0, ted: Number(ted) || 0, src: src || '', srcb: srcb || '', ro: !!ro, tags: parseTags(tags), cats: parseCats(cats), fav: Number(fav) || 0 };
 }
 const normLinks = L => (Array.isArray(L) ? L : []).map(l => (typeof l === 'string' ? { url: l, name: '' } : { url: l.url || '', name: l.name || '' })).filter(l => l.url);
 
@@ -609,27 +609,42 @@ function lexParts(it, o) {
   const p = pageById(it.page_id), k = isLexPage(p) ? lexCut(it.title) : -1;
   return k < 0 ? null : { h: it.title.slice(0, k).trim(), m: it.title.slice(k + 3).trim(), w: !!p.lexw };
 }
-/** ☐ Csak a szavak: be / ki; a képernyő tetején lévő szó a helyén marad. */
-async function toggleLexw(sec, p) {
+/** A lista tetején (a fent álló blokkfej alatt) látszó sor: {id, y, top}; keepTopRow: a művelet után ugyanott marad. */
+function topRow(sec) {
+  if (sec.scrollTop <= 0) return null;
   const top0 = sec.getBoundingClientRect().top + headH(sec);
   const bh = [...sec.querySelectorAll('.bhd:not(.tall)')].find(b => { const r = b.getBoundingClientRect(); return r.top <= top0 + 1 && r.bottom > top0 + 4; });
-  const top = bh ? bh.getBoundingClientRect().bottom : top0;       // a fent álló blokkfej alatt kezdődik a lista
-  const a = sec.scrollTop > 0 ? [...sec.querySelectorAll('.row[data-id]')].find(r => !r.closest('.bhd') && r.getBoundingClientRect().bottom > top + 4) : null;
-  const y = a && a.getBoundingClientRect().top;
-  p.lexw = p.lexw ? 0 : 1;
-  lexOpen.clear();
-  await run('UPDATE pages SET lexw = ? WHERE id = ?', [p.lexw, p.id]);
-  await renderPage(sec, p);
-  const b = a && sec.querySelector(`.row[data-id="${a.dataset.id}"]`);
-  if (b) sec.scrollTop += b.getBoundingClientRect().top - Math.max(y, top);
+  const top = bh ? bh.getBoundingClientRect().bottom : top0;
+  const a = [...sec.querySelectorAll('.row[data-id]')].find(r => !r.closest('.bhd') && r.getBoundingClientRect().bottom > top + 4);
+  return a ? { id: a.dataset.id, y: Math.max(a.getBoundingClientRect().top, top) } : null;
+}
+async function keepTopRow(sec, fn) {
+  const a = topRow(sec);
+  await fn();
+  const b = a && sec.querySelector(`.row[data-id="${a.id}"]`);
+  if (b) sec.scrollTop += b.getBoundingClientRect().top - a.y;
+}
+/** ☐ Csak a szavak: be / ki; a képernyő tetején lévő szó a helyén marad. */
+async function toggleLexw(sec, p) {
+  await keepTopRow(sec, async () => {
+    p.lexw = p.lexw ? 0 : 1;
+    lexOpen.clear();
+    await run('UPDATE pages SET lexw = ? WHERE id = ?', [p.lexw, p.id]);
+    await renderPage(sec, p);
+  });
+}
+/** Összecsukás gomb a blokk fejében (két egymás felé mutató nyíl): csak akkor látszik, ha van a blokkban nyitott szócikk. */
+const COLB = '<button class="colb" data-act="lxshut" title="A blokk nyitott szócikkeinek összecsukása" style="display:none"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v7M8 5.5l4 4 4-4M12 22v-7M8 18.5l4-4 4 4M4 12h16"/></svg></button>';
+function updColb(sec) {
+  sec.querySelectorAll('.colb').forEach(b => { b.style.display = b.closest('.blk').querySelector('.lxw:not(.lxc)') ? '' : 'none'; });
 }
 
 /** 📄 Bejegyzés vagy ▫️ sor. o: {sorting, cc (a bejegyzés alatti darabszámok), sub (sor), col} */
 function entryHtml(it, o) {
   const parked = isParked(it), lx = lexParts(it, o), lw = lx && lx.w;
   return `<div class="row el${o.sub ? ' sub' : ''}${it.done ? ' done' : ''}${parked ? ' parked' : ''}${lw ? ` lxw${lexOpen.has(it.id) ? '' : ' lxc'}` : ''}${colCls(o.col)}" data-id="${it.id}"${it.lk ? ' data-lk="1"' : ''}${colVar(o.col)}>
-    <div class="body" data-act="${lw ? 'lxtap' : o.sub ? 'menu' : 'tap'}" data-hold>${o.sub || o.tl ? '' : '<div class="hd">'}<div class="t">${lx ? `<div class="lxh">${esc(lx.h)}${srcMark(it)}</div><div class="lxm">${esc(lx.m)}</div>` : o.sub ? rowTitleHtml(it.title) : esc(it.title || '(üres)')}${o.tl || lx ? '' : srcMark(it)}${!o.sub && it.olk ? ' <span class="lkm">🔒</span>' : ''}</div>${o.sub || o.tl ? '' : expBtn(it, o.cc) + '</div>'}${o.tl || o.sorting ? '' : itemTagsHtml(it)}${dueLine(it)}</div>
-    ${o.shop && o.sub && !o.sorting && !it.hidden ? `<button class="buyb${it.buy ? ' on' : ''}" data-act="${it.buy ? 'unbuy' : 'buy'}" title="${it.buy ? 'Megvan (vissza a helyére)' : 'Venni kell'}">${it.buy ? '☑' : '☐'}</button>` : ''}
+    <div class="body" data-act="${lw ? 'lxtap' : o.sub ? 'menu' : 'tap'}" data-hold>${o.sub || o.tl ? '' : '<div class="hd">'}<div class="t">${lx ? `<div class="lxh">${esc(lx.h)}${srcMark(it)}</div><div class="lxm">${esc(lx.m)}</div>` : o.sub ? rowTitleHtml(it.title) : esc(it.title || '(üres)')}${o.tl || lx ? '' : srcMark(it)}${!o.sub && it.olk ? ' <span class="lkm">🔒</span>' : ''}</div>${o.sub || o.tl ? '' : `${o.open && isLexPage(o.p) && o.p.lexw ? COLB : ''}${expBtn(it, o.cc)}</div>`}${o.tl || o.sorting ? '' : itemTagsHtml(it)}${dueLine(it)}</div>
+    ${o.sorting ? '' : favBtn(it, pageById(it.page_id))}${o.shop && o.sub && !o.sorting && !it.hidden ? `<button class="buyb${it.buy ? ' on' : ''}" data-act="${it.buy ? 'unbuy' : 'buy'}" title="${it.buy ? 'Megvan (vissza a helyére)' : 'Venni kell'}">${it.buy ? '☑' : '☐'}</button>` : ''}
     ${o.sorting && !it.done ? mvHtml(o, !parked) : ''}
   </div>`;
 }
@@ -701,7 +716,7 @@ async function elsHtml(list, o) {
     else if (it.kind === 'link') h += linkHtml(it, oo);
     else if (o.sub) h += entryHtml(it, oo);
     else {
-      let b = entryHtml(it, { ...oo, cc: o.cc && o.cc.get(it.id) });
+      let b = entryHtml(it, { ...oo, cc: o.cc && o.cc.get(it.id), open: !o.sorting && expanded.has(it.id) && !it.hidden });
       if (expanded.has(it.id) && !it.hidden) b = (o.sorting ? b : `<div class="bhd">${b}</div>`) + await subsHtml(it, o.sorting, oo.col);
       h += `<div class="blk">${b}</div>`;
     }
@@ -804,7 +819,7 @@ async function renderPage(sec, p) {
   const rnd = p.cmode === 'rnd';
   if (p.lexw && revealId != null) lexOpen.add(revealId);            // keresésből ide ugorva a szó legyen lenyitva
   const tagOn = isTagPage(p), hits = tagOn && !sorting && tagSelOf(p.id).size ? await tagHitsHtml(p) : null;
-  const tagRow = tagOn ? `<div class="tltb">${tagBtnHtml(p, true)}<button data-act="lexw"${p.lexw ? ' class="on"' : ''} title="Csak a szavak látszanak, a magyarázat koppintásra nyílik">${p.lexw ? '☑' : '☐'} Csak a szavak</button></div>${hits ? tagBarHtml(p, await pageTags(p.id), hits.n) : ''}` : '';
+  const tagRow = tagOn ? `<div class="tltb">${tagBtnHtml(p, true)}<button data-act="lexw"${p.lexw ? ' class="on"' : ''} title="Csak a szavak látszanak, a magyarázat koppintásra nyílik">${p.lexw ? '☑' : '☐'} Csak a szavak</button>${favFilterBtn(p)}</div>${hits ? tagBarHtml(p, await pageTags(p.id), hits.n) : ''}` : '';
   sec.innerHTML = `<div class="pht"><div class="ph"${pc ? ` style="border-bottom:3px solid ${pc}"` : ''}>
       <button class="upb" data-act="top" title="Az oldal tetejére">⬆</button>
       <span class="seg"><button data-act="cmode" data-m=""${rnd ? '' : ' class="on"'}>🎨 Oldal</button><button data-act="cmode" data-m="rnd"${rnd ? ' class="on"' : ''}>🎲 Véletlen</button></span>
@@ -815,6 +830,7 @@ async function renderPage(sec, p) {
     <div class="list" data-list="items">${(await elsHtml(active, o)) || '<div class="empty">Még üres. Írj fent egy bejegyzést, vagy adj hozzá jegyzetet 📝, linket 🔗, képet 🖼.</div>'}</div>
     ${parked.length ? `<div class="sep">Kész ebben a körben (ismétlődő)</div><div class="list">${await elsHtml(parked, o)}</div>` : ''}
     ${done.length ? `<div class="sep">Kész <button class="ghost" data-act="cleardone" style="font-size:12px;padding:2px 6px;color:var(--txt3)">🗑 készek törlése</button></div><div class="list">${await elsHtml(done, o)}</div>` : ''}`}`;
+  updColb(sec);
   stickHeads(sec);
   sec.scrollTop = keepTop;
   sec.classList.toggle('scrolled', sec.scrollTop > 250);
@@ -1383,6 +1399,7 @@ async function openMenu(id, { onClosed = null } = {}) {
     items.push(it.ro ? btn('ro', '✏', 'Szerkesztés engedélyezése', `le van zárva, hogy véletlenül se módosuljon${entry && !it.parent_id ? ' – az alatta lévő szövegekkel együtt oldja fel' : ''}`)
       : btn('ro', '🔏', 'Szerkesztés lezárása', 'csak olvasható lesz, a billentyűzet sem jön elő'));
   }
+  if (canFav(it, p)) items.push(btn('fav', it.fav ? '⭐' : '☆', it.fav ? 'Kedvenc – levétel' : 'Kedvenc', it.fav ? 'most a kedvencek között van' : 'felkerül a ⭐ Kedvencek listájára'));
   if (canTag(it, p)) items.push(btn('tags', '🏷', 'Címkék', it.tags.length ? it.tags.map(esc).join(' · ') : 'még nincs'), btn('cats', '🗂', 'Kategóriák', it.cats ? it.cats.filter(Boolean).map(esc).join(' · ') : 'még nincs'));
   if (!tlTop) items.push(btn('ins', '⤵️', 'Beszúrás alá', 'új elem közvetlenül ez alá'));
   items.push(btn('move', '⇄', 'Áthelyezés', 'másik oldalra vagy bejegyzés alá'));
@@ -1432,6 +1449,7 @@ async function openMenu(id, { onClosed = null } = {}) {
         case 'aifill': after = () => openAiFill(it.page_id, it.id); expanded.add(it.id); await m.close(); break;
         case 'alpha': await sortRowsAlpha(it.id); expanded.add(it.id); toast('🔤 ABC sorrendbe téve'); await m.close(); break;
         case 'cats': after = async () => { await editItemCats(it); await renderAll(); }; await m.close(); break;
+        case 'fav': await setFav(it.id, !it.fav); await m.close(); break;
         case 'tags': after = async () => { await editItemTags(it); await renderAll(); }; await m.close(); break;
         case 'tlcol': after = () => pickTlMark(it.id); await m.close(); break;
         case 'time': after = () => openTimer(it.id, { onClosed }); await m.close(); break;
@@ -2072,7 +2090,7 @@ function bindPager() {
   const endHold = () => { if (hold) { clearTimeout(hold.t); hold.box.classList.remove('holding'); hold = null; } };
   pager.addEventListener('pointerdown', e => {
     const b = e.target.closest('[data-hold]');
-    if (!b || e.target.closest('.exp') || e.target.closest('.page.sorting')) return;   // rendezés közben nincs menü, csak húzás
+    if (!b || e.target.closest('.exp,.colb,.favb') || e.target.closest('.page.sorting')) return;   // rendezés közben nincs menü, csak húzás
     const el = b.closest('[data-id],[data-fid],[data-dir],[data-gid]');
     if (!el) return;
     endHold();
@@ -2216,8 +2234,15 @@ function bindPager() {
           const shut = lexOpen.has(id);
           if (shut) lexOpen.delete(id); else lexOpen.add(id);
           row.classList.toggle('lxc', shut);
+          updColb(sec);
           break;
         }
+        case 'lxshut': {                         // a blokk összes nyitott szócikke becsukódik; a képernyő tetején lévő szó a helyén marad
+          await keepTopRow(sec, async () => t.closest('.blk').querySelectorAll('.lxw:not(.lxc)').forEach(r => { lexOpen.delete(Number(r.dataset.id)); r.classList.add('lxc'); }));
+          updColb(sec);
+          break;
+        }
+        case 'fav': await setFav(id, !t.classList.contains('on')); break;
         case 'lexw': await toggleLexw(sec, pageById(pid)); break;
         case 'open': case 'menu': if (id) await openMenu(id); break;
         case 'exp': case 'tap': {
@@ -2442,15 +2467,13 @@ async function openSearch() {
     if (!b) return;
     const { x } = found[Number(b.dataset.i)];
     await m.close();
+    if (!x.f) { await jumpToItem(x.p, x.it.id, x.par && x.par.id); return; }
     const i = pages.findIndex(p => p.id === x.p.id);
     if (i < 0) return;
-    if (x.f) {                                  // fájl: a mappái lenyílnak
+    {                                           // fájl: a mappái lenyílnak
       const parts = relParent(x.f.rel).split('/').filter(Boolean);
       for (let j = 1; j <= parts.length; j++) fexp.add(`${x.p.id}|${parts.slice(0, j).join('/')}`);
       revealFid = x.f.id;
-    } else {
-      if (x.par) expanded.add(x.par.id);
-      revealId = x.it.id;                       // odagörget és felvillantja
     }
     goTo(i + 1, false);
     await renderPage($('pager').children[i + 1], pages[i]);
@@ -2573,6 +2596,7 @@ async function ensureFolderTables() {
     await exec('ALTER TABLE pages ADD COLUMN tagp INTEGER DEFAULT 0');
     await exec("UPDATE pages SET tagp = 1 WHERE IFNULL(ptype, '') IN ('', 'tl') AND id IN (SELECT page_id FROM items WHERE src != '')");
   }
+  if (!haveI.includes('fav')) await exec('ALTER TABLE items ADD COLUMN fav INTEGER DEFAULT 0');         // v5.6: kedvencek
   if (!haveP2.includes('lexw')) await exec('ALTER TABLE pages ADD COLUMN lexw INTEGER DEFAULT 0');      // v5.4: lexikon – csak a szavak
   // v3.0: kivett fájlok (gone = 1: nincs a telefonon, de a neve, címkéi, bélyegképe megmarad)
   const haveF = (await q('PRAGMA table_info(files)')).map(r => r[1]);
@@ -3514,7 +3538,7 @@ function tlCompactRow(it, p, o) {
   const sub = (o.subs && o.subs.get(it.id)) || '';           // koppintásra helyben kinyílik (a nézet nem vált)
   const du = sub && tlEnd(it) ? tlDur(it, tlEnd(it)) : '';
   return `<div class="tlc el${it.done ? ' done' : ''}${tlEnd(it) ? ' two' : ''}${sub ? ' opn' : ''}" data-tid="${it.id}" data-id="${it.id}" data-lab="${esc(fmtTl(it, true) || '–')}" data-act="tlopen" data-hold style="--dot:${o.dotOf(it)}">
-    <span class="tlcd">${esc(fmtTl(it, true) || '–')}${tlEnd(it) ? ` – ${esc(fmtTl(tlEnd(it), true))}` : ''}${sn ? `<span class="tlsince">+${sn} nap</span>` : ''}${srcMark(it)}${du ? ` <span class="tldur">⏳ ${esc(du)}</span>` : ''}</span>${tlTitleHtml(it, sub ? { ...p, tlw: 1 } : p)}</div>${sub}`;
+    <span class="tlcd">${esc(fmtTl(it, true) || '–')}${tlEnd(it) ? ` – ${esc(fmtTl(tlEnd(it), true))}` : ''}${sn ? `<span class="tlsince">+${sn} nap</span>` : ''}${srcMark(it)}${du ? ` <span class="tldur">⏳ ${esc(du)}</span>` : ''}</span>${tlTitleHtml(it, sub ? { ...p, tlw: 1 } : p)}${favBtn(it, p)}</div>${sub}`;
 }
 /** Tömör sorok; bekapcsolt „üres napok” mellett a bejegyzés nélküli napok is (14 napnál hosszabb szünet egy sorban). */
 function tlRowsHtml(list, p, o, top) {
@@ -5896,8 +5920,8 @@ const tagFold = t => sugNorm(t).replace(/[^\p{L}\p{N}]/gu, '');
 const tagSel = new Map();                       // oldal → kiválasztott címkék (tagFold), az app újraindításáig
 const tagSelOf = pid => tagSel.get(pid) || new Set();
 /** Egy elem szűrőkulcsai: a címkék (tagFold) és a kategóriák ('k:' + tagFold). */
-const tagKeys = it => new Set([...(it.tags || []).map(tagFold), ...(it.cats || []).filter(Boolean).map(w => 'k:' + tagFold(w))]);
-const tagName = (k, map) => (k.startsWith('k:') ? (catMap().get(k.slice(2)) || { w: k.slice(2) }).w : (map.get(k) || { name: k }).name);
+const tagKeys = it => new Set([...(it.fav ? [FAV_KEY] : []), ...(it.tags || []).map(tagFold), ...(it.cats || []).filter(Boolean).map(w => 'k:' + tagFold(w))]);
+const tagName = (k, map) => (k === FAV_KEY ? '⭐ Kedvencek' : k.startsWith('k:') ? (catMap().get(k.slice(2)) || { w: k.slice(2) }).w : (map.get(k) || { name: k }).name);
 const tagHit = (it, sel) => { const f = tagKeys(it); return [...sel].every(k => f.has(k)); };
 /** Egy elem kaphat-e címkét: idővonalon a fő elemek, jegyzetoldalon a bejegyzések és a sorok (zárt elem nem). */
 const canTag = (it, p) => isTagPage(p) && isEntry(it) && !it.lk && !(isTlPage(p) && it.parent_id);
@@ -5948,10 +5972,12 @@ function tagBarHtml(p, map, n = null) {
   return `<div class="tgbar">${[...sel].map(k => `<button class="ftchip on${k.startsWith('k:') ? ' cat' : ''}" data-tga="off" data-tag="${esc(k)}">${esc(tagName(k, map))} ✕</button>`).join('')}<span class="tgn">${n == null ? '' : `${n} találat`}</span>${sel.size > 1 ? '<button class="ftclr" data-tga="clear" title="Minden szűrés ki">✕</button>' : ''}</div>`;
 }
 const tagBtnHtml = (p, long) => `<button data-tga="open" title="Szűrés kategóriára, címkére"${tagSelOf(p.id).size ? ' class="on"' : ''}>🏷${long ? ' Címkék ▾' : ''}</button>`;
+/** ⭐ csak a kedvencek ezen az oldalon (a címkeszűréssel együtt is működik). */
+const favFilterBtn = p => { const on = tagSelOf(p.id).has(FAV_KEY); return `<button data-tga="${on ? 'off' : 'add'}" data-tag="${FAV_KEY}" title="Csak a kedvencek"${on ? ' class="on"' : ''}>⭐</button>`; };
 /** Jegyzetoldalon a szűrt nézet: a találatok egymás alatt, fölöttük, melyik bejegyzésből valók. */
 async function tagHitsHtml(p) {
   const sel = tagSelOf(p.id);
-  const rows = (await openAll(await q(`SELECT ${ICOLS} FROM items WHERE page_id = ? AND kind = '' AND lk = 0 AND (tags IS NOT NULL OR cats IS NOT NULL) ORDER BY sort, id`, [p.id]))).filter(it => tagHit(it, sel));
+  const rows = (await openAll(await q(`SELECT ${ICOLS} FROM items WHERE page_id = ? AND kind = '' AND lk = 0 AND (tags IS NOT NULL OR cats IS NOT NULL OR fav > 0) ORDER BY sort, id`, [p.id]))).filter(it => tagHit(it, sel));
   const by = new Map();
   for (const it of rows) { const k = it.parent_id || 0; if (!by.has(k)) by.set(k, []); by.get(k).push(it); }
   let h = '';
@@ -5964,8 +5990,8 @@ async function tagHitsHtml(p) {
 /** 🏷 Címkeválasztó: több címkénél csak az marad, amelyiken mind rajta van. */
 async function openTagPicker(p) {
   if (!p) return;
-  const all = (await q("SELECT tags, cats FROM items WHERE page_id = ? AND kind = '' AND lk = 0 AND (tags IS NOT NULL OR cats IS NOT NULL)", [p.id])).map(r => ({ tags: parseTags(r[0]), cats: parseCats(r[1]) }));
-  const names = await pageTags(p.id), cmap = catMap(), sel = new Set([...tagSelOf(p.id)].filter(k => names.has(k) || cmap.has(k.slice(2))));
+  const all = (await q("SELECT tags, cats, fav FROM items WHERE page_id = ? AND kind = '' AND lk = 0 AND (tags IS NOT NULL OR cats IS NOT NULL OR fav > 0)", [p.id])).map(r => ({ tags: parseTags(r[0]), cats: parseCats(r[1]), fav: r[2] }));
+  const names = await pageTags(p.id), cmap = catMap(), sel = new Set([...tagSelOf(p.id)].filter(k => k === FAV_KEY || names.has(k) || cmap.has(k.slice(2))));
   const left = await tagPending(p.id);
   const m = modal('🏷 Kategóriák, címkék', `<div data-tc></div>${names.size > 12 ? '<input data-f="tq" placeholder="🔍 Címke keresése…" enterkeyhint="search" autocapitalize="off" spellcheck="false">' : ''}
     <div class="tagpick" data-tl style="margin-top:10px"></div><p class="hint" data-tn></p>
@@ -5976,7 +6002,7 @@ async function openTagPicker(p) {
     const hits = all.filter(x => tagHit(x, sel)), cnt = new Map();
     for (const x of hits) for (const k of tagKeys(x)) cnt.set(k, (cnt.get(k) || 0) + 1);
     // kategóriák: a három kérdés szerint, a lista sorrendjében – csak ami az eddigi választás mellett előfordul
-    mq(m, '[data-tc]').innerHTML = CAT_LVL.map((t, i) => { const c = [...cmap].filter(([k, x]) => x.lvl === i && cnt.has('k:' + k)); return c.length ? `<div class="lbl">${t}</div><div class="tagpick">${c.map(([k, x]) => `<button class="tgb cat${sel.has('k:' + k) ? ' on' : ''}" data-tk="k:${esc(k)}">${esc(x.w)} <small>${cnt.get('k:' + k)}</small></button>`).join('')}</div>` : ''; }).join('') + (names.size ? '<div class="lbl">Címkék</div>' : '');
+    mq(m, '[data-tc]').innerHTML = (cnt.has(FAV_KEY) || sel.has(FAV_KEY) ? `<div class="tagpick"><button class="tgb${sel.has(FAV_KEY) ? ' on' : ''}" data-tk="${FAV_KEY}">⭐ Kedvencek <small>${cnt.get(FAV_KEY) || 0}</small></button></div>` : '') + CAT_LVL.map((t, i) => { const c = [...cmap].filter(([k, x]) => x.lvl === i && cnt.has('k:' + k)); return c.length ? `<div class="lbl">${t}</div><div class="tagpick">${c.map(([k, x]) => `<button class="tgb cat${sel.has('k:' + k) ? ' on' : ''}" data-tk="k:${esc(k)}">${esc(x.w)} <small>${cnt.get('k:' + k)}</small></button>`).join('')}</div>` : ''; }).join('') + (names.size ? '<div class="lbl">Címkék</div>' : '');
     const f = inp ? tagFold(inp.value) : '';
     const l = [...cnt].filter(([k]) => names.has(k)).filter(([k]) => sel.has(k) || !f || k.includes(f)).sort((a, b) => (sel.has(b[0]) - sel.has(a[0])) || b[1] - a[1] || coll(names.get(a[0]).name, names.get(b[0]).name));
     mq(m, '[data-tl]').innerHTML = l.slice(0, 200).map(([k, n]) => `<button class="tgb${sel.has(k) ? ' on' : ''}" data-tk="${esc(k)}">${esc(names.get(k).name)} <small>${n}</small></button>`).join('')
@@ -6004,7 +6030,7 @@ $('pager').addEventListener('click', async e => {              // a címkék gom
   if (!p) return;
   if (b.dataset.tga === 'open') { await openTagPicker(p); return; }
   const s = new Set(tagSelOf(p.id));
-  if (b.dataset.tga === 'only') { s.clear(); s.add(b.dataset.tag); } else if (b.dataset.tga === 'off') s.delete(b.dataset.tag); else s.clear();
+  if (b.dataset.tga === 'only') { s.clear(); s.add(b.dataset.tag); } else if (b.dataset.tga === 'add') s.add(b.dataset.tag); else if (b.dataset.tga === 'off') s.delete(b.dataset.tag); else s.clear();
   tagSel.set(p.id, s);
   if (b.dataset.tga === 'only') sec.scrollTop = 0;
   await renderPage(sec, p);
@@ -6294,6 +6320,113 @@ function editItemCats(it) {
 }
 const catBtnText = () => { const n = catSug().length; return `🗂 Kategóriák${n ? ` (💡 ${n} javaslat)` : ''}`; };
 
+// ── ⭐ kedvencek (v5.6) ────────────────────────────────────────────────────────
+// items.fav: 0 = nem kedvenc, különben a megjelölés ideje. A csillag a lexikon szócikkein és a történelmi idővonal elemein mindig
+// látszik; máshol a hosszú nyomás menüjéből jelölhető, és csak a megjelölt elemen látszik.
+const FAV_KEY = '*';                                             // a szűrő kulcsa a kiválasztott címkék között (a tagFold nem adhat ilyet)
+const favFile = () => `${P.img.replace(/\/[^/]+$/, '')}/Kedvencek.txt`;
+const canFav = (it, p) => isEntry(it) && !it.hidden && !(isTlPage(p) && it.parent_id);
+const favText = on => (on ? '★' : '☆');
+function favBtn(it, p) {
+  if (!canFav(it, p)) return '';
+  const always = isTagPage(p) && (isTlPage(p) || !!it.parent_id);
+  return always || it.fav ? `<button class="favb${it.fav ? ' on' : ''}" data-act="fav" title="Kedvenc">${favText(it.fav)}</button>` : '';
+}
+async function setFav(id, on) {
+  await run('UPDATE items SET fav = ? WHERE id = ?', [on ? Date.now() : 0, id]);
+  document.querySelectorAll(`#pager [data-id="${id}"] .favb`).forEach(b => {
+    if (Number(b.closest('[data-id]').dataset.id) !== id) return;
+    b.classList.toggle('on', on);
+    b.textContent = favText(on);
+  });
+  favSaveSoon();
+}
+/** Az összes kedvenc oldalanként és blokkonként: [{p, n, groups: [{name, items}]}]. all = false: a zárt elemek nélkül (fájlhoz). */
+async function favList(all) {
+  const rows = await openAll(await q(`SELECT ${ICOLS} FROM items WHERE fav > 0 ${PAGE_ORDER}`));
+  const out = [];
+  for (const p of pages) {
+    if (all ? pageClosed(p) : p.plk) continue;
+    const l = rows.filter(it => it.page_id === p.id && canFav(it, p) && (all || !it.lk));
+    if (!l.length) continue;
+    const groups = [];
+    if (isTlPage(p)) groups.push({ name: '', items: l.sort((a, b) => tlKey(a) - tlKey(b) || a.id - b.id) });
+    else {
+      for (const par of [null, ...(await pageItems(p.id))]) {
+        const g = l.filter(it => (par ? it.parent_id === par.id : !it.parent_id)).sort((a, b) => a.sort - b.sort || a.id - b.id);
+        if (g.length) groups.push({ name: par ? (par.title || '').split('\n')[0] : '', items: g });
+      }
+    }
+    out.push({ p, n: l.length, groups });
+  }
+  return out;
+}
+const favTitle = (it, p) => { const t = (it.title || '(üres)').split('\n')[0], k = isLexPage(p) ? lexCut(t) : -1; return k > 0 ? [t.slice(0, k).trim(), t.slice(k + 3).trim()] : [t, '']; };
+/** Kedvencek.txt a Norbi/Jegyzet mappában: magától frissül. A zárt oldalak és elemek nem kerülnek bele, mert a fájl nincs titkosítva. */
+async function favSave() {
+  const l = await favList(false), n = l.reduce((a, x) => a + x.n, 0);
+  if (!n && !(await N.checkPath({ path: favFile() })).exists) return;
+  const L = ['KEDVENCEK – Norbi-Információ', `Frissítve: ${fmtDateTime(Date.now())} · ${n} db`];
+  for (const x of l) {
+    L.push('', '', `${pageLabel(x.p).toUpperCase()} (${x.n})`);
+    for (const g of x.groups) {
+      if (g.name) L.push('', `  ${g.name} (${g.items.length})`);
+      for (const it of g.items) {
+        const [a, b] = favTitle(it, x.p);
+        L.push(`    ★ ${isTlPage(x.p) && it.tly != null ? `${fmtTlR(it, true, false)}  ` : ''}${a}${b ? ` – ${b}` : ''}`);
+      }
+    }
+  }
+  await writeBytes(favFile(), new TextEncoder().encode(L.join('\r\n') + '\r\n'));
+}
+let favTmr = null;
+function favSaveSoon() { clearTimeout(favTmr); favTmr = setTimeout(() => favSave().catch(e => console.warn('Kedvencek.txt', e)), 1200); }
+
+/** Ugrás egy elemre (keresésből, kedvencekből): a szűrés kikapcsol, a blokkja lenyílik, odagörget és felvillantja. */
+async function jumpToItem(p, id, parentId) {
+  const i = pages.findIndex(x => x.id === p.id);
+  if (i < 0) return;
+  tagSel.delete(p.id);
+  tlFilter.delete(p.id);
+  if (parentId) expanded.add(parentId);
+  revealId = id;
+  goTo(i + 1, false);
+  await renderPage($('pager').children[i + 1], pages[i]);
+}
+async function openFavs() {
+  const m = modal('⭐ Kedvencek', '<div data-fl></div>', { full: true, footer: '<button data-act="ffile">📄 A lista fájlban</button>' });
+  let l = [];
+  const off = new Set();                                         // itt levett csillag: a sor a bezárásig még látszik (vissza lehet tenni)
+  const draw = async () => {
+    l = await favList(true);
+    const n = l.reduce((a, x) => a + x.n, 0);
+    mq(m, '[data-fl]').innerHTML = n ? l.map(x => `<div class="fvp"><h3>${esc(pageLabel(x.p))} <small>${x.n}</small></h3>${x.groups.map(g => `${g.name ? `<div class="fvg">${esc(g.name)} <small>${g.items.length}</small></div>` : ''}${g.items.map(it => {
+      const [a, b] = favTitle(it, x.p);
+      return `<div class="fvr" data-id="${it.id}"><div class="fvb" data-go="${it.id}">${isTlPage(x.p) && it.tly != null ? `<small>${esc(fmtTlR(it, true, false))}</small> ` : ''}<b${b ? ' class="lxh"' : ''}>${esc(a)}</b>${b ? `<div class="fvm">${esc(b)}</div>` : ''}</div><button class="favb on" data-star="${it.id}">★</button></div>`;
+    }).join('')}`).join('')}</div>`).join('')
+      : '<p class="hint">Még nincs kedvenced. A szócikkek és az idővonal elemeinek végén a ☆ jelre koppintva jelölheted meg őket. Máshol: hosszú nyomás az elemen → ⭐ Kedvenc.</p>';
+  };
+  await draw();
+  m.el.addEventListener('click', async e => {
+    const s = e.target.closest('[data-star]'), g = e.target.closest('[data-go]');
+    if (s) {
+      const id = Number(s.dataset.star), on = off.has(id);
+      if (on) off.delete(id); else off.add(id);
+      await setFav(id, on);
+      s.classList.toggle('on', on); s.textContent = favText(on);
+      return;
+    }
+    if (g) {
+      const id = Number(g.dataset.go);
+      for (const x of l) for (const gr of x.groups) for (const it of gr.items) if (it.id === id) { await m.close(); await jumpToItem(x.p, id, it.parent_id); return; }
+    }
+    if (e.target.closest('[data-act=ffile]')) {
+      try { clearTimeout(favTmr); await favSave(); if ((await N.checkPath({ path: favFile() })).exists) await openExternal(favFile()); else toast('Még nincs kedvenced'); }
+      catch (er) { toast(`A fájl itt van: ${favFile()}<br>${errText(er)}`.replace('<br>', ' – '), 5000); }
+    }
+  });
+}
+$('btn-fav').onclick = () => { if (dbOpen) openFavs(); };
 
 // ── beállítások ───────────────────────────────────────────────────────────────
 const hexFld = (k, l, ph) => `<div class="fld"><label>${l}</label><div class="hrow"><input data-f="${k}" value="${esc(S[k])}" placeholder="${ph}" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S[k]) || 'transparent')};pointer-events:none"></span><button data-savehex="${k}">✔ Alkalmaz</button></div></div>`;
@@ -6382,7 +6515,7 @@ async function openSettings() {
       <div class="hrow"><button data-act="perm">🔔 Engedélyek kérése</button><button data-act="appset">⚙ Az app Android-beállításai</button></div>
       <p class="hint">Xiaomi telefonon: az app beállításaiban az <b>Akkumulátor</b> legyen „Nincs korlátozás”, és az <b>Automatikus indítás</b> legyen bekapcsolva – különben a rendszer elnémíthatja az értesítéseket.</p></div>
     ${aiSettingsHtml()}
-    <div class="sec" data-pane="safe"><h3>ℹ️ Névjegy</h3><p class="hint">Norbi-Jegyzet v${VERSION}<br>Adatbázis: ${esc(P.db)}<br>Képek: ${esc(P.img)}</p></div>`);
+    <div class="sec" data-pane="safe"><h3>ℹ️ Névjegy</h3><p class="hint">Norbi-Információ v${VERSION}<br>Adatbázis: ${esc(P.db)}<br>Képek: ${esc(P.img)}</p></div>`);
   // részekre bontva: felül gombok, egyszerre egy rész látszik (az utoljára nyitott marad)
   const showTab = k => {
     settingsTab = SET_TABS.some(t => t[0] === k) ? k : 'gen';
@@ -6895,7 +7028,7 @@ App.addListener('backButton', async () => {
 
 /** Kilépés megerősítése (vissza gomb a ⏰ oldalon). */
 function askExit() {
-  const m = modal('🚪 Kilépés', '<p>Kilépsz a Norbi-Jegyzetből?</p>',
+  const m = modal('🚪 Kilépés', '<p>Kilépsz a Norbi-Információ appból?</p>',
     { footer: '<button data-act="no">Mégse</button><button class="pri" data-act="yes">Kilépés</button>' });
   mq(m, '[data-act=no]').onclick = () => m.close();
   mq(m, '[data-act=yes]').onclick = async () => { await m.close(); App.exitApp(); };

@@ -1,6 +1,8 @@
-# Norbi-Jegyzet (Android, v5.5)
+# Norbi-Jegyzet (Android, v5.6)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
+
+**Név (v5.6):** a telefonon (az ikon alatt és az app fejlécében) az app neve **Norbi-Információ**. A GitHub-tároló, a projektmappa, az APK kiadása és a telefonon az adatok mappája (`Norbi/Jegyzet`) a régi nevén marad, így a frissítés a meglévő appra telepszik, az adatok megmaradnak.
 
 ## Lapozás
 Az oldalak között húzással lapozhatsz, **körbe** is: az első oldalon (Visszaszámláló) jobbra húzva az utolsó jön, az utolsón balra húzva az első. Ha a lapozás félúton megállna, az app magától a legközelebbi oldalra igazít.
@@ -10,6 +12,7 @@ A ⚙️ ablak tetején hat gomb: ⏰ Általános (visszaszámláló, időzíté
 
 ## Felső sor
 - **🔍 Keresés:** feljön egy keresőmező; **3 karaktertől** gépelés közben jelennek meg a találatok minden oldalról (bejegyzés- és sorcímek, jegyzetek, linkek neve és címe). Az ékezet és a kis-/nagybetű nem számít („kartya” = „Kártya”). Minden találatnál látszik a típusa és hogy hol van; rákoppintva az app odaugrik, lenyitja a bejegyzést és felvillantja az elemet. PIN nélkül a zárt tartalomban és a zárt oldalakon nem keres (a zárt bejegyzés címében igen, mert az látszik).
+- **⭐ Kedvencek (v5.6):** minden lexikon-szócikk és a történelmi idővonal minden elemének végén egy ☆ jel van; koppintásra sárga ★ lesz, és addig marad, amíg le nem veszed. Máshol (Tenni, Venni, Adataim…) hosszú nyomás → ⭐ Kedvenc; ott csak a megjelölt elemen látszik csillag. A felső ⭐ gomb az összes kedvencet mutatja oldalanként és blokkonként; egy elemre koppintva odaugrik. A Lexikonnál a „Csak a szavak” melletti ⭐ csak az oldal kedvenceit mutatja; az idővonalon ugyanez a 🏷 ablakban van. A lista magától a `Norbi/Jegyzet/Kedvencek.txt` fájlba is bekerül. A zárt oldalak és elemek kedvencei a fájlba nem kerülnek bele, mert az nincs titkosítva.
 - **☀️ / 🌙 Nappali / éjszakai mód:** vált a világos és a sötét kinézet között (megjegyzi). Nappal minden szöveg fekete, a színek (oldalszín, véletlen színek) a kereteken és a gombokon sötétebb árnyalatban látszanak. A két háttérszín ⚙️ → 🖥 Megjelenés alatt hexa kóddal állítható; a kártyák és a betűk színe ehhez igazodik.
 - **🔓 / 🔒** – lásd Zárolás; **⚙️** – Beállítások.
 - **Keretek vastagsága:** ⚙️ → 🖥 Megjelenés: Vékony / Közepes (alap) / Vastag – minden keretre egyformán; a fejléc alatti színes vonal nem változik.
@@ -165,6 +168,7 @@ Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi esemén
 - **🗂 Kategóriák (v5.3):** közös, fix lista; minden szócikk pontosan három szót kap: *Mi ez?* (ember, élőlény, tárgy, hely, esemény, fogalom) · *Milyen fajta?* (a csoporton belül: tudós, állat, háború…) · *Melyik terület?* (fizika, történelem…). Ugyanazokon az oldalakon működik, mint a címkék.
 - **📖 A szavak a lexikonban (v5.4):** azokon a jegyzetoldalakon, ahol a 🏷 Kategóriák és címkék be van kapcsolva, a „szó – magyarázat” sorokban a szó külön sorban, nagyobb betűvel és saját színnel áll, alatta a magyarázat. Az oldal minden bejegyzésére érvényes, a később felvettekre is; a tárolt szöveg nem változik. A szó színe (nappali és éjszakai külön) és betűmérete: ⚙️ → 🖥 Megjelenés → 📖 Lexikon.
 - **☐ Csak a szavak (v5.4):** a 🏷 Címkék gomb mellett. Bekapcsolva csak a szavak látszanak egymás alatt; koppintásra lenyílik a magyarázat a kategóriákkal és a címkékkel, újabb koppintásra becsukódik. A menü ilyenkor hosszú nyomásra jön. Oldalanként megjegyzi; keresésből odaugorva a talált szó nyitva jelenik meg.
+- **Összecsukás (v5.6):** „Csak a szavak” nézetben a kinyitott szócikkek a blokk becsukása után is nyitva maradnak. Ha van nyitott szócikk, a blokk fejében megjelenik egy gomb két egymás felé mutató nyíllal: ez a blokk összes szócikkét egyszerre becsukja.
 - **Darabszámok (v5.5):** a Lexikonnál a felső oldalválasztó gomb mellett az egész oldal, a blokkok neve mellett jobbra az adott blokk szócikkeinek száma látszik.
 - **A magyarázat színe (v5.5):** ⚙️ → 🖥 Megjelenés → 📖 Lexikon, nappali és éjszakai külön. Üresen hagyva éjszaka az oldal színe, nappal fekete.
 - **Ismétlődő szócikkek (v5.5):** az AI-feltöltés az oldal többi blokkját is megnézi. A 📝 Saját szólistában indulás előtt jelzi, melyik szó van már meg máshol és hol; ezeket kihagyja, hacsak be nem pipálod: ☐ Ide is kérem ezeket. A 📋 Átnézésnél „már megvan itt: …” felirat látszik mellettük, és alapból nincsenek bepipálva.

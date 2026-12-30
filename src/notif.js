@@ -29,7 +29,7 @@ export async function initNotifications(onAction) {
     const p = await LocalNotifications.checkPermissions();
     if (p.display !== 'granted') await LocalNotifications.requestPermissions();
     await LocalNotifications.createChannel({
-      id: CHANNEL, name: 'Emlékeztetők', description: 'A Norbi-Jegyzet időzített értesítései',
+      id: CHANNEL, name: 'Emlékeztetők', description: 'A Norbi-Információ időzített értesítései',
       importance: 5, visibility: 1, vibration: true, lights: true,
     });
     try { VOICE_CHANNEL = (await N.voiceChannel()).id || VOICE_CHANNEL; } catch (e) { console.warn('Hangcsatorna:', e); }

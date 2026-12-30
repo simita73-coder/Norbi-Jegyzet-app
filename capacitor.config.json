@@ -1,6 +1,6 @@
 {
   "appId": "hu.norbi.jegyzet",
-  "appName": "Norbi-Jegyzet",
+  "appName": "Norbi-Információ",
   "webDir": "www",
   "plugins": {
     "LocalNotifications": {

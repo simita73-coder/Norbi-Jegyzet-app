@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>Norbi-Jegyzet</title>
+<title>Norbi-Információ</title>
 <style>
 :root{
   --bg:#101219;--bg2:#181b24;--bg3:#20242f;--bg4:#2a2f3c;--border:#2e3442;--border2:#3c4354;
@@ -634,6 +634,25 @@ select[data-aims]{width:100%}
 .tlc.tlhid+.subs{display:none}
 .tlbody>.subs,.tlbb>.subs{margin:2px 0 10px 10px}
 .row.sub>.body>.t .srcm{position:absolute;top:-7px;right:10px;padding:0 3px;line-height:13px;border-radius:6px;background:var(--bg);opacity:1}
+/* v5.6: kedvencek, összecsukás */
+.favb{flex:0 0 auto;align-self:center;width:38px;height:34px;margin:-6px -8px -6px 0;padding:0;font-size:22px;line-height:1;background:transparent;border:none;color:var(--txt3)}
+.favb.on{color:#ffc61a}
+.light .favb.on{color:#d99400}
+.row:has(>.favb){gap:4px}
+.row.sub:has(>.favb)>.body>.t .srcm{right:46px}
+.lxw.lxc>.favb{margin-top:-8px;margin-bottom:-8px}
+.tlc:has(>.favb){padding-right:42px}
+.tlc>.favb{position:absolute;right:2px;top:50%;transform:translateY(-50%);margin:0}
+.colb{flex:0 0 auto;display:flex;align-items:center;justify-content:center;width:40px;height:32px;margin:-3px 0 -3px auto;padding:0;border-radius:16px;color:var(--txt)}
+.colb:not([style*=none])+.exp{margin-left:0}
+.fvp h3{margin:14px 0 6px}
+.fvp h3 small,.fvg small{color:var(--txt2);font-weight:400;font-size:13px}
+.fvg{font-weight:600;margin:10px 0 4px;color:var(--txt2)}
+.fvr{display:flex;align-items:center;gap:6px;border:1px solid var(--border2);border-radius:10px;padding:8px 10px;margin:6px 0}
+.fvr .favb{margin:0 -6px 0 0}
+.fvb{flex:1;min-width:0;overflow-wrap:anywhere;cursor:pointer}
+.fvb small{color:var(--txt2)}
+.fvm{font-size:14px;margin-top:2px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 /* v5.5: a nyitott blokk feje fent marad; darabszámok */
 .row .hd{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
 .row .hd .t{flex:1 1 auto;min-width:0;max-width:100%}
@@ -680,15 +699,16 @@ select[data-aims]{width:100%}
 <body>
 <div id="app">
   <div id="top">
-    <h1>Norbi-Jegyzet<small id="ver"></small></h1>
+    <h1>Norbi-Információ<small id="ver"></small></h1>
     <button id="btn-search" class="ghost tb" title="Keresés">🔍</button>
+    <button id="btn-fav" class="ghost tb" title="Kedvencek">⭐</button>
     <button id="btn-theme" class="ghost tb" title="Nappali mód">☀️</button>
     <button id="btn-lock" class="ghost tb" style="display:none">🔒</button>
     <button id="btn-settings" class="ghost tb">⚙️</button>
   </div>
   <div id="perm">
     <p style="font-size:40px;margin:0">📁</p>
-    <p>A Norbi-Jegyzet a <b>Norbi/Jegyzet</b> mappában tárolja az adatokat. Ehhez a „Minden fájl kezelése” engedély kell.</p>
+    <p>A Norbi-Információ a <b>Norbi/Jegyzet</b> mappában tárolja az adatokat. Ehhez a „Minden fájl kezelése” engedély kell.</p>
     <button id="perm-btn" class="pri">Engedély megadása</button>
     <p class="hint">Engedélyezés után térj vissza az appba.</p>
   </div>
