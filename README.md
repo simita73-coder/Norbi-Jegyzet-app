@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v5.7)
+# Norbi-Jegyzet (Android, v5.8)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -146,13 +146,19 @@ Harmadik oldaltípus: ⚙️ → 📑 Oldalak → ➕ Új oldal → **Az oldal t
 - **Hosszú nyomás:** 📅 Dátum, 🎨 Jelölés (🟢 kellemes, 🟠 semleges, 🔴 szomorú, ⚪ nincs), ➕ Hozzáadás, ⇄ Áthelyezés, 🔒 Zárolás, 🗑 Törlés. A jelölés színe a csíkon lévő pöttyön és a kereten látszik; a három szín a ⚙️ → Megjelenés alatt hexa kóddal átírható. A dátumra koppintva is módosítható.
 - A 🔍 keresés a dátumot is mutatja. Jegyzetoldalról áthelyezett bejegyzés a mai dátumot kapja. A zárolás (elemenként vagy az egész oldal) itt is működik.
 
-## 🇬🇧 Angol szavak (v5.7)
+## 🇬🇧 Angol szavak (v5.8)
 Külön oldaltípus: ⚙️ → 📑 Oldalak → ➕ Új oldal → **🇬🇧 Angol szavak**. A 2650 leggyakoribb angol szó sorrendje a programban van; az adatbázisba csak a már megíratott szavak kerülnek.
-- **🤖 Következő szavak:** 20, 40 vagy 100 szó egyszerre. Mindig onnan folytatja, ahol abbamaradt. Egyetlen AI írja (alapból a Sonnet, átállítható), az ár indítás előtt látszik.
-- Egy szó: **house** – [hausz] ház; lakóház, alatta egy rövid angol példamondat és a magyar fordítása. A kiejtés magyar betűkkel van; a „th” a zöngétlen, a „dh” a zöngés angol th hang; a ' jel a hangsúlyos szótag előtt áll, ha az nem az első.
-- A szavak rögtön a helyükre kerülnek, 100-as blokkokba (1–100, 101–200…), a blokkon belül gyakorisági sorrendben. Ha valami közben megszakad, a kész szavak megmaradnak.
-- Ha egy szót nem kérsz, az indítás előtti listában koppints rá: kimarad, és a következő jön a helyére.
-- Itt is működik a „Csak a szavak”, az összecsukás és a ⭐. Fent a szám mutatja, hány szó van már meg.
+- **Szavak blokk:** az összes szó egyetlen blokkban van, sorszámozva. Mellé bármilyen más bejegyzést felvehetsz (pl. Mondatok). A v5.7 százas blokkjait az app az első megnyitáskor magától összevonja. A blokk átnevezhető.
+- **Sorszám:** a fontossági (gyakorisági) hely, 1–2650. A listán nem szereplő, saját szavak 2651-től kapnak sorszámot, a felvétel sorrendjében.
+- **🔢 Fontosság / 🔤 ABC:** a két sorrend között vált. ABC-ben is a fontossági sorszám látszik a szó előtt.
+- **🤖 Új szavak:** 20, 40 vagy 100 szó egyszerre, mindig onnan, ahol abbamaradt; vagy saját szavak beírva. Egyetlen AI írja (alapból a Sonnet, átállítható), az ár indítás előtt látszik. Ha valami közben megszakad, a kész szavak megmaradnak. Ha egy szót nem kérsz, az indítás előtti listában koppints rá.
+- **Egy szó:** alapból csak a szó látszik, koppintásra nyílik: [kiejtés] jelentés, alatta az angol példamondat és a fordítása. A szó a mondatban is a saját színével van kiemelve (ragozott alakban is). A szín: ⚙️ → 🖥 Megjelenés → 🇬🇧 Angol szavak.
+- **➕ Új példamondatok:** a lenyitott szó alján (vagy a menüjében); az AI két új mondatot ír a meglévők alá. Többször is kérhető.
+- A kiejtés magyar betűkkel van; a „th” a zöngétlen, a „dh” a zöngés angol th hang; a ' jel a hangsúlyos szótag előtt áll, ha az nem az első.
+- A 🔍 kereső itt a szóban és a jelentésében keres; a példamondatokban csak a „☐ A szócikkek szövegében is” bekapcsolásával.
+
+## 💬 Kérdezek az AI-tól (v5.8)
+Hosszú nyomás egy angol szón, egy lexikon-szócikken vagy a történelmi idővonal egy elemén → **💬 Kérdezek az AI-tól** (az angol szavaknál a lenyitott szó alján is ott a gomb). Az appon belül nyílik egy beszélgetés: vannak kész kérdések, és bármit beírhatsz; a további kérdéseknél emlékszik az előzőekre. Csak az adott szócikk szövege és a kérdéseid mennek ki, zárt elemről nem lehet kérdezni. A beszélgetés az app bezárásáig marad meg. Alapból a Sonnet válaszol, átállítható; a költség az ablakban látszik.
 
 ## 🤖 AI-feltöltés (v4.1)
 Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi események) három AI-val: **Claude, GPT, Gemini** dolgozik, az **összesítő (alapból Claude Opus, magas effort; v4.9-től GPT vagy Gemini is lehet)** összefésüli és ellenőrzi.

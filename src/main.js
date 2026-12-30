@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '5.7';
+const VERSION = '5.8';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -37,7 +37,7 @@ const DEFAULTS = {
   tl_date_n: '#ffffff', tl_date_d: '#000000', tl_name_n: '', tl_name_d: '',
   ai_use: 'anthropic,openai,gemini', ai_n: '15', ai_len: 'mid', ai_lenx: '', ai_lend: 'mid', ai_test: '', ai_tests: '', ai_web: '1', ai_lock: '0', ai_spend: '',
   tag_fg_n: '#9ecbff', tag_bg_n: '#1d2b3f', tag_fg_d: '#0b3d91', tag_bg_d: '#dbe7fb',
-  lex_fg_n: '#ffd479', lex_fg_d: '#8a3b00', lex_fs: '19', lex_tx_n: '', lex_tx_d: '',
+  lex_fg_n: '#ffd479', lex_fg_d: '#8a3b00', lex_fs: '19', lex_tx_n: '', lex_tx_d: '', eng_fg_n: '#ffd479', eng_fg_d: '#8a3b00', eng_sort: 'rank',
   cat_fg_n: '#a5e8b8', cat_bg_n: '#173422', cat_fg_d: '#14532d', cat_bg_d: '#d8f3e0', cats: '', cat_sug: '', cat_no: '',
 };
 /**
@@ -206,6 +206,7 @@ function applyTheme() {
   r.style.setProperty('--tagfg', normHex(day ? S.tag_fg_d : S.tag_fg_n) || (day ? '#0b3d91' : '#9ecbff'));
   r.style.setProperty('--tagbg', normHex(day ? S.tag_bg_d : S.tag_bg_n) || 'transparent');
   r.style.setProperty('--lexfg', normHex(day ? S.lex_fg_d : S.lex_fg_n) || (day ? '#8a3b00' : '#ffd479'));   // lexikon: a címszó színe
+  r.style.setProperty('--engfg', normHex(day ? S.eng_fg_d : S.eng_fg_n) || (day ? '#8a3b00' : '#ffd479'));   // angol: a szó színe (a mondatban is)
   const ltx = normHex(day ? S.lex_tx_d : S.lex_tx_n);           // a magyarázat színe; üres = az oldal színe
   if (ltx) r.style.setProperty('--lextx', ltx); else r.style.removeProperty('--lextx');
   r.style.setProperty('--catfg', normHex(day ? S.cat_fg_d : S.cat_fg_n) || (day ? '#14532d' : '#a5e8b8'));
@@ -590,7 +591,7 @@ const isLexPage = p => isEngPage(p) || (isTagPage(p) && !isTlPage(p));
 function expBtn(it, c) {
   const open = expanded.has(it.id);
   const parts = [];
-  if (c && c.rows) parts.push(`${c.rows} ${isEngPage(pageById(it.page_id)) ? 'szó' : isLexPage(pageById(it.page_id)) ? 'szócikk' : 'sor'}${c.rdone ? ` (${c.rdone} kész)` : ''}`);
+  if (c && c.rows) parts.push(`${c.rows} ${isEngPage(pageById(it.page_id)) ? (pageById(it.page_id)._engb === it.id ? 'szó' : 'sor') : isLexPage(pageById(it.page_id)) ? 'szócikk' : 'sor'}${c.rdone ? ` (${c.rdone} kész)` : ''}`);
   if (c && c.note) parts.push('📝' + (c.note > 1 ? c.note : ''));
   if (c && c.link) parts.push('🔗' + (c.link > 1 ? c.link : ''));
   if (c && c.img) parts.push('🖼' + (c.img > 1 ? c.img : ''));
@@ -608,11 +609,6 @@ function lexParts(it, o) {
   if (!o.sub || it.hidden) return null;
   const p = pageById(it.page_id), k = isLexPage(p) ? lexCut(it.title) : -1;
   return k < 0 ? null : { h: it.title.slice(0, k).trim(), m: it.title.slice(k + 3).trim(), w: !!p.lexw, eng: isEngPage(p) };
-}
-/** Angol szó: [kiejtés] jelentés, alatta az angol példamondat és a fordítása. */
-function engBody(m) {
-  const [a, b, ...r] = m.split('\n'), k = /^\[[^\]]*\]/.exec(a);
-  return `${k ? `<span class="enk">${esc(k[0])}</span>${esc(a.slice(k[0].length))}` : esc(a)}${b ? `<div class="enx">${esc(b)}</div>` : ''}${r.length ? `<div class="enh">${esc(r.join('\n'))}</div>` : ''}`;
 }
 /** A lista tetején (a fent álló blokkfej alatt) látszó sor: {id, y, top}; keepTopRow: a művelet után ugyanott marad. */
 function topRow(sec) {
@@ -641,14 +637,16 @@ async function toggleLexw(sec, p) {
 /** Összecsukás gomb a blokk fejében (két egymás felé mutató nyíl): csak akkor látszik, ha van a blokkban nyitott szócikk. */
 const COLB = '<button class="colb" data-act="lxshut" title="A blokk nyitott szócikkeinek összecsukása" style="display:none"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v7M8 5.5l4 4 4-4M12 22v-7M8 18.5l4-4 4 4M4 12h16"/></svg></button>';
 function updColb(sec) {
-  sec.querySelectorAll('.colb').forEach(b => { b.style.display = b.closest('.blk').querySelector('.lxw:not(.lxc)') ? '' : 'none'; });
+  sec.querySelectorAll('.colb').forEach(b => { b.style.display = (b.closest('.blk') || sec).querySelector('.lxw:not(.lxc)') ? '' : 'none'; });
 }
 
+/** Angol szó sorszáma (csak a „Szavak” blokkban van _no). A szó tartalma csak lenyitáskor készül el, mert több ezer sor is lehet. */
+const engNo = it => (it._no ? `<span class="enn">${it._no}.</span> ` : '');
 /** 📄 Bejegyzés vagy ▫️ sor. o: {sorting, cc (a bejegyzés alatti darabszámok), sub (sor), col} */
 function entryHtml(it, o) {
   const parked = isParked(it), lx = lexParts(it, o), lw = lx && lx.w;
   return `<div class="row el${o.sub ? ' sub' : ''}${it.done ? ' done' : ''}${parked ? ' parked' : ''}${lw ? ` lxw${lexOpen.has(it.id) ? '' : ' lxc'}` : ''}${colCls(o.col)}" data-id="${it.id}"${it.lk ? ' data-lk="1"' : ''}${colVar(o.col)}>
-    <div class="body" data-act="${lw ? 'lxtap' : o.sub ? 'menu' : 'tap'}" data-hold>${o.sub || o.tl ? '' : '<div class="hd">'}<div class="t">${lx ? `<div class="lxh">${esc(lx.h)}${lx.eng ? '' : srcMark(it)}</div><div class="lxm">${lx.eng ? engBody(lx.m) : esc(lx.m)}</div>` : o.sub ? rowTitleHtml(it.title) : esc(it.title || '(üres)')}${o.tl || lx ? '' : srcMark(it)}${!o.sub && it.olk ? ' <span class="lkm">🔒</span>' : ''}</div>${o.sub || o.tl ? '' : `${o.open && isLexPage(o.p) && o.p.lexw ? COLB : ''}${expBtn(it, o.cc)}</div>`}${o.tl || o.sorting ? '' : itemTagsHtml(it)}${dueLine(it)}</div>
+    <div class="body" data-act="${lw ? 'lxtap' : o.sub ? 'menu' : 'tap'}" data-hold>${o.sub || o.tl ? '' : '<div class="hd">'}<div class="t">${lx ? `<div class="lxh">${engNo(it)}${esc(lx.h)}${lx.eng ? '' : srcMark(it)}</div><div class="lxm">${!lx.eng ? esc(lx.m) : !it._no ? esc(lx.m) : lw && !lexOpen.has(it.id) ? '' : engFull(it.title)}</div>` : o.sub ? engNo(it) + rowTitleHtml(it.title) : esc(it.title || '(üres)')}${o.tl || lx ? '' : srcMark(it)}${!o.sub && it.olk ? ' <span class="lkm">🔒</span>' : ''}</div>${o.sub || o.tl ? '' : `${o.open && isLexPage(o.p) && o.p.lexw ? COLB : ''}${expBtn(it, o.cc)}</div>`}${o.tl || o.sorting ? '' : itemTagsHtml(it)}${dueLine(it)}</div>
     ${o.sorting ? '' : favBtn(it, pageById(it.page_id))}${o.shop && o.sub && !o.sorting && !it.hidden ? `<button class="buyb${it.buy ? ' on' : ''}" data-act="${it.buy ? 'unbuy' : 'buy'}" title="${it.buy ? 'Megvan (vissza a helyére)' : 'Venni kell'}">${it.buy ? '☑' : '☐'}</button>` : ''}
     ${o.sorting && !it.done ? mvHtml(o, !parked) : ''}
   </div>`;
@@ -760,12 +758,13 @@ async function subsHtml(parent, sorting, col) {
   const pp = pageById(parent.page_id);
   const shop = !!(pp && pp.shop);
   // bevásárló listán a bejelölt („venni kell”) sorok a felső „Most venni” keretben vannak, a helyükön nem
-  const kids = (await rowsOf(parent.id)).filter(k => !(shop && k.buy && isEntry(k)));
+  const eng = isEngPage(pp) && pp._engb === parent.id;           // angol „Szavak” blokk: sorszám, és fontossági vagy ABC sorrend
+  const kids = eng ? engSorted(await rowsOf(parent.id)) : (await rowsOf(parent.id)).filter(k => !(shop && k.buy && isEntry(k)));
   const { active, parked, done } = splitItems(kids);
   const o = { sorting, sub: true, col, shop };
   const rest = [...parked, ...done];
   return `<div class="subs${colCls(col)}" data-parent="${parent.id}"${colVar(col)}>${isTlPage(pp) ? itemTagsHtml(parent) : ''}
-    <div class="list" data-list="rows" data-parent="${parent.id}">${await elsHtml(active, o)}</div>
+    <div class="list${eng ? ' engl' : ''}"${eng ? '' : ` data-list="rows" data-parent="${parent.id}"`}>${await elsHtml(active, o)}</div>
     ${rest.length ? `<div class="list">${await elsHtml(rest, o)}</div>` : ''}
     <div class="addrow"><textarea rows="1" placeholder="Új sor…"></textarea>${addBtns('addrow', 'Új sor')}<button data-act="addnote" title="Jegyzet">📝</button><button data-act="addlink" title="Link">🔗</button><button data-act="addimg" title="Kép">🖼</button><button data-act="aifill" title="AI-feltöltés ide">🤖</button></div>
   </div>`;
@@ -812,7 +811,9 @@ async function renderPage(sec, p) {
   sec.classList.remove('tlpage', 'gympage');
   const sorting = sortMode.has(p.id);
   if (p.cmode === 'rnd') await assignColors(p.id);
-  const items = await pageItems(p.id);
+  let items = await pageItems(p.id);
+  if (isEngPage(p) && await engPrep(p, items)) items = await pageItems(p.id);
+  sec.classList.toggle('engp', isEngPage(p));
   const cc = await childCounts(p.id);
   const { active, parked, done } = splitItems(items);
   const o = { sorting, sub: false, p, cc };
@@ -824,7 +825,7 @@ async function renderPage(sec, p) {
   const rnd = p.cmode === 'rnd';
   if (p.lexw && revealId != null) lexOpen.add(revealId);            // keresésből ide ugorva a szó legyen lenyitva
   const lexOn = isLexPage(p), tagOn = isTagPage(p), hits = lexOn && !sorting && tagSelOf(p.id).size ? await tagHitsHtml(p) : null;
-  const tagRow = lexOn ? `<div class="tltb">${isEngPage(p) ? '<button class="enb" data-act="engnext" title="A következő szavak megíratása">🤖 Következő szavak</button>' : ''}${tagOn ? tagBtnHtml(p, true) : ''}<button data-act="lexw"${p.lexw ? ' class="on"' : ''} title="Csak a szavak látszanak, a magyarázat koppintásra nyílik">${p.lexw ? '☑' : '☐'} Csak a szavak</button>${favFilterBtn(p)}</div>${hits ? tagBarHtml(p, await pageTags(p.id), hits.n) : ''}` : '';
+  const tagRow = lexOn ? `<div class="tltb">${isEngPage(p) ? '<button class="enb" data-act="engnext" title="A következő szavak megíratása">🤖 Új szavak</button>' : ''}${tagOn ? tagBtnHtml(p, true) : ''}<button data-act="lexw"${p.lexw ? ' class="on"' : ''} title="Csak a szavak látszanak, a magyarázat koppintásra nyílik">${p.lexw ? '☑' : '☐'} Csak a szavak</button>${isEngPage(p) ? `<button data-act="engsort" title="A szavak sorrendje: fontosság vagy ABC">${S.eng_sort === 'abc' ? '🔤 ABC' : '🔢 Fontosság'}</button>` : ''}${favFilterBtn(p)}</div>${hits ? tagBarHtml(p, await pageTags(p.id), hits.n) : ''}` : '';
   sec.innerHTML = `<div class="pht"><div class="ph"${pc ? ` style="border-bottom:3px solid ${pc}"` : ''}>
       <button class="upb" data-act="top" title="Az oldal tetejére">⬆</button>
       <span class="seg"><button data-act="cmode" data-m=""${rnd ? '' : ' class="on"'}>🎨 Oldal</button><button data-act="cmode" data-m="rnd"${rnd ? ' class="on"' : ''}>🎲 Véletlen</button></span>
@@ -832,14 +833,14 @@ async function renderPage(sec, p) {
       <span class="switch${sorting ? ' on' : ''}" data-act="sort">↕ Rendezés: ${sorting ? 'BE' : 'KI'}</span></div>
     <div class="quick"><textarea rows="1" placeholder="Új bejegyzés…"></textarea><button data-act="quick" title="Bejegyzés">📄</button><button data-act="qnote" title="Jegyzet">📝</button><button data-act="qlink" title="Link">🔗</button><button data-act="qimg" title="Kép">🖼</button></div>${tagRow}</div>
     ${hits ? hits.html : `${p.shop ? await shopBoxHtml(p, sorting) : ''}
-    <div class="list" data-list="items">${(await elsHtml(active, o)) || (isEngPage(p) ? '<div class="empty">Még üres. Fent a 🤖 Következő szavak gombbal kérheted le az első 20 szót.</div>' : '') || '<div class="empty">Még üres. Írj fent egy bejegyzést, vagy adj hozzá jegyzetet 📝, linket 🔗, képet 🖼.</div>'}</div>
+    <div class="list" data-list="items">${(await elsHtml(active, o)) || (isEngPage(p) ? '<div class="empty">Még üres. Fent a 🤖 Új szavak gombbal kérheted le az első 20 szót.</div>' : '') || '<div class="empty">Még üres. Írj fent egy bejegyzést, vagy adj hozzá jegyzetet 📝, linket 🔗, képet 🖼.</div>'}</div>
     ${parked.length ? `<div class="sep">Kész ebben a körben (ismétlődő)</div><div class="list">${await elsHtml(parked, o)}</div>` : ''}
     ${done.length ? `<div class="sep">Kész <button class="ghost" data-act="cleardone" style="font-size:12px;padding:2px 6px;color:var(--txt3)">🗑 készek törlése</button></div><div class="list">${await elsHtml(done, o)}</div>` : ''}`}`;
   updColb(sec);
   stickHeads(sec);
   sec.scrollTop = keepTop;
   sec.classList.toggle('scrolled', sec.scrollTop > 250);
-  if (isLexPage(p)) pgCount.set(p.id, [...cc.values()].reduce((a, c) => a + c.rows, 0)); else pgCount.delete(p.id);
+  if (isLexPage(p)) pgCount.set(p.id, isEngPage(p) ? (cc.get(p._engb) || { rows: 0 }).rows : [...cc.values()].reduce((a, c) => a + c.rows, 0)); else pgCount.delete(p.id);
   renderPageBtn();
   hydrateImgs(sec);
   const nw = revealId != null && sec.querySelector(`[data-id="${revealId}"]`);
@@ -893,7 +894,7 @@ function renderPageBtn() {
   const cb = $('cdbtn');                                   // csak a ⏰ oldalon: miben mutassa a hátralévő időt
   cb.style.display = curIdx === 0 ? '' : 'none';
   const n = t.id != null && !pageClosed(t) ? pgCount.get(t.id) : null;
-  $('pgcnt').innerHTML = n ? `<b>${n}</b><small>${isEngPage(t) ? `/ ${ENG_WORDS.length} szó` : 'szócikk'}</small>` : '';
+  $('pgcnt').innerHTML = n ? `<b>${n}</b><small>${isEngPage(t) ? n <= ENG_WORDS.length ? `/ ${ENG_WORDS.length} szó` : 'szó' : 'szócikk'}</small>` : '';
   $('pbar').classList.toggle('wcnt', !!n);
   cb.innerHTML = `${CD_LABEL[S.cd_mode] || CD_LABEL.mix} <span class="car">▾</span>`;
 }
@@ -1376,6 +1377,7 @@ async function openMenu(id, { onClosed = null } = {}) {
   const where = `📁 ${esc(pageLabel(p))}${parent ? ` › 📄 ${esc(parent.title || '(üres)')}` : ''}${it.lk ? ' · 🔒 zárt' : ''}`;
   const btn = (act, ic, label, sub = '') => `<button class="mi" data-act="${act}"><span class="mii">${ic}</span><span class="mil">${label}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
   const items = [];
+  if (canAsk(it, p)) items.push(btn('ask', '💬', 'Kérdezek az AI-tól', 'erről a szócikkről, itt az appban'));
   const tlTop = isTlPage(p) && !it.parent_id;           // idővonal eleme: dátum és jelölés, nincs kész / időzítés
   if (entry && !tlTop) {
     if (it.done) items.push(btn('done', '↩', 'Visszavonás', 'a kész jelölés visszavonása'));
@@ -1398,9 +1400,11 @@ async function openMenu(id, { onClosed = null } = {}) {
   if (it.kind === 'link') items.push(btn('url', '🌐', 'Megnyitás a böngészőben', esc(shortUrl((it.links[0] || {}).url))), btn('link', '✏', 'Link szerkesztése'));
   if (it.kind === 'img') items.push(btn('img', '🔍', 'Megnyitás teljes képernyőn'));
   if (entry && !it.parent_id) items.push(btn('addin', '➕', 'Hozzáadás a bejegyzésbe', 'sor, jegyzet, link vagy kép – a végére'));
-  if (entry && !it.parent_id && isEngPage(p)) items.push(btn('aifill', '🤖', 'Következő angol szavak', 'gyakorisági sorrendben'));
+  const engB = isEngPage(p) && p._engb === it.id;
+  if (isEngPage(p) && it.parent_id === p._engb && isRow && lexCut(it.title) > 0) items.push(btn('engmore', '➕', 'Új példamondatok', 'két új mondat az AI-tól, a meglévők megmaradnak'));
+  if (engB) items.push(btn('aifill', '🤖', 'Új angol szavak', 'a következők a listáról, vagy a saját szavaid'));
   else if (entry && !it.parent_id) items.push(btn('aifill', '🤖', 'AI-feltöltés ide', 'címszavak a bejegyzés alá, három AI-val'));
-  if (entry && !it.parent_id && !isEngPage(p) && num(await qVal("SELECT COUNT(*) FROM items WHERE parent_id = ? AND kind = ''", [it.id]), 0) > 1) items.push(btn('alpha', '🔤', 'ABC sorrendbe', 'a sorok ábécérendben (magyar ábécé)'));
+  if (entry && !it.parent_id && !engB && num(await qVal("SELECT COUNT(*) FROM items WHERE parent_id = ? AND kind = ''", [it.id]), 0) > 1) items.push(btn('alpha', '🔤', 'ABC sorrendbe', 'a sorok ábécérendben (magyar ábécé)'));
   if ((entry || it.kind === 'note') && (it.ro || it.src || (parent && parent.src))) {
     items.push(it.ro ? btn('ro', '✏', 'Szerkesztés engedélyezése', `le van zárva, hogy véletlenül se módosuljon${entry && !it.parent_id ? ' – az alatta lévő szövegekkel együtt oldja fel' : ''}`)
       : btn('ro', '🔏', 'Szerkesztés lezárása', 'csak olvasható lesz, a billentyűzet sem jön elő'));
@@ -1452,9 +1456,11 @@ async function openMenu(id, { onClosed = null } = {}) {
           toast(v ? '🔏 Lezárva – csak olvasható' : '✏ Szerkeszthető', 2500);
           await m.close(); break;
         }
-        case 'aifill': after = () => (isEngPage(p) ? openEng(p) : openAiFill(it.page_id, it.id)); expanded.add(it.id); await m.close(); break;
+        case 'aifill': after = () => (isEngPage(p) && p._engb === it.id ? openEng(p) : openAiFill(it.page_id, it.id)); expanded.add(it.id); await m.close(); break;
         case 'alpha': await sortRowsAlpha(it.id); expanded.add(it.id); toast('🔤 ABC sorrendbe téve'); await m.close(); break;
         case 'cats': after = async () => { await editItemCats(it); await renderAll(); }; await m.close(); break;
+        case 'ask': after = async () => { await renderAll(); await openAsk(it.id); }; await m.close(); break;
+        case 'engmore': after = async () => { lexOpen.add(it.id); await renderAll(); await engMore(it.id); }; await m.close(); break;
         case 'fav': await setFav(it.id, !it.fav); await m.close(); break;
         case 'tags': after = async () => { await editItemTags(it); await renderAll(); }; await m.close(); break;
         case 'tlcol': after = () => pickTlMark(it.id); await m.close(); break;
@@ -2096,7 +2102,7 @@ function bindPager() {
   const endHold = () => { if (hold) { clearTimeout(hold.t); hold.box.classList.remove('holding'); hold = null; } };
   pager.addEventListener('pointerdown', e => {
     const b = e.target.closest('[data-hold]');
-    if (!b || e.target.closest('.exp,.colb,.favb') || e.target.closest('.page.sorting')) return;   // rendezés közben nincs menü, csak húzás
+    if (!b || e.target.closest('.exp,.colb,.favb,.enm,.enm2') || e.target.closest('.page.sorting')) return;   // rendezés közben nincs menü, csak húzás
     const el = b.closest('[data-id],[data-fid],[data-dir],[data-gid]');
     if (!el) return;
     endHold();
@@ -2239,12 +2245,13 @@ function bindPager() {
         case 'lxtap': {                          // „Csak a szavak”: a magyarázat le / fel
           const shut = lexOpen.has(id);
           if (shut) lexOpen.delete(id); else lexOpen.add(id);
+          if (!shut && isEngPage(pageById(pid)) && !row.querySelector('.lxm').innerHTML) row.querySelector('.lxm').innerHTML = engFull((await getItem(id)).title);
           row.classList.toggle('lxc', shut);
           updColb(sec);
           break;
         }
         case 'lxshut': {                         // a blokk összes nyitott szócikke becsukódik; a képernyő tetején lévő szó a helyén marad
-          await keepTopRow(sec, async () => t.closest('.blk').querySelectorAll('.lxw:not(.lxc)').forEach(r => { lexOpen.delete(Number(r.dataset.id)); r.classList.add('lxc'); }));
+          await keepTopRow(sec, async () => (t.closest('.blk') || sec).querySelectorAll('.lxw:not(.lxc)').forEach(r => { lexOpen.delete(Number(r.dataset.id)); r.classList.add('lxc'); }));
           updColb(sec);
           break;
         }
@@ -2324,10 +2331,13 @@ function bindPager() {
         }
         case 'aifill': {
           const subs2 = t.closest('.subs');
-          if (isEngPage(pageById(pid))) await openEng(pageById(pid));
+          if (isEngPage(pageById(pid)) && subs2 && Number(subs2.dataset.parent) === pageById(pid)._engb) await openEng(pageById(pid));
           else await openAiFill(pid, subs2 ? Number(subs2.dataset.parent) : null);
           break;
         }
+        case 'ask': await openAsk(id); break;
+        case 'engmore': await engMore(id); break;
+        case 'engsort': await setS({ eng_sort: S.eng_sort === 'abc' ? 'rank' : 'abc' }); await rerender(); break;
         case 'engnext': await openEng(pageById(pid)); break;
         case 'addrow': case 'addnote': case 'addlink': case 'addimg': {
           const parent = Number(subs.dataset.parent);
@@ -2420,12 +2430,13 @@ async function openSearch() {
     const deep = art && isTlPage(p) && it.parent_id && it.ro;
     const cut = art && it.parent_id && !deep && it.src ? it.title.indexOf(' – ') : -1;
     if (isEntry(it)) parts.push(it.title, ...tg);
+    const eng = isEngPage(p) && it.parent_id && !it.hidden && isEntry(it) && it.title.includes('\n');
     if (!it.hidden && it.kind === 'note') parts.push(it.note);
     if (!it.hidden && it.kind === 'link') for (const l of it.links) parts.push(l.name, l.url);
     const text = parts.filter(Boolean).join('  ·  ');
     if (!text.trim()) continue;
     const full = prepText(text);
-    idx.push({ it, p, par, d: deep ? null : cut > 0 ? prepText([it.title.slice(0, cut), ...tg].join('  ·  ')) : full, dd: full, order: [pIdx.get(p.id), par ? par.sort : it.sort, par ? it.sort : -1] });
+    idx.push({ it, p, par, d: deep ? null : eng ? prepText(it.title.split('\n')[0]) : cut > 0 ? prepText([it.title.slice(0, cut), ...tg].join('  ·  ')) : full, dd: full, order: [pIdx.get(p.id), par ? par.sort : it.sort, par ? it.sort : -1] });
   }
   // mappás oldalak: a fájlnevekben és a címkékben is keres
   const frows = (await q('SELECT id, page_id, rel, tags, gone FROM files')).sort((a, b) => coll(a[2], b[2]));
@@ -4317,13 +4328,13 @@ const aiModel = prov => String(S['ai_m_' + prov] || AI_PROV[prov].def).trim();
 // 🧪 próba: t_w_* = írók, t_s_sum = összesítő
 const AI_TEST_DEF = { t_s_sum: 'claude-opus-5-6', t_w_anthropic: 'claude-haiku-5-5', t_w_openai: 'gpt-6-luna', t_w_gemini: 'gemini-3.5-flash-lite' };
 const aiKeyProv = key => { const k = key.replace(/^t_[sw]_/, ''); return AI_PROV[k] ? k : 'anthropic'; };
-const aiModelOf = key => (AI_TEST_DEF[key] ? String(S['ai_' + key] || AI_TEST_DEF[key]) : key === 'sum' ? String(S.ai_sum || 'claude-opus-5-6') : key === 'ocr' ? String(S.ai_ocr || 'claude-sonnet-5-6') : key === 'tag' || key === 'eng' ? String(S['ai_' + key] || 'claude-sonnet-5-6') : aiModel(key));
+const aiModelOf = key => (AI_TEST_DEF[key] ? String(S['ai_' + key] || AI_TEST_DEF[key]) : key === 'sum' ? String(S.ai_sum || 'claude-opus-5-6') : key === 'ocr' ? String(S.ai_ocr || 'claude-sonnet-5-6') : key === 'tag' || key === 'eng' || key === 'ask' ? String(S['ai_' + key] || 'claude-sonnet-5-6') : aiModel(key));
 /** Melyik szolgáltatóé a modell? (Egyéni névnél a neve alapján.) */
 function aiProvOf(model) {
   const id = String(model || '').toLowerCase().replace(/^models\//, '');
   return AI_ORDER.find(p => AI_PROV[p].models.some(x => x[0] === id)) || (/^(gpt|chatgpt|o\d)/.test(id) ? 'openai' : /^(gemini|gemma)/.test(id) ? 'gemini' : 'anthropic');
 }
-const aiIsSum = key => key === 'sum' || key === 't_s_sum' || key === 'tag' || key === 'eng';          // bármelyik szolgáltató modellje lehet
+const aiIsSum = key => key === 'sum' || key === 't_s_sum' || key === 'tag' || key === 'eng' || key === 'ask';          // bármelyik szolgáltató modellje lehet
 function aiModelSelect(key) {
   const sum = aiIsSum(key), list = sum ? AI_ORDER.reduce((a, p) => a.concat(AI_PROV[p].models), []) : AI_PROV[aiKeyProv(key)].models;
   const cur = aiModelOf(key);
@@ -5987,6 +5998,7 @@ const favFilterBtn = p => { const on = tagSelOf(p.id).has(FAV_KEY); return `<but
 async function tagHitsHtml(p) {
   const sel = tagSelOf(p.id);
   const rows = (await openAll(await q(`SELECT ${ICOLS} FROM items WHERE page_id = ? AND kind = '' AND lk = 0 AND (tags IS NOT NULL OR cats IS NOT NULL OR fav > 0) ORDER BY sort, id`, [p.id]))).filter(it => tagHit(it, sel));
+  if (isEngPage(p) && p._engb) { const no = new Map(engNumber(await rowsOf(p._engb)).map(x => [x.id, x._no])); for (const it of rows) it._no = no.get(it.id); rows.sort((a, b) => (a._no || 0) - (b._no || 0)); }
   const by = new Map();
   for (const it of rows) { const k = it.parent_id || 0; if (!by.has(k)) by.set(k, []); by.get(k).push(it); }
   let h = '';
@@ -6437,7 +6449,8 @@ async function openFavs() {
 }
 $('btn-fav').onclick = () => { if (dbOpen) openFavs(); };
 // ── 🇬🇧 Angol szavak oldal (v5.7): a leggyakoribb angol szavak gyakorisági sorrendben ─────────────────────────
-// A szavak sorrendje a programban van; az adatbázisba csak a már megíratott szavak kerülnek (100-as blokkokba).
+// A szavak sorrendje a programban van; az adatbázisba csak a már megíratott szavak kerülnek,
+// az oldal „Szavak” blokkjába (v5.8). Mellette bármilyen más blokk lehet (pl. Mondatok).
 const ENG_WORDS = ('the|be|of|and|a|in|to|have|it|for|I|that|you|he|on|with|do|at|by|not|this|but|from|they|his|she|or|which|as|we|an|say|will|would|can|if|their|go|what|there|all|get|her|' +
   'make|who|out|up|see|know|time|take|them|some|could|so|him|year|into|its|then|think|my|come|than|more|about|now|last|your|me|no|other|give|just|should|these|people|also|' +
   'well|any|only|new|very|when|may|way|look|like|use|such|how|because|good|find|man|our|want|day|between|even|many|those|one|after|down|yeah|thing|tell|through|back|still|' +
@@ -6557,60 +6570,135 @@ const ENG_WORDS = ('the|be|of|and|a|in|to|have|it|for|I|that|you|he|on|with|do|a
   'overseas|desperate|swim|occasional|trousers|surprisingly|album|guidelines|disturb|amendment|architect|objection|chart|cattle|react|consciousness|purely|tin|tube|fulfil|' +
   'commonly|sufficiently|coin|frighten|grammar|diary|flesh|summary|infant|stir|storm|mail|rugby|virtue|specimen|psychology|constraint|trace|privilege|completion|hers|grade|' +
   'exploit|import|potato|repair').split('|');
-const ENG_BLK = 100;
 const engIdx = new Map(ENG_WORDS.map((w, i) => [voiceKey(w), i]));
 const engHead = t => String(t || '').split('\n')[0].split(' – ')[0].trim();
 const engRank = t => { const i = engIdx.get(voiceKey(engHead(t))); return i == null ? -1 : i; };
-const engRange = b => `${b * ENG_BLK + 1}–${Math.min((b + 1) * ENG_BLK, ENG_WORDS.length)}`;
 const engSkip = () => new Set(String(S.eng_skip || '').split('|').filter(Boolean));
-/** Az oldalon már meglévő szavak: Map(sorszám → {id, parent}). */
-async function engDone(p) {
-  const m = new Map();
-  for (const it of await openAll(await q(`SELECT ${ICOLS} FROM items WHERE page_id = ? AND kind = '' AND parent_id IS NOT NULL`, [p.id]))) {
-    const r = it.hidden ? -1 : engRank(it.title);
-    if (r >= 0 && !m.has(r)) m.set(r, { id: it.id, parent: it.parent_id });
+
+/** A „Szavak” blokk megkeresése (p._engb). A v5.7 százas blokkjai (1–100, 101–200…) egyetlen „Szavak” blokkba kerülnek. */
+async function engPrep(p, items) {
+  const tops = items.filter(it => isEntry(it) && !it.hidden), old = tops.filter(it => /^\d+–\d+$/.test((it.title || '').trim()));
+  let blk = tops.find(it => /^(angol )?szavak$/i.test((it.title || '').trim()));
+  if (!old.length) {
+    if (!blk && p._engb && tops.some(it => it.id === p._engb)) return false;       // átnevezte: a benne lévő szavakról ismerjük fel
+    if (!blk) for (const it of tops) if ((await rowsOf(it.id)).slice(0, 60).filter(r => !r.hidden && engRank(r.title) >= 0).length >= 10) { blk = it; break; }
+    p._engb = blk ? blk.id : null;
+    return false;
   }
-  return m;
+  if (!blk) { blk = old.shift(); blk.title = 'Szavak'; await saveItem(blk); }
+  for (const b of old) {
+    await run("UPDATE items SET parent_id = ? WHERE parent_id = ?", [blk.id, b.id]);
+    await run('DELETE FROM items WHERE id = ?', [b.id]);
+    if (expanded.delete(b.id)) expanded.add(blk.id);
+  }
+  const rest = (await containerIds(p.id, null)).filter(id => id !== blk.id);
+  await persistOrderIds([blk.id, ...rest]);
+  p.lexw = 1;
+  await run('UPDATE pages SET lexw = 1 WHERE id = ?', [p.id]);
+  p._engb = blk.id;
+  return true;
 }
-/** A következő n szó: a sorrendben az első olyanok, amelyek még nincsenek az oldalon (és nincsenek kihagyva). */
-function engNext(done, n) {
-  const skip = engSkip(), out = [];
-  for (let i = 0; i < ENG_WORDS.length && out.length < n; i++) if (!done.has(i) && !skip.has(voiceKey(ENG_WORDS[i]))) out.push(i);
-  return out;
-}
-/** A szócikk szövege: „szó – [kiejtés] jelentés”, alatta az angol példamondat és a fordítása külön sorban. */
-const engText = (w, x) => {
-  const one = s => String(s || '').replace(/\s+/g, ' ').trim();
-  const k = one(x.kiejtes).replace(/^[[/]+|[\]/]+$/g, ''), us = one(x.usa);
-  return [`${w} – ${k ? `[${k}] ` : ''}${one(x.jelentes)}${us && voiceKey(us) !== voiceKey(w) ? ` (USA: ${us})` : ''}`, one(x.pelda), one(x.pelda_hu)].filter(Boolean).join('\n');
-};
-/** A blokk kiválasztása egy szóhoz: ahol a százas csoport többi szava van; ha nincs ilyen, a nevéről; különben új blokk. */
-async function engBlock(p, b, done) {
-  for (const [r, x] of done) if (Math.floor(r / ENG_BLK) === b) return x.parent;
-  const name = engRange(b);
-  const have = (await pageItems(p.id)).find(it => isEntry(it) && !it.hidden && (it.title || '').trim().startsWith(name));
-  if (have) return have.id;
-  const [id] = await addEls(p.id, null, [{ kind: '', title: name }], 'end');
-  // a blokkok sorszám szerint, a saját bejegyzéseid utánuk
-  const all = await pageItems(p.id), no = it => { const m = /^(\d+)–\d+/.exec(it.title || ''); return m ? Number(m[1]) : 1e9; };
-  await persistOrderIds(all.map((it, i) => [no(it), i, it.id]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map(x => x[2]));
+async function engEnsure(p) {
+  await engPrep(p, await pageItems(p.id));
+  if (p._engb) return p._engb;
+  const [id] = await addEls(p.id, null, [{ kind: '', title: 'Szavak' }], 'top');
+  p._engb = id;
   return id;
 }
+/** Sorszám: a listán lévő szavaknál a fontossági (gyakorisági) hely, a többi 2651-től a felvétel sorrendjében. */
+function engNumber(rows) {
+  let n = ENG_WORDS.length;
+  for (const it of rows.filter(isEntry).sort((a, b) => a.id - b.id)) { const r = it.hidden ? -1 : engRank(it.title); it._no = r >= 0 ? r + 1 : ++n; }
+  return rows;
+}
+const engColl = new Intl.Collator('en', { sensitivity: 'base', ignorePunctuation: true });
+const engSorted = rows => engNumber(rows).sort(S.eng_sort === 'abc' ? (a, b) => engColl.compare(engHead(a.title), engHead(b.title)) || a._no - b._no : (a, b) => (a._no || 1e9) - (b._no || 1e9) || a.id - b.id);
+/** A blokkban már meglévő szavak: Set(voiceKey). */
+async function engDone(p) {
+  await engPrep(p, await pageItems(p.id));
+  return new Set(p._engb ? (await rowsOf(p._engb)).filter(it => isEntry(it) && !it.hidden).map(it => voiceKey(engHead(it.title))) : []);
+}
+/** A következő n szó: a sorrendben az első olyanok, amelyek még nincsenek meg (és nincsenek kihagyva). */
+function engNext(done, n) {
+  const skip = engSkip(), out = [];
+  for (let i = 0; i < ENG_WORDS.length && out.length < n; i++) { const k = voiceKey(ENG_WORDS[i]); if (!done.has(k) && !skip.has(k)) out.push(ENG_WORDS[i]); }
+  return out;
+}
+/** A szócikk szövege: „szó – [kiejtés] jelentés”, alatta páronként az angol példamondat és a fordítása, külön sorban. */
+const engOne = s => String(s || '').replace(/\s+/g, ' ').trim();
+const engText = (w, x) => {
+  const k = engOne(x.kiejtes).replace(/^[[/]+|[\]/]+$/g, ''), us = engOne(x.usa);
+  return [`${w} – ${k ? `[${k}] ` : ''}${engOne(x.jelentes)}${us && voiceKey(us) !== voiceKey(w) ? ` (USA: ${us})` : ''}`, engOne(x.pelda), engOne(x.pelda_hu)].filter(Boolean).join('\n');
+};
 async function engSave(p, got) {
-  const done = await engDone(p), touched = new Set(), ids = [];
-  for (const { r, x } of got) {
-    if (done.has(r)) continue;
-    const par = await engBlock(p, Math.floor(r / ENG_BLK), done);
-    const it = await createEl(p.id, par, { kind: '', title: engText(ENG_WORDS[r], x) });
-    await run("UPDATE items SET src = 'w', ro = 1 WHERE id = ?", [it.id]);
-    done.set(r, { id: it.id, parent: par });
-    touched.add(par); ids.push(it.id); expanded.add(par);
+  const par = await engEnsure(p), done = await engDone(p), ids = [];
+  for (const { w, x } of got) {
+    if (done.has(voiceKey(w))) continue;
+    const it = await createEl(p.id, par, { kind: '', title: engText(w, x) });
+    await run("UPDATE items SET src = 'w', ro = 1, sort = ? WHERE id = ?", [engRank(w) >= 0 ? engRank(w) + 1 : ENG_WORDS.length + it.id, it.id]);
+    done.add(voiceKey(w)); ids.push(it.id);
   }
-  for (const par of touched) {                                   // a blokkon belül gyakorisági sorrend; a kézzel írt sorok a végén
-    const rows = await rowsOf(par);
-    await persistOrderIds(rows.map((it, i) => { const r = isEntry(it) ? engRank(it.title) : -1; return [r < 0 ? 1e9 : r, i, it.id]; }).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]));
-  }
+  expanded.add(par);
   return ids;
+}
+
+// ── a szó megkeresése és kiemelése a példamondatban (ragozott, rendhagyó és összevont alakban is) ──
+const ENG_FORMS = { be: 'am is are was were been being', have: 'has had having', do: 'does did done doing', go: 'goes went gone going', a: 'an', an: 'a', good: 'better best', bad: 'worse worst', man: 'men', woman: 'women', child: 'children', foot: 'feet', tooth: 'teeth', person: 'people', mouse: 'mice', life: 'lives', wife: 'wives', knife: 'knives', leaf: 'leaves', half: 'halves', criterion: 'criteria', analysis: 'analyses' };
+const ENG_CONTR = { not: /n't$/, will: /'ll$|^won't$/, be: /'(?:s|re|m)$/, have: /'ve$/, would: /'d$/, us: /^let's$/, can: /^can't$/, shall: /^shan't$/ };
+function engInfl(t, w) {
+  if (w.length < 3) return false;
+  const l = w[w.length - 1], st = w.slice(0, -1);
+  return ['s', 'es', 'ed', 'd', 'ing', 'er', 'est', 'r', 'st', 'ly', "'s"].some(x => t === w + x) || ['ed', 'ing', 'er', 'est'].some(x => t === w + l + x) ||
+    (l === 'y' && ['ies', 'ied', 'ier', 'iest', 'ily'].some(x => t === st + x)) || (l === 'e' && t === st + 'ing') || (/ie$/.test(w) && t === w.slice(0, -2) + 'ying') || (/fe?$/.test(w) && t === w.replace(/fe?$/, 'ves'));
+}
+function engMark(sent, w, mean) {
+  const low = s => s.toLowerCase().replace(/’/g, "'"), h = low(w);
+  if (/[ -]/.test(h)) {                                         // több szavas: „used to”, „no one”, „long-term”
+    const i = low(sent).search(new RegExp(`(?<![a-z])${h.split(/[ -]/).map(x => x.replace(/[^a-z']/g, '')).join('[ -]?')}(?![a-z])`));
+    if (i >= 0) { const m = new RegExp(h.split(/[ -]/).map(x => x.replace(/[^a-z']/g, '')).join('[ -]?')).exec(low(sent).slice(i)); return `${esc(sent.slice(0, i))}<b class="enw">${esc(sent.slice(i, i + m[0].length))}</b>${esc(sent.slice(i + m[0].length))}`; }
+  }
+  const irr = new Set([h, ...(ENG_FORMS[h] || '').split(' '), ...[...String(mean || '').matchAll(/\(([^)]*)\)/g)].flatMap(m => low(m[1]).split(/[^a-z']+/))].filter(Boolean));
+  irr.delete('usa');
+  const parts = sent.split(/([A-Za-z]+(?:['’][A-Za-z]+)*)/), con = ENG_CONTR[h];
+  const pass = f => { const hit = parts.map((x, i) => i % 2 === 1 && f(low(x))); return hit.some(Boolean) ? hit : null; };
+  const hit = pass(t => t === h) || pass(t => irr.has(t) || (con && con.test(t)) || (t.includes("'") && (t.split("'")[0] === h || t.replace(/n't$/, '') === h)) || engInfl(t, h)) ||
+    pass(t => h.length >= 4 && t.length >= 4 && t.slice(0, Math.max(3, Math.ceil(h.length * 0.7))) === h.slice(0, Math.max(3, Math.ceil(h.length * 0.7))));
+  return hit ? parts.map((x, i) => (hit[i] ? `<b class="enw">${esc(x)}</b>` : esc(x))).join('') : esc(sent);
+}
+/** A lenyitott szó tartalma: [kiejtés] jelentés, alatta a példamondatok párban, végül a gomb új mondatokhoz. m: a „ – ” utáni szöveg. */
+function engBody(m, w = '', btn = false) {
+  const [a, ...r] = String(m || '').split('\n'), k = /^\[[^\]]*\]/.exec(a);
+  let h = `<div>${k ? `<span class="enk">${esc(k[0])}</span>${esc(a.slice(k[0].length))}` : esc(a)}</div>`;
+  for (let i = 0; i < r.length; i += 2) h += `<div class="enx">${engMark(r[i], w, a)}</div>${r[i + 1] ? `<div class="enh">${esc(r[i + 1])}</div>` : ''}`;
+  return h + (btn ? '<div class="hrow enr"><button class="enm" data-act="engmore">➕ Új példamondatok</button><button class="enm2" data-act="ask">💬 Kérdezek</button></div>' : '');
+}
+const engFull = t => { const s = String(t || ''), k = lexCut(s); return k < 0 ? '' : engBody(s.slice(k + 3).trim(), s.slice(0, k).trim(), true); };
+/** ➕ Két új példamondat egy szóhoz; a meglévők megmaradnak, az újak alájuk kerülnek. */
+const engBusy = new Set();
+async function engMore(id) {
+  if (engBusy.has(id)) return;
+  if (S.ai_lock === '1' && !SEC.isUnlocked()) { toast('🔒 Az AI zárolva van – add meg a PIN-t'); if (!(await unlockFlow())) return; }
+  const it = await getItem(id), model = aiModelOf('eng'), prov = aiProvOf(model);
+  if (!it || it.hidden) return;
+  if (!aiKeys()[prov]) { toast(`Hiányzó API-kulcs: ${AI_PROV[prov].label} (⚙️ → 🤖 AI)`, 4500); return; }
+  const w = engHead(it.title), show = f => document.querySelectorAll(`#pager .row[data-id="${id}"] .enm`).forEach(f);
+  engBusy.add(id);
+  show(b => { b.disabled = true; b.textContent = '⏳ Írja a mondatokat…'; });
+  try {
+    const r = await aiCall(prov, model, ENG_SYS, `Írj 2 ÚJ angol példamondatot a(z) "${w}" szóhoz egy magyar kezdőnek.\n\nA szócikk eddig:\n${it.title}\n\nSzabályok: rövid (legfeljebb 10 szavas), hétköznapi, természetes mondatok; a szó mindkettőben szerepeljen, de más helyzetben vagy más jelentésében, mint az eddigiekben; a mondat többi szava egyszerű legyen; a meglévő mondatokat ne ismételd.\n\nFormátum: {"items":[{"cim":"${w}","pelda":"angol mondat","pelda_hu":"magyar fordítás"}]}`, { maxTokens: 4000, effort: 'low' });
+    await aiAddSpend(aiCost(model, r));
+    const have = new Set(it.title.split('\n').map(voiceKey));
+    const nw = aiItems(r.text).filter(x => engOne(x.pelda) && engOne(x.pelda_hu) && !have.has(voiceKey(x.pelda))).slice(0, 2);
+    if (!nw.length) throw new Error('nem jött új mondat');
+    const cur = await getItem(id);
+    cur.title = [cur.title.trimEnd(), ...nw.flatMap(x => [engOne(x.pelda), engOne(x.pelda_hu)])].join('\n');
+    await saveItem(cur);
+    document.querySelectorAll(`#pager .row[data-id="${id}"] .lxm`).forEach(e => { e.innerHTML = engFull(cur.title); });
+  } catch (er) {
+    toast('❌ ' + errText(er), 5000);
+    show(b => { b.disabled = false; b.textContent = '➕ Új példamondatok'; });
+  }
+  engBusy.delete(id);
 }
 const ENG_SYS = 'Tapasztalt angoltanár vagy, magyar anyanyelvű felnőtt kezdőknek írsz szótárkártyákat. Pontos, természetes, mai angolt és magyart használsz. KIZÁRÓLAG érvényes JSON-nal válaszolsz, magyarázó szöveg nélkül.';
 const engPrompt = words => `Készíts szótárkártyát az alábbi ${words.length} angol szóhoz. Mindegyikhez pontosan egyet, ebben a sorrendben, a szót betűre pontosan megismételve.
@@ -6637,36 +6725,43 @@ async function openEng(p) {
   if (!p) return;
   if (p.plk && !SEC.isUnlocked() && !(await unlockFlow())) return;
   if (S.ai_lock === '1' && !SEC.isUnlocked()) { toast('🔒 Az AI zárolva van – add meg a PIN-t'); if (!(await unlockFlow())) return; }
-  const done = await engDone(p);
+  const done = await engDone(p), left = ENG_WORDS.filter(w => !done.has(voiceKey(w))).length;
   let n = [20, 40, 100].includes(num(S.eng_n, 20)) ? num(S.eng_n, 20) : 20;
-  const m = modal('🇬🇧 Következő angol szavak', '<div data-en></div>', { full: true, footer: '<button class="pri" data-act="go"></button>' });
+  const m = modal('🇬🇧 Új angol szavak', `<p style="margin-top:0"><b>${ENG_WORDS.length - left} / ${ENG_WORDS.length}</b> szó van meg a listából${done.size > ENG_WORDS.length - left ? `, és ${done.size - ENG_WORDS.length + left} saját szó` : ''}</p><div data-en></div>
+    <div class="fld"><label>Vagy saját szavak <small>(vesszővel vagy új sorban; ezek 2651-től kapnak sorszámot)</small></label><textarea data-f="own" rows="2" placeholder="pl. truck driver, motorway" autocapitalize="off" spellcheck="false"></textarea></div>
+    <div class="fld"><label>Melyik modell írja <small>(ár: $ / 1 millió token, be / ki)</small></label><div data-ms>${aiModelSelect('eng')}</div></div>
+    <p class="hint" data-est></p>`, { full: true, footer: '<button class="pri" data-act="go"></button>' });
+  const own = () => parseWords(mq(m, '[data-f=own]').value).filter(w => !done.has(voiceKey(w)));
+  const list = () => { const o = own(); return o.length ? o : engNext(done, n); };
+  const foot = () => {
+    const o = own(), l = list(), est = engEst(l.length, aiModelOf('eng')), b = mq(m, '[data-act=go]');
+    b.textContent = `🤖 Indítás (${l.length} ${o.length ? 'saját szó' : 'szó'})`;
+    b.disabled = !l.length;
+    mq(m, '[data-est]').innerHTML = `Becsült ár: <b>${est == null ? '?' : `kb. ${usd(est)}`}</b>. A szavak rögtön a „Szavak” blokkba kerülnek.`;
+  };
   const draw = () => {
-    const nx = engNext(done, n), sk = engSkip().size, est = engEst(nx.length, aiModelOf('eng'));
-    mq(m, '[data-en]').innerHTML = `<p style="margin-top:0"><b>${done.size} / ${ENG_WORDS.length}</b> szó van meg${sk ? ` · ${sk} kihagyva` : ''}</p>
-      <div class="fld"><label>Hány szót kérsz most?</label><div class="hrow">${[20, 40, 100].map(k => `<button data-n="${k}"${k === n ? ' class="pri"' : ''}>${k}</button>`).join('')}</div></div>
-      ${nx.length ? `<div class="lbl">Ezek jönnek (${nx[0] + 1}.–${nx[nx.length - 1] + 1}.)</div><div class="tagpick">${nx.map(i => `<button class="tgb" data-sk="${i}">${esc(ENG_WORDS[i])}</button>`).join('')}</div>
-      <p class="hint">Nem kell semmit bejelölnöd. Ha valamelyiket mégis tudod, és nem kéred: koppints rá, és a következő szó jön a helyére.</p>` : '<p>🎉 Az összes szó megvan!</p>'}
-      ${sk ? '<div class="hrow"><button data-act="unskip">↩ A kihagyottak mégis kellenek</button></div>' : ''}
-      <div class="fld"><label>Melyik modell írja <small>(ár: $ / 1 millió token, be / ki)</small></label>${aiModelSelect('eng')}</div>
-      <p class="hint">Becsült ár: <b>${est == null ? '?' : `kb. ${usd(est)}`}</b>. A szavak rögtön a helyükre kerülnek, a 100-as blokkokba, gyakorisági sorrendben.</p>`;
-    const b = mq(m, '[data-act=go]');
-    b.textContent = `🤖 Indítás (${nx.length} szó)`;
-    b.disabled = !nx.length;
+    const nx = engNext(done, n), sk = engSkip().size;
+    mq(m, '[data-en]').innerHTML = `<div class="fld"><label>Hány szót kérsz most?</label><div class="hrow">${[20, 40, 100].map(k => `<button data-n="${k}"${k === n ? ' class="pri"' : ''}>${k}</button>`).join('')}</div></div>
+      ${nx.length ? `<div class="lbl">Ezek jönnek (${engRank(nx[0]) + 1}.–${engRank(nx[nx.length - 1]) + 1}.)</div><div class="tagpick">${nx.map(w => `<button class="tgb" data-sk="${esc(w)}">${esc(w)}</button>`).join('')}</div>
+      <p class="hint">Nem kell semmit bejelölnöd. Ha valamelyiket mégis tudod, és nem kéred: koppints rá, és a következő szó jön a helyére.</p>` : '<p>🎉 A lista összes szava megvan!</p>'}
+      ${sk ? `<div class="hrow"><button data-act="unskip">↩ A kihagyottak (${sk}) mégis kellenek</button></div>` : ''}`;
+    foot();
   };
   draw();
-  m.el.addEventListener('change', async e => { const x = e.target.closest('[data-aims]'); if (x) { await aiModelChange(x); draw(); } });
+  mq(m, '[data-f=own]').addEventListener('input', foot);
+  m.el.addEventListener('change', async e => { const x = e.target.closest('[data-aims]'); if (x) { await aiModelChange(x); foot(); } });
   m.el.addEventListener('click', async e => {
     const b = e.target.closest('[data-n],[data-sk],[data-act]');
     if (!b) return;
     if (b.dataset.n) { n = Number(b.dataset.n); await setS({ eng_n: String(n) }); draw(); return; }
-    if (b.dataset.sk) { await setS({ eng_skip: [...engSkip(), voiceKey(ENG_WORDS[Number(b.dataset.sk)])].join('|') }); draw(); return; }
+    if (b.dataset.sk) { await setS({ eng_skip: [...engSkip(), voiceKey(b.dataset.sk)].join('|') }); draw(); return; }
     if (b.dataset.act === 'unskip') { await setS({ eng_skip: '' }); draw(); return; }
     if (b.dataset.act === 'go') {
       const prov = aiProvOf(aiModelOf('eng'));
       if (!aiKeys()[prov]) { toast(`Hiányzó API-kulcs: ${AI_PROV[prov].label} (⚙️ → 🤖 AI)`, 4500); return; }
-      const nx = engNext(done, n);
+      const l = list();
       await m.close();
-      await runEng(p, nx);
+      await runEng(p, l);
     }
   });
 }
@@ -6679,7 +6774,7 @@ async function runEng(p, todo) {
     const sec = Math.round((Date.now() - t0) / 1000);
     mq(m, '[data-tf]').innerHTML = `${err ? `<div class="aierr">✖ ${esc(err)}<br><small>Ami már kész, az bekerült; a folytatás csak a hiányzókat kéri.</small></div>` : ''}<p><b>${ids.length} / ${todo.length}</b> szó · ${esc(aiMName(model))}</p>
       <p class="aitime">⏱ ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} · költség eddig: ${usd(cost)}</p>${miss.length ? `<p class="hint">⚠ Kimaradt (legközelebb újra sorra kerül): ${miss.map(esc).join(', ')}</p>` : ''}
-      ${last.map(t => { const l = t.split('\n'), k = l[0].indexOf(' – '); return `<div class="tgl"><b class="lxh">${esc(l[0].slice(0, k))}</b><div>${esc(l[0].slice(k + 3))}</div><div class="enx">${esc(l[1] || '')}</div><div class="enh">${esc(l[2] || '')}</div></div>`; }).join('')}`;
+      ${last.map(t => { const k = t.indexOf(' – '), w = t.slice(0, k); return `<div class="tgl engp"><b class="lxh">${esc(w)}</b>${engBody(t.slice(k + 3), w)}</div>`; }).join('')}`;
   };
   draw();
   const tick = setInterval(() => { if (!err) draw(); }, 1000);
@@ -6689,19 +6784,19 @@ async function runEng(p, todo) {
     try { await doBackup(false); } catch (e) { console.warn('mentés', e); }
     for (let i = 0; i < todo.length; i += size) {
       const part = todo.slice(i, i + size);
-      const r = await aiCall(prov, model, ENG_SYS, engPrompt(part.map(k => ENG_WORDS[k])), { maxTokens: 16000, effort: 'low', signal: ac.signal });
+      const r = await aiCall(prov, model, ENG_SYS, engPrompt(part), { maxTokens: 16000, effort: 'low', signal: ac.signal });
       const c = aiCost(model, r);
       cost += c || 0;
       await aiAddSpend(c);
       const by = new Map(aiItems(r.text).map(x => [voiceKey(x.cim), x])), got = [];
       for (const k of part) {
-        const x = by.get(voiceKey(ENG_WORDS[k]));
-        if (x && String(x.jelentes || '').trim()) got.push({ r: k, x: aiClean(x) }); else miss.push(ENG_WORDS[k]);
+        const x = by.get(voiceKey(k));
+        if (x && String(x.jelentes || '').trim()) got.push({ w: k, x: aiClean(x) }); else miss.push(k);
       }
       if (!got.length) throw new Error('A válaszban nem volt használható szó');
       if (c) await setS({ eng_avg: `${model}|${(c / part.length).toFixed(7)}` });
       ids = ids.concat(await engSave(p, got));
-      last.push(...got.map(g => engText(ENG_WORDS[g.r], g.x)));
+      last.push(...got.map(g => engText(g.w, g.x)));
       draw();
       if (ac.signal.aborted) throw new Error('Megszakítva');
     }
@@ -6714,9 +6809,79 @@ async function runEng(p, todo) {
   mq(m, '.mt').textContent = err ? '🇬🇧 Szavak írása' : `🇬🇧 ${ids.length} szó bekerült ✔`;
   mq(m, '.mf').innerHTML = `${err && left ? '<button data-act="r">↻ Folytatás</button>' : ''}<button class="pri" data-act="c">Kész</button>`;
   mq(m, '[data-act=c]').onclick = () => m.close();
-  if (err && left) mq(m, '[data-act=r]').onclick = async () => { await m.close(); const d = await engDone(p); runEng(p, todo.filter(k => !d.has(k))); };
+  if (err && left) mq(m, '[data-act=r]').onclick = async () => { await m.close(); const d = await engDone(p); runEng(p, todo.filter(k => !d.has(voiceKey(k)))); };
   if (ids.length) revealId = ids[0];
   await rerenderPageById(p.id);
+}
+// ── 💬 Kérdezek az AI-tól egy szócikkről (v5.8): beszélgetés az appon belül ─────────────────────────────────────
+// Csak az adott szócikk szövege és a kérdések mennek ki; zárt elemről nem lehet kérdezni. A beszélgetés az app bezárásáig marad meg.
+const askHist = new Map();                                       // elem → [{q, a, c}]
+const canAsk = (it, p) => isEntry(it) && !it.hidden && !it.lk && ((isLexPage(p) && !!it.parent_id) || (isTagPage(p) && isTlPage(p) && !it.parent_id));
+const ASK_SYS = 'Türelmes, barátságos tanár vagy, magyarul válaszolsz egy érdeklődő felnőttnek, aki telefonon olvas. Röviden, egyszerű szavakkal, pontosan felelsz: általában 3–8 mondat, csak akkor hosszabb, ha kérik. Ha valamiben nem vagy biztos, mondd meg. Sima szöveget írj: ne használj címsort, csillagot, táblázatot, linket; felsorolásnál új sor és „– ”.';
+const ASK_Q = {
+  eng: ['Magyarázd el egyszerűbben', 'Mikor használják?', 'Mivel szokták összekeverni?', 'Hogyan jegyezzem meg?'],
+  lex: ['Magyarázd el egyszerűbben', 'Mondj rá még példát', 'Honnan ered a szó?', 'Mi a rokon értelmű szava?'],
+  tl: ['Miért volt fontos?', 'Mesélj róla többet', 'Mi történt ekkoriban a világban?'],
+};
+async function askContext(it, p) {
+  const l = [it.title];
+  if (isTlPage(p)) {
+    if (it.tly != null) l.push(`Dátum: ${fmtTlR(it, true, false)}`);
+    for (const k of await rowsOf(it.id)) if (!k.hidden && k.ro) l.push(k.kind === 'note' ? k.note : k.title);      // csak az AI-tól / könyvből való szöveg
+  }
+  return l.filter(Boolean).join('\n').slice(0, 6000);
+}
+async function openAsk(id) {
+  const it = await getItem(id), p = it && pageById(it.page_id);
+  if (!it || !canAsk(it, p)) return;
+  if (S.ai_lock === '1' && !SEC.isUnlocked()) { toast('🔒 Az AI zárolva van – add meg a PIN-t'); if (!(await unlockFlow())) return; }
+  const name = it.title.split('\n')[0].split(' – ')[0].trim(), ctx = await askContext(it, p);
+  const kind = isEngPage(p) ? 'eng' : isTlPage(p) ? 'tl' : 'lex';
+  const h = askHist.get(id) || [];
+  askHist.set(id, h);
+  let busy = null, err = '', ac = null;
+  const m = modal(`💬 ${esc(name)}`, `<div data-ah></div>
+    <div class="tagpick" data-aq>${ASK_Q[kind].map(x => `<button class="tgb" data-qq="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+    <div class="askb"><textarea data-f="q" rows="2" placeholder="Kérdezz bármit erről…"></textarea><button class="pri" data-act="send" title="Küldés">➤</button></div>
+    <details class="askm"><summary>Melyik AI válaszoljon: <span data-mn></span></summary><div data-ms>${aiModelSelect('ask')}</div>
+      <p class="hint">Csak ennek a szócikknek a szövege és a kérdéseid mennek ki. A beszélgetés az app bezárásáig marad meg.</p></details>`,
+  { full: true, onClose: () => { if (ac) ac.abort(); } });
+  const draw = () => {
+    mq(m, '[data-mn]').textContent = aiMName(aiModelOf('ask'));
+    mq(m, '[data-ah]').innerHTML = `${h.length || busy ? '' : `<div class="askc">${isEngPage(p) ? `<div class="engp"><b class="lxh">${esc(name)}</b>${lexCut(it.title) > 0 ? engBody(it.title.slice(lexCut(it.title) + 3), name) : ''}</div>` : esc(ctx.length > 500 ? ctx.slice(0, 500) + '…' : ctx)}</div>`}
+      ${h.map(x => `<div class="askq">${esc(x.q)}</div><div class="aska">${esc(x.a)}</div>`).join('')}
+      ${busy ? `<div class="askq">${esc(busy)}</div><div class="aska wait">⏳ Gondolkodik…</div>` : ''}${err ? `<div class="aierr">✖ ${esc(err)}</div>` : ''}
+      ${h.length ? `<p class="hint">Eddigi költség: ${usd(h.reduce((a, x) => a + (x.c || 0), 0))}</p>` : ''}`;
+    mq(m, '[data-act=send]').disabled = !!busy;
+    if (err) aiBillAfterErr(m, mq(m, '[data-ah]'), [err]);
+    const q = m.el.querySelectorAll('.askq');
+    if (q.length) q[q.length - 1].scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
+  const send = async text => {
+    const qn = String(text || '').trim(), model = aiModelOf('ask'), prov = aiProvOf(model);
+    if (!qn || busy) return;
+    if (!aiKeys()[prov]) { toast(`Hiányzó API-kulcs: ${AI_PROV[prov].label} (⚙️ → 🤖 AI)`, 4500); return; }
+    busy = qn; err = ''; ac = new AbortController();
+    const ta = mq(m, '[data-f=q]');
+    ta.value = ''; ta.blur();
+    draw();
+    try {
+      const past = h.slice(-6).map(x => `Kérdés: ${x.q}\nVálasz: ${x.a}`).join('\n\n');
+      const r = await aiCall(prov, model, ASK_SYS, `A felhasználó ezt a ${kind === 'eng' ? 'szótárkártyát (angol szó)' : kind === 'tl' ? 'történelmi szócikket' : 'lexikon-szócikket'} olvassa:\n${ctx}\n\n${past ? `Az eddigi beszélgetés:\n${past}\n\n` : ''}Az új kérdése: ${qn}`, { maxTokens: 4000, effort: 'low', signal: ac.signal });
+      const c = aiCost(model, r), a = String(r.text || '').replace(/\*\*/g, '').replace(/^#+\s*/gm, '').trim();
+      await aiAddSpend(c);
+      if (!a) throw new Error('üres válasz jött');
+      h.push({ q: qn, a, c });
+    } catch (er) { if (er.name === 'AbortError') return; err = errText(er); ta.value = qn; }
+    busy = null;
+    draw();
+  };
+  draw();
+  m.el.addEventListener('change', async e => { const x = e.target.closest('[data-aims]'); if (x) { await aiModelChange(x); draw(); } });
+  m.el.addEventListener('click', async e => {
+    const b = e.target.closest('[data-qq],[data-act=send]');
+    if (b) await send(b.dataset.qq || mq(m, '[data-f=q]').value);
+  });
 }
 
 // ── beállítások ───────────────────────────────────────────────────────────────
@@ -6766,6 +6931,11 @@ async function openSettings() {
       ${hexFld('lex_fg_d', '☀️ A szó színe – nappali', '#8a3b00')}
       ${hexFld('lex_tx_d', '☀️ A magyarázat színe – nappali', 'fekete')}
       <p class="hint">Az üresen hagyott magyarázat-szín: éjszaka az oldal színe, nappal fekete. Minden olyan jegyzetoldalra vonatkozik, ahol a 🏷 Kategóriák és címkék be van kapcsolva.</p></div>
+    <div class="sec" data-pane="look"><h3>🇬🇧 Angol szavak</h3>
+      <div class="fld"><label>Minta</label><div class="engp"><div class="lxh"><span class="enn">46.</span> know</div><div class="enx">I <b class="enw">know</b> him well.</div></div></div>
+      ${hexFld('eng_fg_n', '🌙 A szó színe – éjszakai', '#ffd479')}
+      ${hexFld('eng_fg_d', '☀️ A szó színe – nappali', '#8a3b00')}
+      <p class="hint">A példamondatban is ezzel a színnel látszik a szó. A betűmérete a 📖 Lexikon résznél állítható.</p></div>
     <div class="sec" data-pane="tl"><h3>⏳ Idővonal</h3>
       <div class="fld"><label>A csík (görgető) helye</label><div class="hrow"><button data-tlside="left"${S.tl_side === 'left' ? ' class="pri"' : ''}>◀ Bal</button><button data-tlside="right"${S.tl_side !== 'left' ? ' class="pri"' : ''}>Jobb ▶</button></div></div>
       <p class="hint" style="margin:4px 0 0">A dátum és a név színe (minden idővonalon, minden nézetben):</p>
@@ -7054,6 +7224,7 @@ function editPage(p) {
         const mx = num(await qVal('SELECT MAX(sort) FROM pages'), 0);
         await run('INSERT INTO pages (name, icon, sort, locked, created, updated, fg, bd, ptype, dir, shop) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)',
           [name, icon, mx + 1, now, now, safeColor(fg), safeColor(bd), ptype, dir, shop]);
+        if (wantEng) await run('UPDATE pages SET lexw = 1 WHERE id = (SELECT MAX(id) FROM pages)');     // alapból csak a szavak látszanak
       }
       const tg = m.el.querySelector('[data-f=tagp]');
       if (tg) await run('UPDATE pages SET tagp = ? WHERE id = ?', [tg.checked && !wantDir && !wantGym && !wantEng ? 1 : 0, p ? p.id : num(await qVal('SELECT MAX(id) FROM pages'), 0)]);
