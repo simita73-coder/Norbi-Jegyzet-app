@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '5.3';
+const VERSION = '5.4';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -37,6 +37,7 @@ const DEFAULTS = {
   tl_date_n: '#ffffff', tl_date_d: '#000000', tl_name_n: '', tl_name_d: '',
   ai_use: 'anthropic,openai,gemini', ai_n: '15', ai_len: 'mid', ai_lenx: '', ai_lend: 'mid', ai_test: '', ai_tests: '', ai_web: '1', ai_lock: '0', ai_spend: '',
   tag_fg_n: '#9ecbff', tag_bg_n: '#1d2b3f', tag_fg_d: '#0b3d91', tag_bg_d: '#dbe7fb',
+  lex_fg_n: '#ffd479', lex_fg_d: '#8a3b00', lex_fs: '19',
   cat_fg_n: '#a5e8b8', cat_bg_n: '#173422', cat_fg_d: '#14532d', cat_bg_d: '#d8f3e0', cats: '', cat_sug: '', cat_no: '',
 };
 /**
@@ -127,6 +128,7 @@ function applyCssVars() {
   document.documentElement.style.setProperty('--fll', String(Math.max(1, Math.min(5, num(S.fl_list, 2)))));
   document.documentElement.style.setProperty('--flg', String(Math.max(1, Math.min(5, num(S.fl_grid, 2)))));
   document.documentElement.style.setProperty('--fcols', String(Math.max(1, Math.min(3, num(S.fgrid_cols, 2)))));
+  document.documentElement.style.setProperty('--lexfs', Math.max(14, Math.min(30, num(S.lex_fs, 19))) + 'px');
   document.documentElement.style.setProperty('--tagfs', Math.max(9, Math.min(20, num(S.tag_fs, 12))) + 'px');
   applyTheme();
 }
@@ -203,6 +205,7 @@ function applyTheme() {
   // címkék színe: a nappali és az éjszakai módnak külön (háttér lehet üres = nincs háttér)
   r.style.setProperty('--tagfg', normHex(day ? S.tag_fg_d : S.tag_fg_n) || (day ? '#0b3d91' : '#9ecbff'));
   r.style.setProperty('--tagbg', normHex(day ? S.tag_bg_d : S.tag_bg_n) || 'transparent');
+  r.style.setProperty('--lexfg', normHex(day ? S.lex_fg_d : S.lex_fg_n) || (day ? '#8a3b00' : '#ffd479'));   // lexikon: a címszó színe
   r.style.setProperty('--catfg', normHex(day ? S.cat_fg_d : S.cat_fg_n) || (day ? '#14532d' : '#a5e8b8'));
   r.style.setProperty('--catbg', normHex(day ? S.cat_bg_d : S.cat_bg_n) || 'transparent');
   // idővonal: a dátum és a név színe (a név lehet üres = az oldal / a jelölés színe)
@@ -305,9 +308,9 @@ async function setS(obj) {
   await batch(Object.entries(obj).map(([k, v]) => ({ sql: 'INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)', params: [k, String(v)] })));
 }
 async function loadPages() {
-  pages = (await q('SELECT id, name, icon, sort, fg, bd, cmode, plk, ptype, dir, tlo, tlz, tle, shop, tlw, tlk, tagp FROM pages ORDER BY sort, id'))
+  pages = (await q('SELECT id, name, icon, sort, fg, bd, cmode, plk, ptype, dir, tlo, tlz, tle, shop, tlw, tlk, tagp, lexw FROM pages ORDER BY sort, id'))
     .map(r => ({ id: r[0], name: r[1], icon: r[2] || '', sort: r[3], fg: r[4] || '', bd: r[5] || '', cmode: r[6] || '', plk: !!r[7], ptype: r[8] || '', dir: r[9] || '',
-      tlo: r[10] || 'asc', tlz: r[11] || 'full', tle: r[12] ? 1 : 0, shop: r[13] ? 1 : 0, tlw: r[14] ? 1 : 0, tlk: r[15] === 0 ? 0 : 1, tagp: r[16] ? 1 : 0 }));
+      tlo: r[10] || 'asc', tlz: r[11] || 'full', tle: r[12] ? 1 : 0, shop: r[13] ? 1 : 0, tlw: r[14] ? 1 : 0, tlk: r[15] === 0 ? 0 : 1, tagp: r[16] ? 1 : 0, lexw: r[17] ? 1 : 0 }));
 }
 
 function rowToItem(r) {
@@ -594,11 +597,33 @@ function expBtn(it, c) {
 /** Rendezéskor nincs gomb: 0,2 mp nyomásra megfogható és húzható az elem (lásd bindPager). */
 const mvHtml = () => '';
 
+/** Lexikon (v5.4): a „címszó – magyarázat” sorok a címkés jegyzetoldalakon: a címszó külön sorban, saját színnel.
+ *  A „Csak a szavak” nézetben (pages.lexw) a magyarázat koppintásra nyílik; lexOpen: a most lenyitott szavak. */
+const lexOpen = new Set();
+const lexCut = t => { const s = String(t || ''), k = s.indexOf(' – '); return k > 0 && k <= 80 && !s.slice(0, k).includes('\n') && s.slice(k + 3).trim() ? k : -1; };
+function lexParts(it, o) {
+  if (!o.sub || it.hidden) return null;
+  const p = pageById(it.page_id), k = isTagPage(p) && !isTlPage(p) ? lexCut(it.title) : -1;
+  return k < 0 ? null : { h: it.title.slice(0, k).trim(), m: it.title.slice(k + 3).trim(), w: !!p.lexw };
+}
+/** ☐ Csak a szavak: be / ki; a képernyő tetején lévő szó a helyén marad. */
+async function toggleLexw(sec, p) {
+  const top = sec.getBoundingClientRect().top + headH(sec);
+  const a = sec.scrollTop > 0 ? [...sec.querySelectorAll('.row[data-id]')].find(r => r.getBoundingClientRect().bottom > top + 4) : null;
+  const y = a && a.getBoundingClientRect().top;
+  p.lexw = p.lexw ? 0 : 1;
+  lexOpen.clear();
+  await run('UPDATE pages SET lexw = ? WHERE id = ?', [p.lexw, p.id]);
+  await renderPage(sec, p);
+  const b = a && sec.querySelector(`.row[data-id="${a.dataset.id}"]`);
+  if (b) sec.scrollTop += b.getBoundingClientRect().top - Math.max(y, top);
+}
+
 /** 📄 Bejegyzés vagy ▫️ sor. o: {sorting, cc (a bejegyzés alatti darabszámok), sub (sor), col} */
 function entryHtml(it, o) {
-  const parked = isParked(it);
-  return `<div class="row el${o.sub ? ' sub' : ''}${it.done ? ' done' : ''}${parked ? ' parked' : ''}${colCls(o.col)}" data-id="${it.id}"${it.lk ? ' data-lk="1"' : ''}${colVar(o.col)}>
-    <div class="body" data-act="${o.sub ? 'menu' : 'tap'}" data-hold><div class="t">${o.sub ? rowTitleHtml(it.title) : esc(it.title || '(üres)')}${o.tl ? '' : srcMark(it)}${!o.sub && it.olk ? ' <span class="lkm">🔒</span>' : ''}</div>${o.tl || o.sorting ? '' : itemTagsHtml(it)}${dueLine(it)}${o.sub || o.tl ? '' : expBtn(it, o.cc)}</div>
+  const parked = isParked(it), lx = lexParts(it, o), lw = lx && lx.w;
+  return `<div class="row el${o.sub ? ' sub' : ''}${it.done ? ' done' : ''}${parked ? ' parked' : ''}${lw ? ` lxw${lexOpen.has(it.id) ? '' : ' lxc'}` : ''}${colCls(o.col)}" data-id="${it.id}"${it.lk ? ' data-lk="1"' : ''}${colVar(o.col)}>
+    <div class="body" data-act="${lw ? 'lxtap' : o.sub ? 'menu' : 'tap'}" data-hold><div class="t">${lx ? `<div class="lxh">${esc(lx.h)}${srcMark(it)}</div><div class="lxm">${esc(lx.m)}</div>` : o.sub ? rowTitleHtml(it.title) : esc(it.title || '(üres)')}${o.tl || lx ? '' : srcMark(it)}${!o.sub && it.olk ? ' <span class="lkm">🔒</span>' : ''}</div>${o.tl || o.sorting ? '' : itemTagsHtml(it)}${dueLine(it)}${o.sub || o.tl ? '' : expBtn(it, o.cc)}</div>
     ${o.shop && o.sub && !o.sorting && !it.hidden ? `<button class="buyb${it.buy ? ' on' : ''}" data-act="${it.buy ? 'unbuy' : 'buy'}" title="${it.buy ? 'Megvan (vissza a helyére)' : 'Venni kell'}">${it.buy ? '☑' : '☐'}</button>` : ''}
     ${o.sorting && !it.done ? mvHtml(o, !parked) : ''}
   </div>`;
@@ -751,8 +776,9 @@ async function renderPage(sec, p) {
   sec.classList.toggle('pc', !!pc);
   sec.style.cssText = pc ? `--pc:${pc};--pcink:${inkFor(pc)}` : '';
   const rnd = p.cmode === 'rnd';
+  if (p.lexw && revealId != null) lexOpen.add(revealId);            // keresésből ide ugorva a szó legyen lenyitva
   const tagOn = isTagPage(p), hits = tagOn && !sorting && tagSelOf(p.id).size ? await tagHitsHtml(p) : null;
-  const tagRow = tagOn ? `<div class="tltb">${tagBtnHtml(p, true)}</div>${hits ? tagBarHtml(p, await pageTags(p.id), hits.n) : ''}` : '';
+  const tagRow = tagOn ? `<div class="tltb">${tagBtnHtml(p, true)}<button data-act="lexw"${p.lexw ? ' class="on"' : ''} title="Csak a szavak látszanak, a magyarázat koppintásra nyílik">${p.lexw ? '☑' : '☐'} Csak a szavak</button></div>${hits ? tagBarHtml(p, await pageTags(p.id), hits.n) : ''}` : '';
   sec.innerHTML = `<div class="pht"><div class="ph"${pc ? ` style="border-bottom:3px solid ${pc}"` : ''}>
       <button class="upb" data-act="top" title="Az oldal tetejére">⬆</button>
       <span class="seg"><button data-act="cmode" data-m=""${rnd ? '' : ' class="on"'}>🎨 Oldal</button><button data-act="cmode" data-m="rnd"${rnd ? ' class="on"' : ''}>🎲 Véletlen</button></span>
@@ -2153,6 +2179,13 @@ function bindPager() {
     const subs = t.closest('.subs');
     try {
       switch (t.dataset.act) {
+        case 'lxtap': {                          // „Csak a szavak”: a magyarázat le / fel
+          const shut = lexOpen.has(id);
+          if (shut) lexOpen.delete(id); else lexOpen.add(id);
+          row.classList.toggle('lxc', shut);
+          break;
+        }
+        case 'lexw': await toggleLexw(sec, pageById(pid)); break;
         case 'open': case 'menu': if (id) await openMenu(id); break;
         case 'exp': case 'tap': {
           const lockedNow = !!t.closest('.row').dataset.lk && !SEC.isUnlocked();
@@ -2506,6 +2539,7 @@ async function ensureFolderTables() {
     await exec('ALTER TABLE pages ADD COLUMN tagp INTEGER DEFAULT 0');
     await exec("UPDATE pages SET tagp = 1 WHERE IFNULL(ptype, '') IN ('', 'tl') AND id IN (SELECT page_id FROM items WHERE src != '')");
   }
+  if (!haveP2.includes('lexw')) await exec('ALTER TABLE pages ADD COLUMN lexw INTEGER DEFAULT 0');      // v5.4: lexikon – csak a szavak
   // v3.0: kivett fájlok (gone = 1: nincs a telefonon, de a neve, címkéi, bélyegképe megmarad)
   const haveF = (await q('PRAGMA table_info(files)')).map(r => r[1]);
   if (!haveF.includes('gone')) await exec('ALTER TABLE files ADD COLUMN gone INTEGER DEFAULT 0');
@@ -6252,6 +6286,12 @@ async function openSettings() {
       ${hexFld('cat_fg_d', '☀️ Kategória betűszíne – nappali', '#14532d')}
       ${hexFld('cat_bg_d', '☀️ Kategória háttérszíne – nappali', '#d8f3e0')}
       <p class="hint">Üresen hagyott háttérszín: nincs háttér. A videók, fotók címkéire is ez vonatkozik.</p></div>
+    <div class="sec" data-pane="look"><h3>📖 Lexikon – a szavak</h3>
+      <div class="fld"><label>A szó betűmérete (px)</label><div class="hrow stp"><button data-step="lex_fs" data-d="-1" data-min="14" data-max="30">−</button><span class="stv" data-stv="lex_fs">${esc(S.lex_fs)}</span><button data-step="lex_fs" data-d="1" data-min="14" data-max="30">＋</button></div></div>
+      <div class="fld"><label>Minta</label><div class="lxh">abszurd</div><div>Képtelen, értelmetlen.</div></div>
+      ${hexFld('lex_fg_n', '🌙 A szó színe – éjszakai', '#ffd479')}
+      ${hexFld('lex_fg_d', '☀️ A szó színe – nappali', '#8a3b00')}
+      <p class="hint">Minden olyan jegyzetoldalra vonatkozik, ahol a 🏷 Kategóriák és címkék be van kapcsolva.</p></div>
     <div class="sec" data-pane="tl"><h3>⏳ Idővonal</h3>
       <div class="fld"><label>A csík (görgető) helye</label><div class="hrow"><button data-tlside="left"${S.tl_side === 'left' ? ' class="pri"' : ''}>◀ Bal</button><button data-tlside="right"${S.tl_side !== 'left' ? ' class="pri"' : ''}>Jobb ▶</button></div></div>
       <p class="hint" style="margin:4px 0 0">A dátum és a név színe (minden idővonalon, minden nézetben):</p>
