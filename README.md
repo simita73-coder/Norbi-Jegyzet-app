@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v5.4)
+# Norbi-Jegyzet (Android, v5.5)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -63,8 +63,9 @@ Egy **bejegyzés alatt** ugyanezek lehetnek, szintén bármilyen sorrendben: ▫
 - **Pontosan egy elem alá:** hosszú nyomás az elemen → ⤵️ **Beszúrás alá**.
 
 ### Koppintás és hosszú nyomás
+- **A nyitott blokk feje fent marad (v5.5):** ha egy lenyitott bejegyzés hosszú, görgetéskor a neve megáll a felső rész alatt, és a sorai alágördülnek. Így bárhonnan egy koppintással becsukható; becsukás után a blokk ott marad a szemed előtt. Rendezés közben nem marad fent.
 - **Rövid koppintás:**
-  - 📄 bejegyzés: lenyitja / visszacsukja az alatta lévőket. A címe alatt látszik, mi van benne, pl. „▸ 3 sor · 📝 · 🔗2 · 🖼5”.
+  - 📄 bejegyzés: lenyitja / visszacsukja az alatta lévőket. Mellette látszik, mi van benne, pl. „3 sor · 📝 · 🔗2 · 🖼5 ▸” (a cím mellett jobbra; ha nem fér ki, alatta).
   - ▫️ sor: a menü nyílik meg.
   - 📝 jegyzet: szerkesztő (bezáráskor ment; ha üresen hagyod, a jegyzet törlődik).
   - 🔗 link: böngésző.
@@ -164,6 +165,9 @@ Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi esemén
 - **🗂 Kategóriák (v5.3):** közös, fix lista; minden szócikk pontosan három szót kap: *Mi ez?* (ember, élőlény, tárgy, hely, esemény, fogalom) · *Milyen fajta?* (a csoporton belül: tudós, állat, háború…) · *Melyik terület?* (fizika, történelem…). Ugyanazokon az oldalakon működik, mint a címkék.
 - **📖 A szavak a lexikonban (v5.4):** azokon a jegyzetoldalakon, ahol a 🏷 Kategóriák és címkék be van kapcsolva, a „szó – magyarázat” sorokban a szó külön sorban, nagyobb betűvel és saját színnel áll, alatta a magyarázat. Az oldal minden bejegyzésére érvényes, a később felvettekre is; a tárolt szöveg nem változik. A szó színe (nappali és éjszakai külön) és betűmérete: ⚙️ → 🖥 Megjelenés → 📖 Lexikon.
 - **☐ Csak a szavak (v5.4):** a 🏷 Címkék gomb mellett. Bekapcsolva csak a szavak látszanak egymás alatt; koppintásra lenyílik a magyarázat a kategóriákkal és a címkékkel, újabb koppintásra becsukódik. A menü ilyenkor hosszú nyomásra jön. Oldalanként megjegyzi; keresésből odaugorva a talált szó nyitva jelenik meg.
+- **Darabszámok (v5.5):** a Lexikonnál a felső oldalválasztó gomb mellett az egész oldal, a blokkok neve mellett jobbra az adott blokk szócikkeinek száma látszik.
+- **A magyarázat színe (v5.5):** ⚙️ → 🖥 Megjelenés → 📖 Lexikon, nappali és éjszakai külön. Üresen hagyva éjszaka az oldal színe, nappal fekete.
+- **Ismétlődő szócikkek (v5.5):** az AI-feltöltés az oldal többi blokkját is megnézi. A 📝 Saját szólistában indulás előtt jelzi, melyik szó van már meg máshol és hol; ezeket kihagyja, hacsak be nem pipálod: ☐ Ide is kérem ezeket. A 📋 Átnézésnél „már megvan itt: …” felirat látszik mellettük, és alapból nincsenek bepipálva.
   - A listát csak te bővíted: 🏷 → **🗂 Kategóriák** (vagy ⚙️ → Megjelenés). Egy szóra koppintva átírható (a szócikkeken is átíródik) vagy törölhető (azok a szócikkek újra besorolásra várnak).
   - 💡 Ha az AI-nak nincs jó szava, a legközelebbit választja, és javaslatot tesz. ✔ felveszi és a szócikkekre is ráírja, ✕ elutasítja, és többet nem ajánlja.
   - A meglévők: 🏷 vagy 🤖 → **Pótlás** – csak azt kéri, ami hiányzik. Kézzel: hosszú nyomás → 🗂 Kategóriák.

@@ -634,6 +634,22 @@ select[data-aims]{width:100%}
 .tlc.tlhid+.subs{display:none}
 .tlbody>.subs,.tlbb>.subs{margin:2px 0 10px 10px}
 .row.sub>.body>.t .srcm{position:absolute;top:-7px;right:10px;padding:0 3px;line-height:13px;border-radius:6px;background:var(--bg);opacity:1}
+/* v5.5: a nyitott blokk feje fent marad; darabszámok */
+.row .hd{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.row .hd .t{flex:1 1 auto;min-width:0;max-width:100%}
+.row .hd .exp{flex:0 0 auto;margin:0 0 0 auto;color:var(--txt);font-weight:600}
+.bhd{position:sticky;top:var(--phh,0px);z-index:3;background:var(--bg);margin:-4px -12px 0;padding:4px 12px 2px}
+.bhd.tall{position:relative;top:auto;z-index:auto}
+#pbar{position:relative}
+#pgcnt{position:absolute;right:12px;top:0;bottom:8px;display:flex;flex-direction:column;justify-content:center;align-items:center;min-width:54px;line-height:1.15;pointer-events:none}
+#pgcnt:empty{display:none}
+#pgcnt b{font-size:17px}
+#pgcnt small{font-size:11px;color:var(--txt2)}
+#pbar.wcnt{padding-left:74px;padding-right:74px}
+#pbar.wcnt #pagebtn{flex:1 1 auto;min-width:0}
+.lxm{color:var(--lextx,inherit)}
+.row.sub.done .lxm{color:inherit}
+.aioth{color:var(--orange,#fb8c00);font-weight:600}
 /* v5.4: lexikon – a címszó külön sorban, saját színnel */
 .lxh{font-size:var(--lexfs,19px);font-weight:700;color:var(--lexfg);line-height:1.25;overflow-wrap:anywhere}
 .lxm{margin-top:2px}
@@ -676,7 +692,7 @@ select[data-aims]{width:100%}
     <button id="perm-btn" class="pri">Engedély megadása</button>
     <p class="hint">Engedélyezés után térj vissza az appba.</p>
   </div>
-  <div id="pbar"><button id="cdbtn" style="display:none" title="Miben mutassa a hátralévő időt">vegyes ▾</button><button id="pagebtn">⏰ Visszaszámláló ▾</button></div>
+  <div id="pbar"><button id="cdbtn" style="display:none" title="Miben mutassa a hátralévő időt">vegyes ▾</button><button id="pagebtn">⏰ Visszaszámláló ▾</button><div id="pgcnt"></div></div>
   <div id="pager"></div>
 </div>
 <input type="file" id="camfile" accept="image/*" capture="environment" hidden>
