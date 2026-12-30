@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v5.2)
+# Norbi-Jegyzet (Android, v5.3)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -161,8 +161,13 @@ Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi esemén
   - **♻ Kész írói anyag felhasználása:** ha ugyanazok az írók ugyanezt már megírták (ugyanilyen hosszal), csak az összesítő fut le újra. Így olcsóbb, és csak az összesítők különbsége látszik. Kikapcsolható.
   - **📋 Kijelöltek másolása Claude-nak:** a bepipált próbák keverve, a modellek neve nélkül; a 👁 gomb mutatja meg, melyik változat melyik volt.
 - **Linkek nélkül (v5.0):** a webes keresés hivatkozásait (pl. `([oldal](https://…))`, `[1]`) az app kivágja az AI szövegeiből. A korábban bekerülteket az első indításkor egyszer kijavítja (előtte mentés készül); a saját szövegeidhez nem nyúl.
+- **🗂 Kategóriák (v5.3):** közös, fix lista; minden szócikk pontosan három szót kap: *Mi ez?* (ember, élőlény, tárgy, hely, esemény, fogalom) · *Milyen fajta?* (a csoporton belül: tudós, állat, háború…) · *Melyik terület?* (fizika, történelem…). Ugyanazokon az oldalakon működik, mint a címkék.
+  - A listát csak te bővíted: 🏷 → **🗂 Kategóriák** (vagy ⚙️ → Megjelenés). Egy szóra koppintva átírható (a szócikkeken is átíródik) vagy törölhető (azok a szócikkek újra besorolásra várnak).
+  - 💡 Ha az AI-nak nincs jó szava, a legközelebbit választja, és javaslatot tesz. ✔ felveszi és a szócikkekre is ráírja, ✕ elutasítja, és többet nem ajánlja.
+  - A meglévők: 🏷 vagy 🤖 → **Pótlás** – csak azt kéri, ami hiányzik. Kézzel: hosszú nyomás → 🗂 Kategóriák.
+  - A címkék és a kategóriák színe, betűmérete: ⚙️ → Megjelenés.
 - **🏷 Címkék a szócikkeken (v5.2):** a lexikonban és a történelmi idővonalon. Oldalanként kapcsolható (⚙️ → Oldalak → ✏ → „🏷 Címkék ezen az oldalon”); az oldal belső azonosítójához tartozik, így átnevezés után is megmarad. Frissítéskor ott kapcsolódik be, ahol már van AI-s vagy könyvből való szócikk.
-  - Új AI-szócikk legfeljebb 5 címkét kap ugyanabban a kérésben. A régiekhez: 🏷 vagy 🤖 → **Címkék pótlása** (modell választható; csak a 🌐 / 📖 szócikkek mennek ki). Egy címke egyetlen szó, szótári alakban (a „fizikai” és a „fizika” nem lesz két címke), személynevek nélkül. Az AI előbb a már meglévő címkékből választ, és a saját címkéket nem veszi le.
+  - Új AI-szócikk legfeljebb 5 címkét kap ugyanabban a kérésben. A régiekhez: 🏷 vagy 🤖 → **Pótlás** (modell választható; csak a 🌐 / 📖 szócikkek mennek ki). Egy címke egyetlen szó, szótári alakban (a „fizikai” és a „fizika” nem lesz két címke), személynevek nélkül. Az AI előbb a már meglévő címkékből választ, és a saját címkéket nem veszi le.
   - Szűrés: a 🏷 gombbal (több címkénél csak az marad, amelyiken mind rajta van), vagy egy szócikk címkéjére koppintva. Kézi átírás: hosszú nyomás → 🏷 Címkék.
   - 🔍 Keresés: címkés oldalon a névben és a címkékben keres; a „A szócikkek szövegében is” gombbal a szövegekben is. Zárt elemnek nincs látható címkéje.
 - **💪 Erős · ⚖️ Közepes · 🪙 Olcsó (v5.1):** a 🤖 ablakban és a ⚙️ → 🤖 AI fülön egy gomb beállítja mindhárom írót és az összesítőt. Az aktív gomb kiemelve látszik; ha egy modellt külön átállítasz, egyik sem aktív. A gombok tartalma a ⚙️ → 🤖 AI fülön átírható (gomb → modellek átállítása → 💾), ↺ visszaállítja az eredetit. A pipák (melyik AI dolgozzon) és az effort nem változnak.
