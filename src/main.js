@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '5.8';
+const VERSION = '5.9';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -5188,6 +5188,8 @@ async function aiReview(st) {
         else if (st.runId) await run('UPDATE ai_runs SET done = 1 WHERE id = ?', [st.runId]);
         await m.close();
         toast(`📥 ${sel.length} elem importálva${rest.length ? ` · ${rest.length} kérés még hátravan (🤖 → Folytatás)` : ''}${bad ? ` · ${bad} kép letöltése nem sikerült (🤖 → 🖼 Képek a meglévőkhöz)` : ''}`, bad ? 6000 : 3500);
+        const nc = aiImport.nocat || [];
+        if (nc.length) await openTagFill(pageById(st.target.pid), `<div class="aierr">⚠ ${nc.length} új szócikkhez az AI nem adott használható kategóriát (${nc.slice(0, 4).map(x => esc(x.cim)).join(', ')}${nc.length > 4 ? '…' : ''}). Az Indítással most pótolhatod.<br><small>Ezt küldte: ${esc(nc[0].raw == null ? 'semmit' : JSON.stringify(nc[0].raw).slice(0, 160))}</small></div>`);
       } catch (er) { draw(); toast('❌ ' + errText(er), 4000); }
     }
   });
@@ -5210,6 +5212,7 @@ async function aiImport(st, sel) {
   };
   const lockKids = ids => batch(ids.map(id => ({ sql: 'UPDATE items SET ro = 1 WHERE id = ?', params: [id] })));
   const known = isTagPage(p) ? await pageTags(pid) : null;
+  const nocat = [];                                          // amelyiknél nem jött használható kategória: import után felajánljuk a pótlást
   let bad = 0, first = null;
   if (st.tl) {
     for (const { x: x0, upd, kep, kepOn } of sel) {
@@ -5237,7 +5240,7 @@ async function aiImport(st, sel) {
       if (a) await setTl(id, e && tlCmp(e, a) >= 0 ? { ...a, tey: e.tly, tem: e.tlm, ted: e.tld } : a);
       // dátum nélkül marad („📅 nincs dátum – koppints”), nem kap mai dátumot
       await mark(id, x, upd);
-      if (known && !x._det) { await addAiTags(id, x.cimkek, known, x.cim); await addAiCats(id, x.kategoria, x.uj_kategoria); }
+      if (known && !x._det) { await addAiTags(id, x.cimkek, known, x.cim); if (!(await addAiCats(id, x.kategoria, x.uj_kategoria)) && !st.book && (await qVal('SELECT cats FROM items WHERE id = ?', [id])) == null) nocat.push({ cim: x.cim, raw: x.kategoria }); }
       if (kep && kepOn) { try { await wikiAttach(pid, id, rowId, kep); } catch (er) { bad++; console.warn('kép', er); } }
     }
   } else {
@@ -5247,7 +5250,7 @@ async function aiImport(st, sel) {
       if (upd) { const it = await getItem(upd.id); it.title = text(x); await saveItem(it); id = it.id; }
       else [id] = await addEls(pid, parent, [{ kind: '', title: text(x) }], 'end');
       await mark(id, x, upd);
-      if (known) { await addAiTags(id, x.cimkek, known, x.cim); await addAiCats(id, x.kategoria, x.uj_kategoria); }
+      if (known) { await addAiTags(id, x.cimkek, known, x.cim); if (!(await addAiCats(id, x.kategoria, x.uj_kategoria)) && !st.book && (await qVal('SELECT cats FROM items WHERE id = ?', [id])) == null) nocat.push({ cim: x.cim, raw: x.kategoria }); }
       if (first == null) first = id;
     }
     await sortRowsAlpha(parent);                  // lexikon: minden sor ábécérendben (a jegyzetek, linkek, képek a helyükön)
@@ -5255,6 +5258,7 @@ async function aiImport(st, sel) {
   }
   revealId = first;
   await rerenderPageById(pid);
+  aiImport.nocat = nocat;
   return bad;
 }
 
@@ -6065,11 +6069,11 @@ const tagRules = known => `legfeljebb ${TAG_AI_MAX} magyar címke, amire későb
 /** Új szócikkeknél a címkék ugyanabban a kérésben jönnek (csak a végleges szöveget író AI-tól). */
 const aiTagLine = st => (st.target && st.target.tagp && !st.det ? `"cimkek": lista, ${tagRules(st.target.known || new Map())}\n"kategoria": ${catRules()}\n` : '');
 
-async function openTagFill(p) {
+async function openTagFill(p, note = '') {
   const n = await tagPending(p.id);
   if (!n) { toast('Minden AI-s szócikknek megvan már a kategóriája és a címkéje'); return; }
   if (S.ai_lock === '1' && !SEC.isUnlocked()) { toast('🔒 Az AI zárolva van – add meg a PIN-t'); if (!(await unlockFlow())) return; }
-  const m = modal('🏷 Kategóriák és címkék pótlása', `<p class="hint" style="margin-top:0"><b>${esc(pageLabel(p))}</b>: ${n} szócikknél hiányzik a kategória vagy a címke. Az AI a már meglévő szövegüket olvassa el, és csak azt adja meg, ami hiányzik: a 3 kategóriát a közös listából, és legfeljebb ${TAG_AI_MAX} címkét. A szövegekhez nem nyúl, a saját címkéidet nem veszi le.</p>
+  const m = modal('🏷 Kategóriák és címkék pótlása', `${note}<p class="hint" style="margin-top:0"><b>${esc(pageLabel(p))}</b>: ${n} szócikknél hiányzik a kategória vagy a címke. Az AI a már meglévő szövegüket olvassa el, és csak azt adja meg, ami hiányzik: a 3 kategóriát a közös listából, és legfeljebb ${TAG_AI_MAX} címkét. A szövegekhez nem nyúl, a saját címkéidet nem veszi le.</p>
     <div class="fld"><label>Melyik modell dolgozzon</label>${aiModelSelect('tag')}</div>
     <p class="hint">Csak a 🌐 és 📖 jelű szócikkek mennek ki az AI-hoz, a kézzel írt bejegyzéseid nem.</p>`, { full: true, footer: `<button class="pri" data-act="go">🤖 Indítás (${n} db)</button>` });
   m.el.addEventListener('change', async e => { const x = e.target.closest('[data-aims]'); if (x) await aiModelChange(x); });
@@ -6170,10 +6174,11 @@ const parseCatsRaw = t => { try { const a = JSON.parse(t || 'null'); return Arra
 /** Az AI (vagy a kézi választás) három szava → csak a listában lévők, a helyükön; a fajta meghatározza a csoportot. */
 function catParse(v, map = catMap()) {
   const out = ['', '', ''];
-  for (const x of Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[,;·>/\n]+/) : []) {
-    const c = map.get(tagFold(x));
-    if (c && !out[c.lvl]) out[c.lvl] = c.w;
-  }
+  // v5.9: bármilyen formában jön (lista, felsorolás, szóközzel elválasztott szavak, objektum), a listában lévő szavakat megtalálja
+  const all = [], walk = x => { if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === 'object') Object.values(x).forEach(walk); else if (typeof x === 'string') all.push(x); };
+  walk(v);
+  const take = x => { const c = map.get(tagFold(x)); if (c && !out[c.lvl]) out[c.lvl] = c.w; return !!c; };
+  for (const x of all) if (!take(x)) x.split(/[^\p{L}\p{N}-]+/u).filter(Boolean).forEach(take);
   if (out[1]) out[0] = map.get(tagFold(out[1])).g;
   return out[0] ? out : null;
 }

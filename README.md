@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v5.8)
+# Norbi-Jegyzet (Android, v5.9)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -180,6 +180,7 @@ Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi esemén
   - **📋 Kijelöltek másolása Claude-nak:** a bepipált próbák keverve, a modellek neve nélkül; a 👁 gomb mutatja meg, melyik változat melyik volt.
 - **Linkek nélkül (v5.0):** a webes keresés hivatkozásait (pl. `([oldal](https://…))`, `[1]`) az app kivágja az AI szövegeiből. A korábban bekerülteket az első indításkor egyszer kijavítja (előtte mentés készül); a saját szövegeidhez nem nyúl.
 - **🗂 Kategóriák (v5.3):** közös, fix lista; minden szócikk pontosan három szót kap: *Mi ez?* (ember, élőlény, tárgy, hely, esemény, fogalom) · *Milyen fajta?* (a csoporton belül: tudós, állat, háború…) · *Melyik terület?* (fizika, történelem…). Ugyanazokon az oldalakon működik, mint a címkék.
+- **Hiányzó kategória (v5.9):** az app az AI válaszában bármilyen formában felismeri a listában szereplő kategóriákat. Ha egy új szócikkhez mégsem jött használható, importálás után azonnal szól, megmutatja, mit küldött az AI, és felajánlja a pótlást.
 - **📖 A szavak a lexikonban (v5.4):** azokon a jegyzetoldalakon, ahol a 🏷 Kategóriák és címkék be van kapcsolva, a „szó – magyarázat” sorokban a szó külön sorban, nagyobb betűvel és saját színnel áll, alatta a magyarázat. Az oldal minden bejegyzésére érvényes, a később felvettekre is; a tárolt szöveg nem változik. A szó színe (nappali és éjszakai külön) és betűmérete: ⚙️ → 🖥 Megjelenés → 📖 Lexikon.
 - **☐ Csak a szavak (v5.4):** a 🏷 Címkék gomb mellett. Bekapcsolva csak a szavak látszanak egymás alatt; koppintásra lenyílik a magyarázat a kategóriákkal és a címkékkel, újabb koppintásra becsukódik. A menü ilyenkor hosszú nyomásra jön. Oldalanként megjegyzi; keresésből odaugorva a talált szó nyitva jelenik meg.
 - **Összecsukás (v5.6):** „Csak a szavak” nézetben a kinyitott szócikkek a blokk becsukása után is nyitva maradnak. Ha van nyitott szócikk, a blokk fejében megjelenik egy gomb két egymás felé mutató nyíllal: ez a blokk összes szócikkét egyszerre becsukja.
