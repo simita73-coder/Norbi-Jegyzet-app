@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '5.6';
+const VERSION = '5.7';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -586,11 +586,11 @@ function dueLine(it) {
 }
 
 /** A bejegyzés alatti tartalom összefoglalója a lenyitó gombon: „▸ 3 sor · 📝 · 🔗2 · 🖼5” */
-const isLexPage = p => isTagPage(p) && !isTlPage(p);
+const isLexPage = p => isEngPage(p) || (isTagPage(p) && !isTlPage(p));
 function expBtn(it, c) {
   const open = expanded.has(it.id);
   const parts = [];
-  if (c && c.rows) parts.push(`${c.rows} ${isLexPage(pageById(it.page_id)) ? 'szócikk' : 'sor'}${c.rdone ? ` (${c.rdone} kész)` : ''}`);
+  if (c && c.rows) parts.push(`${c.rows} ${isEngPage(pageById(it.page_id)) ? 'szó' : isLexPage(pageById(it.page_id)) ? 'szócikk' : 'sor'}${c.rdone ? ` (${c.rdone} kész)` : ''}`);
   if (c && c.note) parts.push('📝' + (c.note > 1 ? c.note : ''));
   if (c && c.link) parts.push('🔗' + (c.link > 1 ? c.link : ''));
   if (c && c.img) parts.push('🖼' + (c.img > 1 ? c.img : ''));
@@ -607,7 +607,12 @@ const lexCut = t => { const s = String(t || ''), k = s.indexOf(' – '); return 
 function lexParts(it, o) {
   if (!o.sub || it.hidden) return null;
   const p = pageById(it.page_id), k = isLexPage(p) ? lexCut(it.title) : -1;
-  return k < 0 ? null : { h: it.title.slice(0, k).trim(), m: it.title.slice(k + 3).trim(), w: !!p.lexw };
+  return k < 0 ? null : { h: it.title.slice(0, k).trim(), m: it.title.slice(k + 3).trim(), w: !!p.lexw, eng: isEngPage(p) };
+}
+/** Angol szó: [kiejtés] jelentés, alatta az angol példamondat és a fordítása. */
+function engBody(m) {
+  const [a, b, ...r] = m.split('\n'), k = /^\[[^\]]*\]/.exec(a);
+  return `${k ? `<span class="enk">${esc(k[0])}</span>${esc(a.slice(k[0].length))}` : esc(a)}${b ? `<div class="enx">${esc(b)}</div>` : ''}${r.length ? `<div class="enh">${esc(r.join('\n'))}</div>` : ''}`;
 }
 /** A lista tetején (a fent álló blokkfej alatt) látszó sor: {id, y, top}; keepTopRow: a művelet után ugyanott marad. */
 function topRow(sec) {
@@ -643,7 +648,7 @@ function updColb(sec) {
 function entryHtml(it, o) {
   const parked = isParked(it), lx = lexParts(it, o), lw = lx && lx.w;
   return `<div class="row el${o.sub ? ' sub' : ''}${it.done ? ' done' : ''}${parked ? ' parked' : ''}${lw ? ` lxw${lexOpen.has(it.id) ? '' : ' lxc'}` : ''}${colCls(o.col)}" data-id="${it.id}"${it.lk ? ' data-lk="1"' : ''}${colVar(o.col)}>
-    <div class="body" data-act="${lw ? 'lxtap' : o.sub ? 'menu' : 'tap'}" data-hold>${o.sub || o.tl ? '' : '<div class="hd">'}<div class="t">${lx ? `<div class="lxh">${esc(lx.h)}${srcMark(it)}</div><div class="lxm">${esc(lx.m)}</div>` : o.sub ? rowTitleHtml(it.title) : esc(it.title || '(üres)')}${o.tl || lx ? '' : srcMark(it)}${!o.sub && it.olk ? ' <span class="lkm">🔒</span>' : ''}</div>${o.sub || o.tl ? '' : `${o.open && isLexPage(o.p) && o.p.lexw ? COLB : ''}${expBtn(it, o.cc)}</div>`}${o.tl || o.sorting ? '' : itemTagsHtml(it)}${dueLine(it)}</div>
+    <div class="body" data-act="${lw ? 'lxtap' : o.sub ? 'menu' : 'tap'}" data-hold>${o.sub || o.tl ? '' : '<div class="hd">'}<div class="t">${lx ? `<div class="lxh">${esc(lx.h)}${lx.eng ? '' : srcMark(it)}</div><div class="lxm">${lx.eng ? engBody(lx.m) : esc(lx.m)}</div>` : o.sub ? rowTitleHtml(it.title) : esc(it.title || '(üres)')}${o.tl || lx ? '' : srcMark(it)}${!o.sub && it.olk ? ' <span class="lkm">🔒</span>' : ''}</div>${o.sub || o.tl ? '' : `${o.open && isLexPage(o.p) && o.p.lexw ? COLB : ''}${expBtn(it, o.cc)}</div>`}${o.tl || o.sorting ? '' : itemTagsHtml(it)}${dueLine(it)}</div>
     ${o.sorting ? '' : favBtn(it, pageById(it.page_id))}${o.shop && o.sub && !o.sorting && !it.hidden ? `<button class="buyb${it.buy ? ' on' : ''}" data-act="${it.buy ? 'unbuy' : 'buy'}" title="${it.buy ? 'Megvan (vissza a helyére)' : 'Venni kell'}">${it.buy ? '☑' : '☐'}</button>` : ''}
     ${o.sorting && !it.done ? mvHtml(o, !parked) : ''}
   </div>`;
@@ -818,8 +823,8 @@ async function renderPage(sec, p) {
   sec.style.cssText = pc ? `--pc:${pc};--pcink:${inkFor(pc)}` : '';
   const rnd = p.cmode === 'rnd';
   if (p.lexw && revealId != null) lexOpen.add(revealId);            // keresésből ide ugorva a szó legyen lenyitva
-  const tagOn = isTagPage(p), hits = tagOn && !sorting && tagSelOf(p.id).size ? await tagHitsHtml(p) : null;
-  const tagRow = tagOn ? `<div class="tltb">${tagBtnHtml(p, true)}<button data-act="lexw"${p.lexw ? ' class="on"' : ''} title="Csak a szavak látszanak, a magyarázat koppintásra nyílik">${p.lexw ? '☑' : '☐'} Csak a szavak</button>${favFilterBtn(p)}</div>${hits ? tagBarHtml(p, await pageTags(p.id), hits.n) : ''}` : '';
+  const lexOn = isLexPage(p), tagOn = isTagPage(p), hits = lexOn && !sorting && tagSelOf(p.id).size ? await tagHitsHtml(p) : null;
+  const tagRow = lexOn ? `<div class="tltb">${isEngPage(p) ? '<button class="enb" data-act="engnext" title="A következő szavak megíratása">🤖 Következő szavak</button>' : ''}${tagOn ? tagBtnHtml(p, true) : ''}<button data-act="lexw"${p.lexw ? ' class="on"' : ''} title="Csak a szavak látszanak, a magyarázat koppintásra nyílik">${p.lexw ? '☑' : '☐'} Csak a szavak</button>${favFilterBtn(p)}</div>${hits ? tagBarHtml(p, await pageTags(p.id), hits.n) : ''}` : '';
   sec.innerHTML = `<div class="pht"><div class="ph"${pc ? ` style="border-bottom:3px solid ${pc}"` : ''}>
       <button class="upb" data-act="top" title="Az oldal tetejére">⬆</button>
       <span class="seg"><button data-act="cmode" data-m=""${rnd ? '' : ' class="on"'}>🎨 Oldal</button><button data-act="cmode" data-m="rnd"${rnd ? ' class="on"' : ''}>🎲 Véletlen</button></span>
@@ -827,7 +832,7 @@ async function renderPage(sec, p) {
       <span class="switch${sorting ? ' on' : ''}" data-act="sort">↕ Rendezés: ${sorting ? 'BE' : 'KI'}</span></div>
     <div class="quick"><textarea rows="1" placeholder="Új bejegyzés…"></textarea><button data-act="quick" title="Bejegyzés">📄</button><button data-act="qnote" title="Jegyzet">📝</button><button data-act="qlink" title="Link">🔗</button><button data-act="qimg" title="Kép">🖼</button></div>${tagRow}</div>
     ${hits ? hits.html : `${p.shop ? await shopBoxHtml(p, sorting) : ''}
-    <div class="list" data-list="items">${(await elsHtml(active, o)) || '<div class="empty">Még üres. Írj fent egy bejegyzést, vagy adj hozzá jegyzetet 📝, linket 🔗, képet 🖼.</div>'}</div>
+    <div class="list" data-list="items">${(await elsHtml(active, o)) || (isEngPage(p) ? '<div class="empty">Még üres. Fent a 🤖 Következő szavak gombbal kérheted le az első 20 szót.</div>' : '') || '<div class="empty">Még üres. Írj fent egy bejegyzést, vagy adj hozzá jegyzetet 📝, linket 🔗, képet 🖼.</div>'}</div>
     ${parked.length ? `<div class="sep">Kész ebben a körben (ismétlődő)</div><div class="list">${await elsHtml(parked, o)}</div>` : ''}
     ${done.length ? `<div class="sep">Kész <button class="ghost" data-act="cleardone" style="font-size:12px;padding:2px 6px;color:var(--txt3)">🗑 készek törlése</button></div><div class="list">${await elsHtml(done, o)}</div>` : ''}`}`;
   updColb(sec);
@@ -888,7 +893,7 @@ function renderPageBtn() {
   const cb = $('cdbtn');                                   // csak a ⏰ oldalon: miben mutassa a hátralévő időt
   cb.style.display = curIdx === 0 ? '' : 'none';
   const n = t.id != null && !pageClosed(t) ? pgCount.get(t.id) : null;
-  $('pgcnt').innerHTML = n ? `<b>${n}</b><small>szócikk</small>` : '';
+  $('pgcnt').innerHTML = n ? `<b>${n}</b><small>${isEngPage(t) ? `/ ${ENG_WORDS.length} szó` : 'szócikk'}</small>` : '';
   $('pbar').classList.toggle('wcnt', !!n);
   cb.innerHTML = `${CD_LABEL[S.cd_mode] || CD_LABEL.mix} <span class="car">▾</span>`;
 }
@@ -1393,8 +1398,9 @@ async function openMenu(id, { onClosed = null } = {}) {
   if (it.kind === 'link') items.push(btn('url', '🌐', 'Megnyitás a böngészőben', esc(shortUrl((it.links[0] || {}).url))), btn('link', '✏', 'Link szerkesztése'));
   if (it.kind === 'img') items.push(btn('img', '🔍', 'Megnyitás teljes képernyőn'));
   if (entry && !it.parent_id) items.push(btn('addin', '➕', 'Hozzáadás a bejegyzésbe', 'sor, jegyzet, link vagy kép – a végére'));
-  if (entry && !it.parent_id) items.push(btn('aifill', '🤖', 'AI-feltöltés ide', 'címszavak a bejegyzés alá, három AI-val'));
-  if (entry && !it.parent_id && num(await qVal("SELECT COUNT(*) FROM items WHERE parent_id = ? AND kind = ''", [it.id]), 0) > 1) items.push(btn('alpha', '🔤', 'ABC sorrendbe', 'a sorok ábécérendben (magyar ábécé)'));
+  if (entry && !it.parent_id && isEngPage(p)) items.push(btn('aifill', '🤖', 'Következő angol szavak', 'gyakorisági sorrendben'));
+  else if (entry && !it.parent_id) items.push(btn('aifill', '🤖', 'AI-feltöltés ide', 'címszavak a bejegyzés alá, három AI-val'));
+  if (entry && !it.parent_id && !isEngPage(p) && num(await qVal("SELECT COUNT(*) FROM items WHERE parent_id = ? AND kind = ''", [it.id]), 0) > 1) items.push(btn('alpha', '🔤', 'ABC sorrendbe', 'a sorok ábécérendben (magyar ábécé)'));
   if ((entry || it.kind === 'note') && (it.ro || it.src || (parent && parent.src))) {
     items.push(it.ro ? btn('ro', '✏', 'Szerkesztés engedélyezése', `le van zárva, hogy véletlenül se módosuljon${entry && !it.parent_id ? ' – az alatta lévő szövegekkel együtt oldja fel' : ''}`)
       : btn('ro', '🔏', 'Szerkesztés lezárása', 'csak olvasható lesz, a billentyűzet sem jön elő'));
@@ -1446,7 +1452,7 @@ async function openMenu(id, { onClosed = null } = {}) {
           toast(v ? '🔏 Lezárva – csak olvasható' : '✏ Szerkeszthető', 2500);
           await m.close(); break;
         }
-        case 'aifill': after = () => openAiFill(it.page_id, it.id); expanded.add(it.id); await m.close(); break;
+        case 'aifill': after = () => (isEngPage(p) ? openEng(p) : openAiFill(it.page_id, it.id)); expanded.add(it.id); await m.close(); break;
         case 'alpha': await sortRowsAlpha(it.id); expanded.add(it.id); toast('🔤 ABC sorrendbe téve'); await m.close(); break;
         case 'cats': after = async () => { await editItemCats(it); await renderAll(); }; await m.close(); break;
         case 'fav': await setFav(it.id, !it.fav); await m.close(); break;
@@ -2318,9 +2324,11 @@ function bindPager() {
         }
         case 'aifill': {
           const subs2 = t.closest('.subs');
-          await openAiFill(pid, subs2 ? Number(subs2.dataset.parent) : null);
+          if (isEngPage(pageById(pid))) await openEng(pageById(pid));
+          else await openAiFill(pid, subs2 ? Number(subs2.dataset.parent) : null);
           break;
         }
+        case 'engnext': await openEng(pageById(pid)); break;
         case 'addrow': case 'addnote': case 'addlink': case 'addimg': {
           const parent = Number(subs.dataset.parent);
           const ta = subs.querySelector('textarea');
@@ -2494,6 +2502,7 @@ $('btn-theme').onclick = async () => {
 // A fájlok neve, egyéni sorrendje és címkéi az adatbázisban (files tábla, a mappán belüli útvonal szerint),
 // a mappánkénti nézet (lista / bélyegkép) és rendezés (név / méret / egyéni) az fdirs táblában.
 // A fájlkezelővel bemásolt vagy létrehozott fájlokat és mappákat a következő megjelenítéskor magától felveszi.
+const isEngPage = p => !!p && p.ptype === 'eng';                 // v5.7: angol szavak (jegyzetoldal, külön kitöltővel)
 const isDirPage = p => !!p && p.ptype === 'dir';
 const RESERVED_DIRS = ['kepek', 'mentes', 'hangok'];
 const MAX_DEPTH = 2;                 // oldal (0) → almappa (1) → annak almappája (2), mélyebbre nem
@@ -3652,8 +3661,8 @@ async function renderTlPage(sec, p) {
       ${z === 'full' ? '' : `<button class="tleb${p.tlw ? ' on' : ''}" data-act="tlbr" title="Egy nap több eseménye egymás alatt">${p.tlw ? '☑' : '☐'} Sortörés</button>`}
       <span class="fill"></span><span class="tln">${items.length} db</span></div>
     <div class="quick tlq"><button class="tlchip${tlEnd(qd) ? ' rng' : ''}" data-act="tlqdate" title="Az új esemény dátuma">${tlEnd(qd) ? `${esc(fmtTl(qd, true))}<br>– ${esc(fmtTl(tlEnd(qd), true))}` : `📅 ${esc(fmtTl(qd, true))}`}</button><textarea rows="1" placeholder="Új esemény…"></textarea><button data-act="tladd" title="Hozzáadás">➕</button></div>
-    <div class="tltb"><button data-act="tlstart">⤒ Eleje</button><button data-act="tlend">⤓ Vége</button><button data-act="tljump" title="Ugrás dátumra">📅 Ugrás</button><button data-act="aifill" title="AI-feltöltés, könyvoldal, képek">🤖</button><button data-act="tlfilt" title="Szűrés névre, eseményre, évre"${tlFilter.has(p.id) ? ' class="on"' : ''}>🔍</button>
-      ${isTagPage(p) ? tagBtnHtml(p) : ''}
+    <div class="tltb"><button data-act="tlstart">⤒ Eleje</button><button data-act="tlend">⤓ Vége</button><button data-act="tljump" title="Ugrás dátumra">📅</button><button data-act="aifill" title="AI-feltöltés, könyvoldal, képek">🤖</button><button data-act="tlfilt" title="Szűrés névre, eseményre, évre"${tlFilter.has(p.id) ? ' class="on"' : ''}>🔍</button>
+      ${isTagPage(p) ? tagBtnHtml(p) + favFilterBtn(p) : ''}
       <button class="tlo" data-act="tlo" title="A nyíl mutatja, merre vannak a régiek; koppintásra megfordul">${asc ? '↑ Régi' : '↓ Régi'}</button></div>
     ${tlFilter.has(p.id) ? `<div class="tlfl"><input type="text" data-tlf value="${esc(tlFilter.get(p.id))}" placeholder="🔍 Név, esemény vagy év…" enterkeyhint="search" autocapitalize="off" spellcheck="false"><span class="tlfn"></span><button data-act="tlfiltx" title="Szűrő kikapcsolása">✕</button></div>` : ''}${isTagPage(p) && tagSelOf(p.id).size ? tagBarHtml(p, await pageTags(p.id)) : ''}</div>
     <div class="tlwrap"><div class="tlscrub"><div class="tlline"></div><div class="tlticks"></div><div class="tlthumb"></div><div class="tlbub"></div></div>
@@ -4308,13 +4317,13 @@ const aiModel = prov => String(S['ai_m_' + prov] || AI_PROV[prov].def).trim();
 // 🧪 próba: t_w_* = írók, t_s_sum = összesítő
 const AI_TEST_DEF = { t_s_sum: 'claude-opus-5-6', t_w_anthropic: 'claude-haiku-5-5', t_w_openai: 'gpt-6-luna', t_w_gemini: 'gemini-3.5-flash-lite' };
 const aiKeyProv = key => { const k = key.replace(/^t_[sw]_/, ''); return AI_PROV[k] ? k : 'anthropic'; };
-const aiModelOf = key => (AI_TEST_DEF[key] ? String(S['ai_' + key] || AI_TEST_DEF[key]) : key === 'sum' ? String(S.ai_sum || 'claude-opus-5-6') : key === 'ocr' ? String(S.ai_ocr || 'claude-sonnet-5-6') : key === 'tag' ? String(S.ai_tag || 'claude-sonnet-5-6') : aiModel(key));
+const aiModelOf = key => (AI_TEST_DEF[key] ? String(S['ai_' + key] || AI_TEST_DEF[key]) : key === 'sum' ? String(S.ai_sum || 'claude-opus-5-6') : key === 'ocr' ? String(S.ai_ocr || 'claude-sonnet-5-6') : key === 'tag' || key === 'eng' ? String(S['ai_' + key] || 'claude-sonnet-5-6') : aiModel(key));
 /** Melyik szolgáltatóé a modell? (Egyéni névnél a neve alapján.) */
 function aiProvOf(model) {
   const id = String(model || '').toLowerCase().replace(/^models\//, '');
   return AI_ORDER.find(p => AI_PROV[p].models.some(x => x[0] === id)) || (/^(gpt|chatgpt|o\d)/.test(id) ? 'openai' : /^(gemini|gemma)/.test(id) ? 'gemini' : 'anthropic');
 }
-const aiIsSum = key => key === 'sum' || key === 't_s_sum' || key === 'tag';          // bármelyik szolgáltató modellje lehet
+const aiIsSum = key => key === 'sum' || key === 't_s_sum' || key === 'tag' || key === 'eng';          // bármelyik szolgáltató modellje lehet
 function aiModelSelect(key) {
   const sum = aiIsSum(key), list = sum ? AI_ORDER.reduce((a, p) => a.concat(AI_PROV[p].models), []) : AI_PROV[aiKeyProv(key)].models;
   const cur = aiModelOf(key);
@@ -5914,7 +5923,7 @@ function aiSettingsBind(m) {
 // A kapcsoló az oldal belső azonosítójához tartozik, ezért átnevezés után is megmarad.
 // items.tags: NULL = még nem volt címkézve, '[]' = volt, de nincs címkéje, '["Nobel-díj", …]'
 const TAG_AI_MAX = 5;
-const isTagPage = p => !!p && !!p.tagp && !isDirPage(p) && !isGymPage(p);
+const isTagPage = p => !!p && !!p.tagp && !isEngPage(p) && !isDirPage(p) && !isGymPage(p);
 /** Összevetéshez: „Nobel-díj” = „nobel díj” = „nobeldíj”. */
 const tagFold = t => sugNorm(t).replace(/[^\p{L}\p{N}]/gu, '');
 const tagSel = new Map();                       // oldal → kiválasztott címkék (tagFold), az app újraindításáig
@@ -6329,7 +6338,7 @@ const canFav = (it, p) => isEntry(it) && !it.hidden && !(isTlPage(p) && it.paren
 const favText = on => (on ? '★' : '☆');
 function favBtn(it, p) {
   if (!canFav(it, p)) return '';
-  const always = isTagPage(p) && (isTlPage(p) || !!it.parent_id);
+  const always = isLexPage(p) ? !!it.parent_id : isTagPage(p);
   return always || it.fav ? `<button class="favb${it.fav ? ' on' : ''}" data-act="fav" title="Kedvenc">${favText(it.fav)}</button>` : '';
 }
 async function setFav(id, on) {
@@ -6427,6 +6436,288 @@ async function openFavs() {
   });
 }
 $('btn-fav').onclick = () => { if (dbOpen) openFavs(); };
+// ── 🇬🇧 Angol szavak oldal (v5.7): a leggyakoribb angol szavak gyakorisági sorrendben ─────────────────────────
+// A szavak sorrendje a programban van; az adatbázisba csak a már megíratott szavak kerülnek (100-as blokkokba).
+const ENG_WORDS = ('the|be|of|and|a|in|to|have|it|for|I|that|you|he|on|with|do|at|by|not|this|but|from|they|his|she|or|which|as|we|an|say|will|would|can|if|their|go|what|there|all|get|her|' +
+  'make|who|out|up|see|know|time|take|them|some|could|so|him|year|into|its|then|think|my|come|than|more|about|now|last|your|me|no|other|give|just|should|these|people|also|' +
+  'well|any|only|new|very|when|may|way|look|like|use|such|how|because|good|find|man|our|want|day|between|even|many|those|one|after|down|yeah|thing|tell|through|back|still|' +
+  'must|child|here|over|too|put|own|work|become|old|government|mean|part|leave|life|great|where|case|woman|seem|same|us|need|feel|system|each|might|much|ask|group|number|yes|' +
+  'however|another|again|world|area|show|course|company|shall|under|problem|against|never|most|service|try|call|hand|party|high|something|school|small|place|before|why|while|' +
+  'away|keep|point|house|different|country|really|provide|week|hold|large|member|off|always|next|follow|without|turn|end|within|local|during|bring|word|begin|although|' +
+  'example|family|rather|fact|social|write|state|percent|quite|both|start|run|long|right|set|help|every|home|month|side|night|important|eye|head|information|question|' +
+  'business|play|power|money|change|move|interest|order|book|often|development|young|national|pay|hear|room|whether|water|form|car|yet|perhaps|meet|level|until|though|policy|' +
+  'include|believe|council|already|possible|nothing|line|allow|effect|big|lead|stand|idea|study|lot|live|job|since|name|result|body|happen|friend|least|almost|carry|' +
+  'authority|early|view|himself|public|together|talk|report|bit|face|sit|market|appear|continue|able|political|later|hour|rate|law|door|court|office|let|war|produce|reason|' +
+  'less|minister|subject|person|term|particular|full|involve|sort|require|suggest|far|towards|anything|period|consider|read|society|process|mother|offer|late|voice|once|' +
+  'police|kind|lose|add|probably|expect|ever|available|price|little|action|issue|remember|position|low|cost|matter|community|remain|figure|type|research|actually|education|' +
+  'fall|speak|few|today|enough|open|bad|buy|programme|minute|moment|girl|age|centre|stop|control|value|send|health|decide|main|win|understand|decision|develop|class|industry|' +
+  'receive|several|return|build|spend|force|condition|itself|paper|themselves|major|describe|agree|economic|increase|upon|learn|general|century|therefore|father|section|' +
+  'patient|around|activity|road|table|including|church|reach|real|lie|mind|likely|among|team|experience|death|soon|act|sense|staff|certain|student|half|language|walk|die|' +
+  'special|difficult|international|particularly|department|management|morning|draw|hope|across|plan|product|city|committee|ground|letter|create|evidence|foot|clear|boy|game|' +
+  'food|role|practice|bank|else|support|sell|event|building|range|behind|sure|pass|black|stage|meeting|sometimes|thus|accept|town|art|further|club|cause|arm|history|parent|' +
+  'land|trade|watch|white|situation|whose|ago|teacher|record|manager|relation|common|strong|whole|field|free|break|yesterday|window|account|explain|stay|wait|usually|' +
+  'difference|material|air|wife|cover|apply|project|raise|sale|relationship|indeed|light|claim|base|care|someone|everything|certainly|rule|cut|grow|similar|story|quality|tax|' +
+  'worker|nature|structure|data|necessary|pound|method|unit|central|bed|union|movement|board|true|simply|contain|especially|short|personal|detail|model|bear|single|join|' +
+  'reduce|establish|herself|wall|easy|private|computer|former|hospital|chapter|scheme|theory|choose|wish|property|achieve|financial|poor|officer|charge|director|drive|deal|' +
+  'approach|chance|application|seek|cos|foreign|along|top|amount|son|operation|fail|human|opportunity|simple|leader|share|production|recent|firm|picture|source|security|' +
+  'serve|contract|wide|occur|agreement|better|kill|site|either|labour|various|test|eat|loss|close|represent|love|colour|clearly|shop|benefit|animal|heart|election|purpose|' +
+  'standard|due|secretary|rise|date|hard|music|hair|prepare|factor|anyone|pattern|manage|piece|discuss|prove|front|evening|royal|tree|population|fine|plant|pressure|response|' +
+  'catch|street|pick|performance|knowledge|despite|design|page|enjoy|individual|suppose|rest|instead|wear|basis|size|environment|per|fire|series|success|natural|wrong|near|' +
+  'round|thought|list|argue|final|future|introduce|analysis|enter|space|arrive|ensure|demand|statement|attention|principle|pull|doctor|choice|refer|feature|couple|step|' +
+  'following|thank|machine|income|training|present|association|film|region|effort|player|everyone|award|village|organisation|whatever|news|nice|difficulty|modern|cell|' +
+  'current|legal|energy|finally|degree|mile|means|growth|whom|treatment|sound|above|task|provision|affect|please|red|happy|behaviour|concerned|function|identify|resource|' +
+  'defence|garden|floor|technology|style|feeling|science|relate|doubt|horse|answer|compare|suffer|forward|announce|user|fund|character|risk|normal|myself|nor|dog|obtain|' +
+  'quickly|army|indicate|forget|station|glass|cup|previous|husband|recently|publish|serious|anyway|visit|capital|note|season|argument|listen|responsibility|significant|prime|' +
+  'economy|element|finish|duty|fight|train|maintain|attempt|leg|investment|save|throughout|suddenly|brother|improve|avoid|wonder|tend|title|hotel|aspect|industrial|express|' +
+  'summer|determine|generally|daughter|exist|used to|baby|nearly|smile|sorry|sea|skill|treat|remove|concern|university|left|dead|discussion|specific|customer|box|outside|' +
+  'conference|total|profit|division|throw|procedure|fill|king|assume|image|oil|obviously|unless|appropriate|circumstance|military|proposal|mention|client|sector|direction|' +
+  'admit|replace|basic|instance|sign|original|successful|okay|reflect|aware|measure|attitude|yourself|disease|exactly|commission|intend|beyond|seat|president|encourage|' +
+  'addition|goal|miss|popular|affair|technique|respect|drop|professional|item|fly|reveal|version|maybe|ability|operate|campaign|heavy|advice|institution|discover|surface|' +
+  'library|pupil|refuse|prevent|advantage|dark|teach|memory|culture|blood|majority|variety|press|depend|bill|competition|ready|access|hit|stone|useful|extent|employment|' +
+  'regard|apart|appeal|text|parliament|terms|bar|attack|effective|mouth|fish|easily|enable|trouble|traditional|payment|best|post|county|lady|holiday|realise|importance|chair|' +
+  'facility|complete|article|object|context|survey|notice|direct|immediately|collection|reference|card|interesting|considerable|television|extend|communication|agency|' +
+  'physical|except|check|sun|species|possibility|official|chairman|speaker|second|career|laugh|weight|responsible|document|solution|medical|hot|recognise|budget|river|fit|' +
+  'existing|push|tomorrow|requirement|cold|edge|opposition|opinion|drug|quarter|option|worth|define|stock|influence|occasion|eventually|software|highly|exchange|lack|shake|' +
+  'concept|blue|star|radio|no one|arrangement|examine|bird|green|band|sex|finger|past|independent|equipment|north|message|fear|afternoon|drink|fully|race|gain|strategy|extra|' +
+  'scene|slightly|kitchen|speech|arise|network|tea|peace|failure|employee|ahead|scale|hardly|attend|shoulder|otherwise|railway|directly|supply|expression|owner|associate|' +
+  'corner|match|sport|status|beautiful|marriage|hang|civil|perform|sentence|crime|ball|marry|wind|truth|protect|safety|partner|completely|copy|balance|sister|reader|below|' +
+  'trial|rock|damage|adopt|newspaper|meaning|essential|obvious|nation|confirm|south|length|branch|deep|none|planning|trust|working|pain|studio|positive|spirit|college|' +
+  'accident|mark|works|league|imagine|cash|normally|strength|travel|target|pair|male|gas|contribution|complex|beat|artist|agent|presence|environmental|strike|contact|' +
+  'protection|beginning|media|relevant|employ|shoot|executive|slowly|relatively|aid|huge|speed|review|route|consequence|telephone|release|proportion|primary|consideration|' +
+  'reform|driver|annual|nuclear|latter|practical|commercial|rich|emerge|apparently|ring|distance|exercise|key|skin|island|separate|aim|danger|credit|usual|link|candidate|' +
+  'track|safe|interested|assessment|path|merely|plus|district|regular|reaction|impact|collect|debate|lay|belief|conclusion|shape|vote|politics|reply|file|western|earth|' +
+  'survive|estate|boat|prison|additional|settle|largely|wine|observe|limit|deny|straight|somebody|writer|weekend|clothes|active|sight|video|reality|hall|nevertheless|' +
+  'regional|vehicle|worry|powerful|possibly|cross|colleague|farm|respond|employer|carefully|understanding|connection|comment|grant|concentrate|ignore|phone|hole|insurance|' +
+  'content|confidence|sample|transport|objective|alone|flower|injury|lift|stick|mainly|battle|generation|currently|winter|inside|impossible|somewhere|arrange|sleep|progress|' +
+  'volume|ship|legislation|commitment|conflict|bag|fresh|entry|fair|promise|introduction|senior|manner|background|touch|vary|sexual|ordinary|cabinet|painting|entirely|engine|' +
+  'previously|administration|tonight|adult|prefer|author|actual|song|investigation|debt|visitor|forest|repeat|wood|contrast|extremely|wage|domestic|commit|threat|bus|warm|' +
+  'sir|regulation|relief|internal|strange|excellent|fairly|technical|tradition|insist|farmer|traffic|dinner|consumer|meal|warn|living|package|increasingly|description|soft|' +
+  'stuff|existence|improvement|coffee|appearance|sheet|category|distribution|equally|session|cultural|loan|bind|museum|conversation|threaten|launch|proper|victim|audience|' +
+  'famous|master|lip|religious|joint|cry|potential|broad|exhibition|judge|formal|housing|freedom|gentleman|attract|explanation|appoint|chief|lovely|demonstrate|construction|' +
+  'middle|yard|unable|acquire|surely|crisis|propose|west|impose|god|favour|equal|capacity|flat|selection|football|victory|factory|rural|twice|sing|whereas|examination|' +
+  'deliver|nobody|substantial|invite|intention|egg|reasonable|onto|retain|aircraft|decade|cheap|quiet|bright|contribute|row|search|definition|unemployment|spread|flight|' +
+  'output|tour|address|immediate|reduction|interview|assess|promote|everybody|suitable|ought to|growing|nod|reject|dream|divide|declare|handle|detailed|challenge|rain|' +
+  'destroy|mountain|concentration|limited|finance|pension|afraid|murder|neck|weapon|hide|offence|absence|error|representative|enterprise|criticism|average|quick|sufficient|' +
+  'appointment|transfer|acid|spring|birth|ear|recommend|module|instruction|democratic|park|weather|bottle|bedroom|kid|pleasure|assembly|expensive|select|teaching|desire|' +
+  'whilst|implication|combine|temperature|wave|magazine|totally|mental|used|store|scientific|frequently|thanks|beside|settlement|absolutely|critical|recognition|consist|' +
+  'silence|expenditure|institute|dress|dangerous|familiar|asset|belong|educational|sum|publication|partly|block|seriously|youth|tape|elsewhere|fee|program|treaty|necessarily|' +
+  'unlikely|properly|guest|code|hill|screen|household|sequence|correct|female|phase|crowd|welcome|metal|widely|undertake|sky|brain|expert|experiment|tiny|perfect|disappear|' +
+  'initiative|assumption|photograph|ministry|congress|reading|scientist|fast|closely|thin|solicitor|secure|plate|pool|gold|emphasis|recall|shout|generate|location|display|' +
+  'heat|gun|shut|journey|imply|violence|dry|historical|curriculum|noise|lunch|succeed|bottom|initial|theme|characteristic|pretty|empty|combination|interpretation|rely|escape|' +
+  'score|justice|upper|tooth|organise|cat|tool|spot|bridge|double|conclude|relative|soldier|climb|breath|afford|urban|nurse|narrow|liberal|coal|priority|wild|revenue|' +
+  'membership|approve|tall|apparent|faith|fix|slow|troops|motion|leading|component|bloody|literature|conservative|variation|remind|inform|alternative|neither|mass|busy|' +
+  'chemical|careful|investigate|roll|instrument|guide|criterion|pocket|suggestion|aye|entitle|tone|attractive|wing|surprise|pub|fruit|passage|illustrate|ride|foundation|' +
+  'restaurant|vital|burn|map|united|device|jump|estimate|conduct|derive|east|advise|advance|motor|satisfy|hell|winner|effectively|mistake|incident|focus|representation|leaf|' +
+  'border|wash|prospect|blow|trip|observation|gather|ancient|brief|gate|elderly|persuade|overall|rare|index|circle|creation|drawing|anybody|flow|external|capable|recover|' +
+  'shot|request|impression|neighbour|theatre|beneath|hurt|mechanism|lean|defendant|atmosphere|slip|chain|accompany|wonderful|earn|enemy|desk|engineering|panel|distinction|' +
+  'deputy|discipline|married|plenty|establishment|fashion|roof|milk|entire|tear|secondary|findings|welfare|increased|attach|typical|meanwhile|leadership|negotiation|clean|' +
+  'religion|count|grey|hence|alright|first|fuel|mine|servant|liability|constant|hate|shoe|expense|vast|soil|writing|nose|origin|lord|ticket|editor|switch|provided|northern|' +
+  'significance|channel|convention|funny|bone|severe|iron|vision|via|somewhat|trend|revolution|terrible|knee|unfortunately|steal|criminal|signal|notion|comparison|academic|' +
+  'outcome|lawyer|strongly|surround|explore|achievement|odd|expectation|corporate|prisoner|rapidly|southern|amongst|withdraw|afterwards|paint|citizen|permanent|weak|' +
+  'ourselves|plastic|connect|fundamental|plane|height|opening|lesson|similarly|shock|rail|tenant|owe|originally|somehow|minor|negative|knock|root|pursue|inner|crucial|occupy|' +
+  'independence|column|proceedings|beauty|perfectly|struggle|gap|database|stretch|stress|passenger|boundary|manufacturer|sharp|formation|queen|waste|virtually|expand|' +
+  'contemporary|politician|territory|championship|exception|thick|inquiry|topic|resident|transaction|parish|supporter|massive|unique|inflation|assistance|identity|suit|' +
+  'parliamentary|unknown|preparation|elect|badly|moreover|tie|cancer|champion|exclude|licence|breakfast|minority|appreciate|fan|accommodation|subsequent|democracy|brown|' +
+  'taste|crown|permit|buyer|gift|resolution|angry|metre|wheel|clause|tank|engage|alive|complaint|inch|abandon|blame|quote|yours|quantity|guilty|prior|eastern|coat|' +
+  'involvement|tension|diet|enormous|rarely|prize|remaining|significantly|glance|dominate|naturally|interpret|frame|extension|mix|spokesman|friendly|acknowledge|register|' +
+  'regime|fault|dispute|grass|quietly|decline|dismiss|delivery|complain|shift|port|beach|string|depth|unusual|pilot|obligation|gene|yellow|republic|shadow|dear|analyse|' +
+  'anywhere|phrase|long-term|crew|lucky|restore|convince|coast|engineer|heavily|extensive|glad|charity|oppose|defend|alter|warning|arrest|framework|approval|bother|novel|' +
+  'accuse|surprised|currency|restrict|possess|moral|protein|distinguish|gently|reckon|incorporate|proceed|assist|justify|behalf|councillor|setting|command|maintenance|stair|' +
+  'poem|chest|secret|restriction|efficient|suspect|hat|tough|firmly|willing|healthy|construct|occasionally|mode|savings|comfortable|camp|export|wake|partnership|daily|abroad|' +
+  'profession|load|countryside|boot|mostly|sudden|implement|reputation|print|calculate|keen|guess|recommendation|autumn|conventional|cope|constitute|poll|voluntary|valuable|' +
+  'recovery|cast|premises|resolve|regularly|solve|plaintiff|critic|agriculture|ice|constitution|communist|layer|recession|slight|dramatic|golden|temporary|shortly|initially|' +
+  'arrival|protest|resistance|silent|presentation|soul|self|judgment|feed|muscle|shareholder|opposite|pollution|wealth|video-taped|kingdom|bread|perspective|camera|prince|' +
+  'illness|cake|meat|submit|ideal|relax|penalty|purchase|tired|beer|specify|monitor|electricity|specifically|bond|statutory|laboratory|federal|captain|deeply|pour|boss|' +
+  'creature|urge|locate|being|lifespan|valley|guard|emergency|bomb|dollar|efficiency|mood|convert|possession|marketing|habit|subsequently|gradually|expansion|competitive|' +
+  'co-operation|acceptable|angle|cook|net|sensitive|ratio|kiss|essentially|preserve|wedding|personality|bishop|dependent|landscape|pure|mirror|lock|symptom|promotion|global|' +
+  'aside|tendency|conservation|qualification|pack|governor|expected|invest|cycle|philosophy|gallery|sad|intervention|emotional|advertising|dance|cigarette|predict|adequate|' +
+  'variable|retire|sugar|pale|frequency|guy|furniture|administrative|wooden|input|phenomenon|surprising|jacket|actor|kick|producer|hearing|chip|equation|certificate|hello|' +
+  'remarkable|alliance|smoke|awareness|throat|discovery|festival|rose|principal|brilliant|proposed|coach|absolute|drama|recording|precisely|bath|celebrate|substance|swing|' +
+  'rapid|rough|investor|rank|compete|sweet|rent|dealer|bend|solid|cloud|enquiry|abuse|golf|guitar|electronic|cottage|scope|pause|mixture|emotion|comprehensive|shirt|' +
+  'allowance|retirement|breach|infection|resist|qualify|paragraph|sick|researcher|consent|written|literary|ill|wet|lake|entrance|peak|successfully|sand|breathe|cheek|' +
+  'platform|interaction|need to|borrow|birthday|knife|extreme|core|peasant|armed|permission|supreme|overcome|greatly|visual|lad|genuine|personnel|judgement|exciting|stream|' +
+  'perception|guarantee|disaster|darkness|bid|sake|tourist|policeman|castle|demonstration|anger|briefly|presumably|clock|hero|expose|custom|maximum|earnings|priest|resign|' +
+  'widespread|comprise|chamber|acquisition|involved|confident|circuit|radical|detect|stupid|grand|consumption|zone|altogether|rush|numerous|sink|everywhere|classical|' +
+  'respectively|distinct|mad|honour|statistics|false|square|differ|disk|truly|survival|proud|tower|deposit|pace|compensation|adviser|consultant|drag|advanced|landlord|' +
+  'whenever|delay|holder|edition|occupation|agricultural|intelligence|empire|definitely|negotiate|host|helpful|fellow|sweep|poet|journalist|defeat|unlike|primarily|tight|' +
+  'indication|cricket|whisper|routine|anxiety|witness|concerning|mill|gentle|curtain|mission|supplier|basically|assure|poverty|snow|prayer|pipe|deserve|split|consistent|' +
+  'carpet|ownership|joke|fewer|workshop|salt|aged|symbol|slide|anxious|tale|preference|inevitably|mere|behave|nervous|remark|pleased|province|steel|practise|holy|dose|' +
+  'alcohol|guidance|constantly|climate|enhance|reasonably|smooth|dominant|conscious|formula|tail|ha|electric|sheep|medicine|strategic|disabled|smell|operator|mount|remote|' +
+  'measurement|architecture|barrier|practitioner|outstanding|enthusiasm|theoretical|implementation|worried|pitch|clinical|lane|apple|catalogue|tip|publisher|opponent|burden|' +
+  'tackle|historian|bury|stomach|percentage|evaluation|outline|talent|lend|silver|fun|democrat|fortune|storage|reserve|interval|dimension|honest|awful|manufacture|confusion|' +
+  'pink|impressive|satisfaction|visible|vessel|curve|pot|replacement|accurate|mortgage|salary|impress|constitutional|emphasize|developing|proof|furthermore|dish|considerably|' +
+  'distant|lower|favourite|fixed|luck|precise|determination|bite|consultation|residential|capture|ultimately|cheque|economics|sustain|secondly|silly|merchant|lecture|musical|' +
+  'leisure|cheese|participate|fabric|distribute|lover|childhood|cool|ban|supposed|mouse|strain|specialist|consult|minimum|approximately|participant|monetary|confuse|dare|' +
+  'movie|seed|cease|journal|shopping|equivalent|palace|exceed|isolated|poetry|perceive|strengthen|snap|readily|spite|conviction|corridor|ward|profile|fat|comfort|bathroom|' +
+  'shell|reward|deliberately|automatically|vegetable|imagination|junior|unemployed|mystery|pose|violent|march|found|dig|dirty|psychological|grab|pleasant|surgery|inevitable|' +
+  'transform|bell|announcement|draft|unity|airport|upset|pretend|till|known|admission|tissue|magistrate|joy|operating|headquarters|grateful|classroom|turnover|shrug|sensible|' +
+  'limitation|newly|tongue|refugee|composition|alongside|ceiling|highlight|tap|universe|label|confine|scream|rid|acceptance|detective|sail|adjust|designer|running|summit|' +
+  'participation|weakness|so-called|adapt|absorb|encounter|excitement|brick|blind|wire|crop|transition|thereby|assistant|deaf|constituency|continuous|concert|breast|' +
+  'extraordinary|squad|cream|tennis|personally|communicate|pride|bowl|expertise|govern|leather|observer|margin|uncertainty|reinforce|injure|holding|universal|evident|dust|' +
+  'overseas|desperate|swim|occasional|trousers|surprisingly|album|guidelines|disturb|amendment|architect|objection|chart|cattle|react|consciousness|purely|tin|tube|fulfil|' +
+  'commonly|sufficiently|coin|frighten|grammar|diary|flesh|summary|infant|stir|storm|mail|rugby|virtue|specimen|psychology|constraint|trace|privilege|completion|hers|grade|' +
+  'exploit|import|potato|repair').split('|');
+const ENG_BLK = 100;
+const engIdx = new Map(ENG_WORDS.map((w, i) => [voiceKey(w), i]));
+const engHead = t => String(t || '').split('\n')[0].split(' – ')[0].trim();
+const engRank = t => { const i = engIdx.get(voiceKey(engHead(t))); return i == null ? -1 : i; };
+const engRange = b => `${b * ENG_BLK + 1}–${Math.min((b + 1) * ENG_BLK, ENG_WORDS.length)}`;
+const engSkip = () => new Set(String(S.eng_skip || '').split('|').filter(Boolean));
+/** Az oldalon már meglévő szavak: Map(sorszám → {id, parent}). */
+async function engDone(p) {
+  const m = new Map();
+  for (const it of await openAll(await q(`SELECT ${ICOLS} FROM items WHERE page_id = ? AND kind = '' AND parent_id IS NOT NULL`, [p.id]))) {
+    const r = it.hidden ? -1 : engRank(it.title);
+    if (r >= 0 && !m.has(r)) m.set(r, { id: it.id, parent: it.parent_id });
+  }
+  return m;
+}
+/** A következő n szó: a sorrendben az első olyanok, amelyek még nincsenek az oldalon (és nincsenek kihagyva). */
+function engNext(done, n) {
+  const skip = engSkip(), out = [];
+  for (let i = 0; i < ENG_WORDS.length && out.length < n; i++) if (!done.has(i) && !skip.has(voiceKey(ENG_WORDS[i]))) out.push(i);
+  return out;
+}
+/** A szócikk szövege: „szó – [kiejtés] jelentés”, alatta az angol példamondat és a fordítása külön sorban. */
+const engText = (w, x) => {
+  const one = s => String(s || '').replace(/\s+/g, ' ').trim();
+  const k = one(x.kiejtes).replace(/^[[/]+|[\]/]+$/g, ''), us = one(x.usa);
+  return [`${w} – ${k ? `[${k}] ` : ''}${one(x.jelentes)}${us && voiceKey(us) !== voiceKey(w) ? ` (USA: ${us})` : ''}`, one(x.pelda), one(x.pelda_hu)].filter(Boolean).join('\n');
+};
+/** A blokk kiválasztása egy szóhoz: ahol a százas csoport többi szava van; ha nincs ilyen, a nevéről; különben új blokk. */
+async function engBlock(p, b, done) {
+  for (const [r, x] of done) if (Math.floor(r / ENG_BLK) === b) return x.parent;
+  const name = engRange(b);
+  const have = (await pageItems(p.id)).find(it => isEntry(it) && !it.hidden && (it.title || '').trim().startsWith(name));
+  if (have) return have.id;
+  const [id] = await addEls(p.id, null, [{ kind: '', title: name }], 'end');
+  // a blokkok sorszám szerint, a saját bejegyzéseid utánuk
+  const all = await pageItems(p.id), no = it => { const m = /^(\d+)–\d+/.exec(it.title || ''); return m ? Number(m[1]) : 1e9; };
+  await persistOrderIds(all.map((it, i) => [no(it), i, it.id]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map(x => x[2]));
+  return id;
+}
+async function engSave(p, got) {
+  const done = await engDone(p), touched = new Set(), ids = [];
+  for (const { r, x } of got) {
+    if (done.has(r)) continue;
+    const par = await engBlock(p, Math.floor(r / ENG_BLK), done);
+    const it = await createEl(p.id, par, { kind: '', title: engText(ENG_WORDS[r], x) });
+    await run("UPDATE items SET src = 'w', ro = 1 WHERE id = ?", [it.id]);
+    done.set(r, { id: it.id, parent: par });
+    touched.add(par); ids.push(it.id); expanded.add(par);
+  }
+  for (const par of touched) {                                   // a blokkon belül gyakorisági sorrend; a kézzel írt sorok a végén
+    const rows = await rowsOf(par);
+    await persistOrderIds(rows.map((it, i) => { const r = isEntry(it) ? engRank(it.title) : -1; return [r < 0 ? 1e9 : r, i, it.id]; }).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]));
+  }
+  return ids;
+}
+const ENG_SYS = 'Tapasztalt angoltanár vagy, magyar anyanyelvű felnőtt kezdőknek írsz szótárkártyákat. Pontos, természetes, mai angolt és magyart használsz. KIZÁRÓLAG érvényes JSON-nal válaszolsz, magyarázó szöveg nélkül.';
+const engPrompt = words => `Készíts szótárkártyát az alábbi ${words.length} angol szóhoz. Mindegyikhez pontosan egyet, ebben a sorrendben, a szót betűre pontosan megismételve.
+
+Szavak:
+${words.map((w, i) => `${i + 1}. ${w}`).join('\n')}
+
+Mezők:
+"cim": az angol szó, ahogy fent áll;
+"kiejtes": a brit kiejtés magyar betűkkel, ahogy egy magyar kiolvassa (house → hausz, water → vóta, have → hev). A zöngétlen th jele "th", a zöngésé "dh" (think → think, this → dhisz). Ha a hangsúly NEM az első szótagon van, a hangsúlyos szótag elé tegyél egy ' jelet (about → ö'baut). Szögletes zárójel nélkül;
+"jelentes": a leggyakoribb 1–4 magyar jelentés, a leggyakoribb elöl, pontosvesszővel elválasztva. Ha a szó igeként és főnévként is gyakori, mindkettő szerepeljen (fire → tűz; elbocsát). Rendhagyó igénél zárójelben a múlt idő és a befejezett alak is (go → megy (went, gone)). Névelőnél, elöljárónál, segédigénél néhány szóban azt írd le, mire való;
+"pelda": egy rövid (legfeljebb 8–9 szavas), hétköznapi angol mondat, amelyben a szó a leggyakoribb jelentésében szerepel. A mondat többi szava is egyszerű legyen;
+"pelda_hu": a mondat természetes magyar fordítása;
+"usa": az amerikai írásmód, ha eltér a megadottól, különben üres.
+
+Formátum: {"items":[{"cim":"","kiejtes":"","jelentes":"","pelda":"","pelda_hu":"","usa":""}]}`;
+/** Becsült ár n szóra az utóbbi letöltések átlagából (szavanként), különben durva becslés. */
+function engEst(n, model) {
+  const [m, v] = String(S.eng_avg || '').split('|');
+  const pr = aiPrice(model);
+  return m === model && Number(v) > 0 ? Number(v) * n : pr ? n * (60 * pr[0] + 150 * pr[1]) / 1e6 : null;
+}
+async function openEng(p) {
+  if (!p) return;
+  if (p.plk && !SEC.isUnlocked() && !(await unlockFlow())) return;
+  if (S.ai_lock === '1' && !SEC.isUnlocked()) { toast('🔒 Az AI zárolva van – add meg a PIN-t'); if (!(await unlockFlow())) return; }
+  const done = await engDone(p);
+  let n = [20, 40, 100].includes(num(S.eng_n, 20)) ? num(S.eng_n, 20) : 20;
+  const m = modal('🇬🇧 Következő angol szavak', '<div data-en></div>', { full: true, footer: '<button class="pri" data-act="go"></button>' });
+  const draw = () => {
+    const nx = engNext(done, n), sk = engSkip().size, est = engEst(nx.length, aiModelOf('eng'));
+    mq(m, '[data-en]').innerHTML = `<p style="margin-top:0"><b>${done.size} / ${ENG_WORDS.length}</b> szó van meg${sk ? ` · ${sk} kihagyva` : ''}</p>
+      <div class="fld"><label>Hány szót kérsz most?</label><div class="hrow">${[20, 40, 100].map(k => `<button data-n="${k}"${k === n ? ' class="pri"' : ''}>${k}</button>`).join('')}</div></div>
+      ${nx.length ? `<div class="lbl">Ezek jönnek (${nx[0] + 1}.–${nx[nx.length - 1] + 1}.)</div><div class="tagpick">${nx.map(i => `<button class="tgb" data-sk="${i}">${esc(ENG_WORDS[i])}</button>`).join('')}</div>
+      <p class="hint">Nem kell semmit bejelölnöd. Ha valamelyiket mégis tudod, és nem kéred: koppints rá, és a következő szó jön a helyére.</p>` : '<p>🎉 Az összes szó megvan!</p>'}
+      ${sk ? '<div class="hrow"><button data-act="unskip">↩ A kihagyottak mégis kellenek</button></div>' : ''}
+      <div class="fld"><label>Melyik modell írja <small>(ár: $ / 1 millió token, be / ki)</small></label>${aiModelSelect('eng')}</div>
+      <p class="hint">Becsült ár: <b>${est == null ? '?' : `kb. ${usd(est)}`}</b>. A szavak rögtön a helyükre kerülnek, a 100-as blokkokba, gyakorisági sorrendben.</p>`;
+    const b = mq(m, '[data-act=go]');
+    b.textContent = `🤖 Indítás (${nx.length} szó)`;
+    b.disabled = !nx.length;
+  };
+  draw();
+  m.el.addEventListener('change', async e => { const x = e.target.closest('[data-aims]'); if (x) { await aiModelChange(x); draw(); } });
+  m.el.addEventListener('click', async e => {
+    const b = e.target.closest('[data-n],[data-sk],[data-act]');
+    if (!b) return;
+    if (b.dataset.n) { n = Number(b.dataset.n); await setS({ eng_n: String(n) }); draw(); return; }
+    if (b.dataset.sk) { await setS({ eng_skip: [...engSkip(), voiceKey(ENG_WORDS[Number(b.dataset.sk)])].join('|') }); draw(); return; }
+    if (b.dataset.act === 'unskip') { await setS({ eng_skip: '' }); draw(); return; }
+    if (b.dataset.act === 'go') {
+      const prov = aiProvOf(aiModelOf('eng'));
+      if (!aiKeys()[prov]) { toast(`Hiányzó API-kulcs: ${AI_PROV[prov].label} (⚙️ → 🤖 AI)`, 4500); return; }
+      const nx = engNext(done, n);
+      await m.close();
+      await runEng(p, nx);
+    }
+  });
+}
+async function runEng(p, todo) {
+  const model = aiModelOf('eng'), prov = aiProvOf(model), ac = new AbortController(), t0 = Date.now(), size = 20;
+  let cost = 0, err = '', ids = [];
+  const last = [], miss = [];
+  const m = modal('🇬🇧 Szavak írása', '<div data-tf></div>', { full: true, footer: '<button data-act="stop">■ Megszakítás</button>' });
+  const draw = () => {
+    const sec = Math.round((Date.now() - t0) / 1000);
+    mq(m, '[data-tf]').innerHTML = `${err ? `<div class="aierr">✖ ${esc(err)}<br><small>Ami már kész, az bekerült; a folytatás csak a hiányzókat kéri.</small></div>` : ''}<p><b>${ids.length} / ${todo.length}</b> szó · ${esc(aiMName(model))}</p>
+      <p class="aitime">⏱ ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} · költség eddig: ${usd(cost)}</p>${miss.length ? `<p class="hint">⚠ Kimaradt (legközelebb újra sorra kerül): ${miss.map(esc).join(', ')}</p>` : ''}
+      ${last.map(t => { const l = t.split('\n'), k = l[0].indexOf(' – '); return `<div class="tgl"><b class="lxh">${esc(l[0].slice(0, k))}</b><div>${esc(l[0].slice(k + 3))}</div><div class="enx">${esc(l[1] || '')}</div><div class="enh">${esc(l[2] || '')}</div></div>`; }).join('')}`;
+  };
+  draw();
+  const tick = setInterval(() => { if (!err) draw(); }, 1000);
+  try { await N.keepAwake({ on: true }); } catch { /* */ }
+  mq(m, '[data-act=stop]').onclick = () => ac.abort();
+  try {
+    try { await doBackup(false); } catch (e) { console.warn('mentés', e); }
+    for (let i = 0; i < todo.length; i += size) {
+      const part = todo.slice(i, i + size);
+      const r = await aiCall(prov, model, ENG_SYS, engPrompt(part.map(k => ENG_WORDS[k])), { maxTokens: 16000, effort: 'low', signal: ac.signal });
+      const c = aiCost(model, r);
+      cost += c || 0;
+      await aiAddSpend(c);
+      const by = new Map(aiItems(r.text).map(x => [voiceKey(x.cim), x])), got = [];
+      for (const k of part) {
+        const x = by.get(voiceKey(ENG_WORDS[k]));
+        if (x && String(x.jelentes || '').trim()) got.push({ r: k, x: aiClean(x) }); else miss.push(ENG_WORDS[k]);
+      }
+      if (!got.length) throw new Error('A válaszban nem volt használható szó');
+      if (c) await setS({ eng_avg: `${model}|${(c / part.length).toFixed(7)}` });
+      ids = ids.concat(await engSave(p, got));
+      last.push(...got.map(g => engText(ENG_WORDS[g.r], g.x)));
+      draw();
+      if (ac.signal.aborted) throw new Error('Megszakítva');
+    }
+  } catch (er) { err = er.name === 'AbortError' ? 'Megszakítva' : errText(er); }
+  clearInterval(tick);
+  try { await N.keepAwake({ on: false }); } catch { /* */ }
+  draw();
+  aiBillAfterErr(m, mq(m, '[data-tf]'), [err]);
+  const left = todo.length - ids.length;
+  mq(m, '.mt').textContent = err ? '🇬🇧 Szavak írása' : `🇬🇧 ${ids.length} szó bekerült ✔`;
+  mq(m, '.mf').innerHTML = `${err && left ? '<button data-act="r">↻ Folytatás</button>' : ''}<button class="pri" data-act="c">Kész</button>`;
+  mq(m, '[data-act=c]').onclick = () => m.close();
+  if (err && left) mq(m, '[data-act=r]').onclick = async () => { await m.close(); const d = await engDone(p); runEng(p, todo.filter(k => !d.has(k))); };
+  if (ids.length) revealId = ids[0];
+  await rerenderPageById(p.id);
+}
 
 // ── beállítások ───────────────────────────────────────────────────────────────
 const hexFld = (k, l, ph) => `<div class="fld"><label>${l}</label><div class="hrow"><input data-f="${k}" value="${esc(S[k])}" placeholder="${ph}" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S[k]) || 'transparent')};pointer-events:none"></span><button data-savehex="${k}">✔ Alkalmaz</button></div></div>`;
@@ -6675,17 +6966,19 @@ function editPage(p) {
       <div class="iconpick">${ICONS.map(ic => `<button data-ic="${esc(ic)}">${esc(ic)}</button>`).join('')}</div>
       <div class="fld" style="margin-top:12px"><label>Név</label><input data-f="name" value="${esc(p ? p.name : '')}"></div>
       ${canType ? `<div class="fld"><label>Az oldal típusa</label>
-        <label class="rad"><input type="radio" name="ptype" value=""${isDir || isTlPage(p) ? '' : ' checked'}> 📝 Jegyzetoldal <span class="hint">(bejegyzések, jegyzetek, linkek, képek)</span></label>
+        <label class="rad"><input type="radio" name="ptype" value=""${isDir || isTlPage(p) || isEngPage(p) ? '' : ' checked'}> 📝 Jegyzetoldal <span class="hint">(bejegyzések, jegyzetek, linkek, képek)</span></label>
         <label class="rad"><input type="radio" name="ptype" value="tl"${isTlPage(p) ? ' checked' : ''}> ⏳ Idővonal <span class="hint">(dátumos események időrendben: történelem, napló…)</span></label>
+        <label class="rad"><input type="radio" name="ptype" value="eng"${isEngPage(p) ? ' checked' : ''}> 🇬🇧 Angol szavak <span class="hint">(a ${ENG_WORDS.length} leggyakoribb szó sorrendben, az AI írja a jelentést és a példamondatot)</span></label>
         <label class="rad"><input type="radio" name="ptype" value="gym"${isGymPage(p) ? ' checked' : ''}> 🏋 Edzés <span class="hint">(gyakorlatok, sorozat / ismétlés / súly, statisztika)</span></label>
         <label class="rad"><input type="radio" name="ptype" value="dir"${isDir ? ' checked' : ''}> 📁 Mappa <span class="hint">(fájlok a telefonon: videók, fotók, dokumentumok…)</span></label>
         <p class="hint">Mappánál a telefonon a Norbi/Jegyzet mappában létrejön egy ugyanilyen nevű mappa (ha már van ilyen, azt használja). Almappák és fájlok az appban vagy a fájlkezelővel is hozzáadhatók.</p></div>`
     : isDir ? `<p class="hint">📁 Mappás oldal – a mappa a telefonon: Norbi/Jegyzet/${esc(p.dir)}. Átnevezéskor a mappa is átnevez.</p>`
     : isTlPage(p) ? '<p class="hint">⏳ Idővonalas oldal (dátumos események időrendben).</p>'
+    : isEngPage(p) ? '<p class="hint">🇬🇧 Angol szavak oldala (gyakorisági sorrendben).</p>'
     : isGymPage(p) ? '<p class="hint">🏋 Edzés oldal (gyakorlatok és sorozatok).</p>' : ''}
-      ${!p || (!isDir && !isTlPage(p) && !isGymPage(p)) ? `<div class="fld"><label><input type="checkbox" data-f="shop"${p && p.shop ? ' checked' : ''}> 🛒 Bevásárló lista</label>
+      ${!p || (!isDir && !isTlPage(p) && !isGymPage(p) && !isEngPage(p)) ? `<div class="fld"><label><input type="checkbox" data-f="shop"${p && p.shop ? ' checked' : ''}> 🛒 Bevásárló lista</label>
         <p class="hint">Jegyzetoldalon: az alsorok végén pipa; a bejelöltek felkerülnek a „🛒 Most venni” keretbe, levételkor vissza a helyükre.</p></div>` : ''}
-      ${!p || (!isDir && !isGymPage(p)) ? `<div class="fld"><label><input type="checkbox" data-f="tagp"${p && p.tagp ? ' checked' : ''}> 🏷 Kategóriák és címkék ezen az oldalon</label>
+      ${!p || (!isDir && !isGymPage(p) && !isEngPage(p)) ? `<div class="fld"><label><input type="checkbox" data-f="tagp"${p && p.tagp ? ' checked' : ''}> 🏷 Kategóriák és címkék ezen az oldalon</label>
         <p class="hint">Jegyzetoldalon (lexikon) és idővonalon: a szócikkek 3 kategóriát és legfeljebb 5 címkét kapnak az AI-tól, és a 🏷 gombbal szűrhetsz rájuk. Az oldal átnevezésétől nem változik.</p></div>` : ''}
       <div class="lbl">Szín (keret és betű) – az oldal minden gombja és eleme ezt kapja („🎨 Oldal” módban)</div><div data-sw></div>
       ${p && !isDir ? `<div class="fld" style="margin-top:12px"><label><input type="checkbox" data-f="plk"${p.plk ? ' checked' : ''}> 🔒 Az egész oldal zárolása (PIN)</label>
@@ -6702,6 +6995,13 @@ function editPage(p) {
     const drawSw = () => { mq(m, '[data-sw]').innerHTML = colorPicker(bd || fg, used); prev(); };
     drawSw();
     m.el.addEventListener('input', e => { if (e.target.dataset.f !== 'hex') prev(); });
+    m.el.addEventListener('change', e => {            // angol oldalnál név és ikon is felajánlva
+      if (e.target.name !== 'ptype' || e.target.value !== 'eng') return;
+      const a = mq(m, '[data-f=name]'), b = mq(m, '[data-f=icon]');
+      if (!a.value.trim()) a.value = 'Angol';
+      if (!b.value.trim()) b.value = '🇬🇧';
+      prev();
+    });
     m.el.addEventListener('click', e => {
       const ic = e.target.closest('[data-ic]');
       if (ic) { mq(m, '[data-f=icon]').value = ic.dataset.ic; prev(); return; }
@@ -6728,7 +7028,8 @@ function editPage(p) {
       const wantDir = rt ? rt.value === 'dir' : isDir;
       const wantTl = rt ? rt.value === 'tl' : isTlPage(p);
       const wantGym = rt ? rt.value === 'gym' : isGymPage(p);
-      const ptype = wantDir ? 'dir' : wantTl ? 'tl' : wantGym ? 'gym' : '';
+      const wantEng = rt ? rt.value === 'eng' : isEngPage(p);
+      const ptype = wantEng ? 'eng' : wantDir ? 'dir' : wantTl ? 'tl' : wantGym ? 'gym' : '';
       const shopEl = m.el.querySelector('[data-f=shop]');
       const shop = !ptype && shopEl && shopEl.checked ? 1 : 0;
       let dir = '';
@@ -6755,7 +7056,7 @@ function editPage(p) {
           [name, icon, mx + 1, now, now, safeColor(fg), safeColor(bd), ptype, dir, shop]);
       }
       const tg = m.el.querySelector('[data-f=tagp]');
-      if (tg) await run('UPDATE pages SET tagp = ? WHERE id = ?', [tg.checked && !wantDir && !wantGym ? 1 : 0, p ? p.id : num(await qVal('SELECT MAX(id) FROM pages'), 0)]);
+      if (tg) await run('UPDATE pages SET tagp = ? WHERE id = ?', [tg.checked && !wantDir && !wantGym && !wantEng ? 1 : 0, p ? p.id : num(await qVal('SELECT MAX(id) FROM pages'), 0)]);
       m.close();
     };
   });

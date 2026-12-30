@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v5.6)
+# Norbi-Jegyzet (Android, v5.7)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -12,7 +12,7 @@ A ⚙️ ablak tetején hat gomb: ⏰ Általános (visszaszámláló, időzíté
 
 ## Felső sor
 - **🔍 Keresés:** feljön egy keresőmező; **3 karaktertől** gépelés közben jelennek meg a találatok minden oldalról (bejegyzés- és sorcímek, jegyzetek, linkek neve és címe). Az ékezet és a kis-/nagybetű nem számít („kartya” = „Kártya”). Minden találatnál látszik a típusa és hogy hol van; rákoppintva az app odaugrik, lenyitja a bejegyzést és felvillantja az elemet. PIN nélkül a zárt tartalomban és a zárt oldalakon nem keres (a zárt bejegyzés címében igen, mert az látszik).
-- **⭐ Kedvencek (v5.6):** minden lexikon-szócikk és a történelmi idővonal minden elemének végén egy ☆ jel van; koppintásra sárga ★ lesz, és addig marad, amíg le nem veszed. Máshol (Tenni, Venni, Adataim…) hosszú nyomás → ⭐ Kedvenc; ott csak a megjelölt elemen látszik csillag. A felső ⭐ gomb az összes kedvencet mutatja oldalanként és blokkonként; egy elemre koppintva odaugrik. A Lexikonnál a „Csak a szavak” melletti ⭐ csak az oldal kedvenceit mutatja; az idővonalon ugyanez a 🏷 ablakban van. A lista magától a `Norbi/Jegyzet/Kedvencek.txt` fájlba is bekerül. A zárt oldalak és elemek kedvencei a fájlba nem kerülnek bele, mert az nincs titkosítva.
+- **⭐ Kedvencek (v5.6):** minden lexikon-szócikk és a történelmi idővonal minden elemének végén egy ☆ jel van; koppintásra sárga ★ lesz, és addig marad, amíg le nem veszed. Máshol (Tenni, Venni, Adataim…) hosszú nyomás → ⭐ Kedvenc; ott csak a megjelölt elemen látszik csillag. A felső ⭐ gomb az összes kedvencet mutatja oldalanként és blokkonként; egy elemre koppintva odaugrik. A Lexikonnál, az Angol oldalon és a történelmi idővonalon a gombok sorában lévő ⭐ csak az oldal kedvenceit hagyja a képernyőn (újra megnyomva minden visszajön). A lista magától a `Norbi/Jegyzet/Kedvencek.txt` fájlba is bekerül. A zárt oldalak és elemek kedvencei a fájlba nem kerülnek bele, mert az nincs titkosítva.
 - **☀️ / 🌙 Nappali / éjszakai mód:** vált a világos és a sötét kinézet között (megjegyzi). Nappal minden szöveg fekete, a színek (oldalszín, véletlen színek) a kereteken és a gombokon sötétebb árnyalatban látszanak. A két háttérszín ⚙️ → 🖥 Megjelenés alatt hexa kóddal állítható; a kártyák és a betűk színe ehhez igazodik.
 - **🔓 / 🔒** – lásd Zárolás; **⚙️** – Beállítások.
 - **Keretek vastagsága:** ⚙️ → 🖥 Megjelenés: Vékony / Közepes (alap) / Vastag – minden keretre egyformán; a fejléc alatti színes vonal nem változik.
@@ -145,6 +145,14 @@ Harmadik oldaltípus: ⚙️ → 📑 Oldalak → ➕ Új oldal → **Az oldal t
 - **Kiegészítés gépelés közben:** az „Új esemény…” mezőben 2 betűtől a mező alatt legfeljebb 5 javaslat jelenik meg az oldal korábbi bejegyzéseiből (a legutóbbiak elöl, ékezet nélkül is talál). Koppintásra a mezőbe kerül, a vége átírható.
 - **Hosszú nyomás:** 📅 Dátum, 🎨 Jelölés (🟢 kellemes, 🟠 semleges, 🔴 szomorú, ⚪ nincs), ➕ Hozzáadás, ⇄ Áthelyezés, 🔒 Zárolás, 🗑 Törlés. A jelölés színe a csíkon lévő pöttyön és a kereten látszik; a három szín a ⚙️ → Megjelenés alatt hexa kóddal átírható. A dátumra koppintva is módosítható.
 - A 🔍 keresés a dátumot is mutatja. Jegyzetoldalról áthelyezett bejegyzés a mai dátumot kapja. A zárolás (elemenként vagy az egész oldal) itt is működik.
+
+## 🇬🇧 Angol szavak (v5.7)
+Külön oldaltípus: ⚙️ → 📑 Oldalak → ➕ Új oldal → **🇬🇧 Angol szavak**. A 2650 leggyakoribb angol szó sorrendje a programban van; az adatbázisba csak a már megíratott szavak kerülnek.
+- **🤖 Következő szavak:** 20, 40 vagy 100 szó egyszerre. Mindig onnan folytatja, ahol abbamaradt. Egyetlen AI írja (alapból a Sonnet, átállítható), az ár indítás előtt látszik.
+- Egy szó: **house** – [hausz] ház; lakóház, alatta egy rövid angol példamondat és a magyar fordítása. A kiejtés magyar betűkkel van; a „th” a zöngétlen, a „dh” a zöngés angol th hang; a ' jel a hangsúlyos szótag előtt áll, ha az nem az első.
+- A szavak rögtön a helyükre kerülnek, 100-as blokkokba (1–100, 101–200…), a blokkon belül gyakorisági sorrendben. Ha valami közben megszakad, a kész szavak megmaradnak.
+- Ha egy szót nem kérsz, az indítás előtti listában koppints rá: kimarad, és a következő jön a helyére.
+- Itt is működik a „Csak a szavak”, az összecsukás és a ⭐. Fent a szám mutatja, hány szó van már meg.
 
 ## 🤖 AI-feltöltés (v4.1)
 Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi események) három AI-val: **Claude, GPT, Gemini** dolgozik, az **összesítő (alapból Claude Opus, magas effort; v4.9-től GPT vagy Gemini is lehet)** összefésüli és ellenőrzi.
