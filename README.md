@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v5.9)
+# Norbi-Jegyzet (Android, v6.0)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -162,6 +162,7 @@ Hosszú nyomás egy angol szón, egy lexikon-szócikken vagy a történelmi idő
 
 ## 🤖 AI-feltöltés (v4.1)
 Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi események) három AI-val: **Claude, GPT, Gemini** dolgozik, az **összesítő (alapból Claude Opus, magas effort; v4.9-től GPT vagy Gemini is lehet)** összefésüli és ellenőrzi.
+- **Hosszú kérések (v6.0):** a 🤖 ablak listájában a hosszabb kérés szövege a doboz teljes szélességét kitölti, a ☑ ✏ 🗑 gombok fölötte vannak; alapból csak az első 4 sor látszik, a **Teljes szöveg ▾** gomb nyitja ki.
 - **Beállítás:** ⚙️ → **🤖 AI** fül: a három API-kulcs (csak ezen a telefonon tárolódik, nem kerül az adatbázisba és a mentésekbe – az AI-Aréna beállításaiból kimásolható), a modellek **legördülő listából** (v4.2: szolgáltatónként 5–6, általános feladatra való, különböző erősségű modell, árral; „✏ Más modell…” = név beírása; alapból Claude Sonnet 5.5, GPT-6.1 Sol, Gemini 3.1 Pro; összesítő: Claude Opus 5.6), az összesítő effortja (Közepes / Magas / Nagyon magas), a havi költség (becslés).
 - **Hol:** a kinyitott bejegyzés alján az „Új sor…” sorban a **🤖** (vagy a bejegyzés hosszú nyomásos menüjében: 🤖 AI-feltöltés ide); idővonalon a gombsorban a **🤖**. Mindig oda tölt, ahonnan indítottad.
 - **A kérés ablak:** **a kérések listája (v4.2)** – célhelyenként megmaradnak, ☑ / ☐ pipával ki-be kapcsolhatók, ✏ átírás, 🗑 törlés, új kérés: ➕ Felvétel a listára. Ami be van pipálva, azt mind elkészíti egymás után, és a végén egyben nézed át. Darabszám **kérésenként** (alapból 15, − / ＋), melyik AI dolgozzon és milyen modellel, a leírás hossza (Rövid / Közepes / Hosszú), **🌐 Webes ellenőrzés** (alapból be: bizonytalan adatnál az AI-k a weben utánanéznek).
@@ -184,6 +185,11 @@ Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi esemén
 - **📖 A szavak a lexikonban (v5.4):** azokon a jegyzetoldalakon, ahol a 🏷 Kategóriák és címkék be van kapcsolva, a „szó – magyarázat” sorokban a szó külön sorban, nagyobb betűvel és saját színnel áll, alatta a magyarázat. Az oldal minden bejegyzésére érvényes, a később felvettekre is; a tárolt szöveg nem változik. A szó színe (nappali és éjszakai külön) és betűmérete: ⚙️ → 🖥 Megjelenés → 📖 Lexikon.
 - **☐ Csak a szavak (v5.4):** a 🏷 Címkék gomb mellett. Bekapcsolva csak a szavak látszanak egymás alatt; koppintásra lenyílik a magyarázat a kategóriákkal és a címkékkel, újabb koppintásra becsukódik. A menü ilyenkor hosszú nyomásra jön. Oldalanként megjegyzi; keresésből odaugorva a talált szó nyitva jelenik meg.
 - **Összecsukás (v5.6):** „Csak a szavak” nézetben a kinyitott szócikkek a blokk becsukása után is nyitva maradnak. Ha van nyitott szócikk, a blokk fejében megjelenik egy gomb két egymás felé mutató nyíllal: ez a blokk összes szócikkét egyszerre becsukja.
+- **📖 Részletes leírás a lexikonban (v6.0):** a szócikk két részből áll, mint az idővonalon: rövid magyarázat, és alatta a „📖 Részletes ▸” gombbal nyíló hosszabb leírás.
+  - *Egy szóhoz:* a lenyitott szó alján ➕ Részletes leírás, vagy hosszú nyomás → 📖. A meglévő újra is íratható.
+  - *Egy blokkhoz:* hosszú nyomás a blokk nevén → 📖 Részletes leírás pótlása, vagy a 🤖 ablakban a 📖 gomb. Kiválasztod, melyik szavakhoz kéred (Első 10 / Mind / egyenként) és milyen hosszan (Rövid / Közepes / Hosszú). A rövid magyarázat nem változik; importálás előtt átnézhető.
+  - *Új szavaknál:* a 🤖 ablakban „A részletes leírás hossza”: Csak összefoglaló (alap, legolcsóbb), vagy rögtön részletessel együtt.
+  - A kereső a részletes szövegben csak a „☐ A szócikkek szövegében is” bekapcsolásával keres. Zárolt blokknál a leírás is titkosítva van.
 - **Darabszámok (v5.5):** a Lexikonnál a felső oldalválasztó gomb mellett az egész oldal, a blokkok neve mellett jobbra az adott blokk szócikkeinek száma látszik.
 - **A magyarázat színe (v5.5):** ⚙️ → 🖥 Megjelenés → 📖 Lexikon, nappali és éjszakai külön. Üresen hagyva éjszaka az oldal színe, nappal fekete.
 - **Ismétlődő szócikkek (v5.5):** az AI-feltöltés az oldal többi blokkját is megnézi. A 📝 Saját szólistában indulás előtt jelzi, melyik szó van már meg máshol és hol; ezeket kihagyja, hacsak be nem pipálod: ☐ Ide is kérem ezeket. A 📋 Átnézésnél „már megvan itt: …” felirat látszik mellettük, és alapból nincsenek bepipálva.

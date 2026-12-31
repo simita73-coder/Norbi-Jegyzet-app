@@ -553,6 +553,11 @@ html.tlnc .tlblk .row:not(.sub)>.body>.t,html.tlnc .tlc:not(.tlempty):not(.tlgap
 .aipr button{flex:0 0 auto;padding:5px 9px;font-size:16px}
 .aipr .aiprt{flex:1;min-width:0;font-size:15px;overflow-wrap:anywhere;white-space:pre-wrap;cursor:pointer;color:var(--txt3)}
 .aipr.on .aiprt{color:var(--txt)}
+.aipr.lng{flex-wrap:wrap}
+.aipr.lng .aiprt{order:2;flex:1 0 100%;padding:2px 4px 0;margin-bottom:4px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.aipr.lng.opn .aiprt{display:block}
+.aipr.lng [data-aipt]:first-child{margin-right:auto}
+.aipr .aiprm{font-size:13px}
 .aipart{border:1px solid var(--border);border-radius:10px;padding:7px 10px;margin:6px 0;font-size:14px;color:var(--txt2)}
 .aipart b{color:var(--txt)}
 .aiman ol{margin:6px 0;padding-left:20px;font-size:14px;color:var(--txt2)}
@@ -646,6 +651,11 @@ select[data-aims]{width:100%}
 .enn{color:var(--txt2);font-size:14px;font-weight:400;margin-right:2px}
 .row.sub.done .enw{color:inherit}
 .enr{margin-top:8px;gap:6px}
+.lxd .enr:empty{display:none}
+.lxdb{padding:6px 10px;font-size:13px}
+.row.lxc .lxd{display:none}
+.lxn{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px;padding-top:8px;border-top:1px solid var(--border2);font-size:15px;line-height:1.5;color:var(--lextx,var(--txt))}
+.light .lxn{color:var(--lextx,#000)}
 .enm,.enm2{padding:6px 10px;font-size:13px}
 .askc{white-space:pre-wrap;border:1px solid var(--border2);border-radius:10px;padding:10px;margin-bottom:10px;font-size:15px}
 .askc .engp{white-space:normal}
