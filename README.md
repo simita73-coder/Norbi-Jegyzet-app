@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v6.0)
+# Norbi-Jegyzet (Android, v6.1)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -162,6 +162,9 @@ Hosszú nyomás egy angol szón, egy lexikon-szócikken vagy a történelmi idő
 
 ## 🤖 AI-feltöltés (v4.1)
 Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi események) három AI-val: **Claude, GPT, Gemini** dolgozik, az **összesítő (alapból Claude Opus, magas effort; v4.9-től GPT vagy Gemini is lehet)** összefésüli és ellenőrzi.
+- **Mentett külön kérések (v6.1):** a 📝 Saját szólista ablakban a külön kérések is listában maradnak meg (☑ ✏ 🗑 ➕), blokkonként külön; a blokk neve fölöttük látszik. A bepipáltakat veszi figyelembe. A **Más blokkok kérései ▾** alatt a többi blokké is ott van, az **➕ Ide is** gombbal átvehető. A korábbi futások külön kérései a frissítéskor maguktól a saját blokkjuk listájára kerülnek.
+- **Költség részletezve (v6.1):** az átnézésnél a **💰 Mire ment el a pénz?** lépésenként mutatja az összeget, a modellt és a webes keresések számát.
+- **Képek a lexikonban (v6.1):** ha a szócikkhez van szabadon használható kép a Wikipédián, az átnézésnél megjelenik (a jobb szélen pipálható), és importáláskor a szöveg alá kerül, a forrásával. A meglévőkhöz: hosszú nyomás a blokk nevén → **🖼 Képek a szócikkekhez**, egyetlen szónál → **🖼 Kép keresése a Wikipédián** (ugyanitt törölhető is). Koppintásra teljes képernyőn nyílik. Ingyenes, nem az AI keresi.
 - **Hosszú kérések (v6.0):** a 🤖 ablak listájában a hosszabb kérés szövege a doboz teljes szélességét kitölti, a ☑ ✏ 🗑 gombok fölötte vannak; alapból csak az első 4 sor látszik, a **Teljes szöveg ▾** gomb nyitja ki.
 - **Beállítás:** ⚙️ → **🤖 AI** fül: a három API-kulcs (csak ezen a telefonon tárolódik, nem kerül az adatbázisba és a mentésekbe – az AI-Aréna beállításaiból kimásolható), a modellek **legördülő listából** (v4.2: szolgáltatónként 5–6, általános feladatra való, különböző erősségű modell, árral; „✏ Más modell…” = név beírása; alapból Claude Sonnet 5.5, GPT-6.1 Sol, Gemini 3.1 Pro; összesítő: Claude Opus 5.6), az összesítő effortja (Közepes / Magas / Nagyon magas), a havi költség (becslés).
 - **Hol:** a kinyitott bejegyzés alján az „Új sor…” sorban a **🤖** (vagy a bejegyzés hosszú nyomásos menüjében: 🤖 AI-feltöltés ide); idővonalon a gombsorban a **🤖**. Mindig oda tölt, ahonnan indítottad.

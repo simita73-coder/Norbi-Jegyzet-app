@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '6.0';
+const VERSION = '6.1';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -646,7 +646,13 @@ const engNo = it => (it._no ? `<span class="enn">${it._no}.</span> ` : '');
 /** Lexikon-szócikk részletes leírása (v6.0): a sor saját note mezőjében; a „📖 Részletes” gombbal nyílik. detOpen: a most nyitottak. */
 const detOpen = new Set();
 const isDetPage = p => isTagPage(p) && !isTlPage(p);
-const hasDet = it => !!it.note && isEntry(it) && !!it.parent_id && isDetPage(pageById(it.page_id));
+const hasDet = it => !!(it.note || it.images.length) && isEntry(it) && !!it.parent_id && isDetPage(pageById(it.page_id));
+/** A szócikk képe (Wikipédia, v6.1) a szöveg alatt; koppintásra teljes képernyőn, alatta a forrás. */
+function lexPicHtml(it) {
+  if (it.hidden || !it.images.length || !isDetPage(pageById(it.page_id))) return '';
+  const l = it.links[0];
+  return `<div class="lxp"><img data-act="lxpic" loading="lazy" ${imgAttrs(it.images[0])} alt="">${l ? `<div class="lxpc" data-act="lxpsrc">${esc(String(l.name || shortUrl(l.url)).replace(/ \(Wikimedia Commons\)$/, ''))}</div>` : ''}</div>`;
+}
 function detHtml(it, lx) {
   const op = detOpen.has(it.id);
   return `<div class="lxd"><div class="hrow enr">${it.note ? `<button class="lxdb" data-act="lxd">📖 Részletes ${op ? '▾' : '▸'}</button>` : lx.w ? '<button class="lxdb" data-act="lxdet">➕ Részletes leírás</button>' : ''}${lx.w && !it.lk ? '<button class="enm2" data-act="ask">💬 Kérdezek</button>' : ''}</div>${it.note ? `<div class="lxn"${op ? '' : ' hidden'}>${esc(it.note)}</div>` : ''}</div>`;
@@ -655,7 +661,7 @@ function detHtml(it, lx) {
 function entryHtml(it, o) {
   const parked = isParked(it), lx = lexParts(it, o), lw = lx && lx.w;
   return `<div class="row el${o.sub ? ' sub' : ''}${it.done ? ' done' : ''}${parked ? ' parked' : ''}${lw ? ` lxw${lexOpen.has(it.id) ? '' : ' lxc'}` : ''}${colCls(o.col)}" data-id="${it.id}"${it.lk ? ' data-lk="1"' : ''}${colVar(o.col)}>
-    <div class="body" data-act="${lw ? 'lxtap' : o.sub ? 'menu' : 'tap'}" data-hold>${o.sub || o.tl ? '' : '<div class="hd">'}<div class="t">${lx ? `<div class="lxh">${engNo(it)}${esc(lx.h)}${lx.eng ? '' : srcMark(it)}</div><div class="lxm">${!lx.eng ? esc(lx.m) : !it._no ? esc(lx.m) : lw && !lexOpen.has(it.id) ? '' : engFull(it.title)}</div>` : o.sub ? engNo(it) + rowTitleHtml(it.title) : esc(it.title || '(üres)')}${o.tl || lx ? '' : srcMark(it)}${!o.sub && it.olk ? ' <span class="lkm">🔒</span>' : ''}</div>${o.sub || o.tl ? '' : `${o.open && isLexPage(o.p) && o.p.lexw ? COLB : ''}${expBtn(it, o.cc)}</div>`}${o.tl || o.sorting ? '' : itemTagsHtml(it)}${lx && !lx.eng && !o.sorting && (it.note || lx.w) && isDetPage(pageById(it.page_id)) ? detHtml(it, lx) : ''}${dueLine(it)}</div>
+    <div class="body" data-act="${lw ? 'lxtap' : o.sub ? 'menu' : 'tap'}" data-hold>${o.sub || o.tl ? '' : '<div class="hd">'}<div class="t">${lx ? `<div class="lxh">${engNo(it)}${esc(lx.h)}${lx.eng ? '' : srcMark(it)}</div><div class="lxm">${!lx.eng ? esc(lx.m) : !it._no ? esc(lx.m) : lw && !lexOpen.has(it.id) ? '' : engFull(it.title)}</div>` : o.sub ? engNo(it) + rowTitleHtml(it.title) : esc(it.title || '(üres)')}${o.tl || lx ? '' : srcMark(it)}${!o.sub && it.olk ? ' <span class="lkm">🔒</span>' : ''}</div>${o.sub || o.tl ? '' : `${o.open && isLexPage(o.p) && o.p.lexw ? COLB : ''}${expBtn(it, o.cc)}</div>`}${lx && !lx.eng && !o.sorting ? lexPicHtml(it) : ''}${o.tl || o.sorting ? '' : itemTagsHtml(it)}${lx && !lx.eng && !o.sorting && (it.note || lx.w) && isDetPage(pageById(it.page_id)) ? detHtml(it, lx) : ''}${dueLine(it)}</div>
     ${o.sorting ? '' : favBtn(it, pageById(it.page_id))}${o.shop && o.sub && !o.sorting && !it.hidden ? `<button class="buyb${it.buy ? ' on' : ''}" data-act="${it.buy ? 'unbuy' : 'buy'}" title="${it.buy ? 'Megvan (vissza a helyére)' : 'Venni kell'}">${it.buy ? '☑' : '☐'}</button>` : ''}
     ${o.sorting && !it.done ? mvHtml(o, !parked) : ''}
   </div>`;
@@ -805,6 +811,16 @@ function headH(sec) {
   const h = sec.querySelector('.pht');
   return h && getComputedStyle(h).position === 'sticky' ? h.offsetHeight : 0;
 }
+/** Odagörgetés egy elemhez (kereső, kedvencek, új elem): a fent maradó sáv és a blokk feje ne takarja el az elejét (v6.1).
+ *  Ami elfér, az középre kerül; a hosszú szócikknek a teteje áll a fej alá. */
+function revealEl(sec, el) {
+  if (el.closest('.strip, .imgs')) { el.scrollIntoView({ block: 'center', inline: 'start', behavior: 'smooth' }); return; }
+  const blk = el.closest('.blk'), hd = blk && blk !== el ? blk.querySelector('.bhd') : null;
+  const cover = headH(sec) + (hd && !hd.contains(el) && !hd.classList.contains('tall') ? hd.offsetHeight : 0) + 6;
+  const r = el.getBoundingClientRect(), free = sec.clientHeight - cover;
+  const top = sec.scrollTop + r.top - sec.getBoundingClientRect().top - cover;
+  sec.scrollTo({ top: Math.max(0, r.height < free * 0.8 ? top - (free - r.height) / 2 : top), behavior: 'smooth' });
+}
 async function renderPage(sec, p) {
   if (isDirPage(p)) { sec.classList.remove('tlpage', 'gympage'); return renderDirPage(sec, p); }
   sec.classList.remove('dirpage');
@@ -856,7 +872,7 @@ async function renderPage(sec, p) {
   if (nw) {
     revealId = null;
     nw.classList.add('flash');
-    setTimeout(() => nw.scrollIntoView({ block: 'center', inline: 'start', behavior: 'smooth' }), 60);
+    setTimeout(() => revealEl(sec, nw), 60);
   }
 }
 
@@ -1410,6 +1426,9 @@ async function openMenu(id, { onClosed = null } = {}) {
   if (it.kind === 'img') items.push(btn('img', '🔍', 'Megnyitás teljes képernyőn'));
   if (entry && !it.parent_id) items.push(btn('addin', '➕', 'Hozzáadás a bejegyzésbe', 'sor, jegyzet, link vagy kép – a végére'));
   if (isRow && isDetPage(p) && !it.lk) items.push(btn('lxdet', '📖', it.note ? 'Részletes leírás újraírása' : 'Részletes leírás kérése', it.note ? 'az AI újat ír a mostani helyett' : 'hosszabb szöveg a rövid magyarázat alá'));
+  if (isRow && isDetPage(p) && !it.lk) items.push(it.images.length ? btn('lxpdel', '🖼', 'Kép törlése', 'a szócikk képe; később újra kérhető') : btn('lxpget', '🖼', 'Kép keresése a Wikipédián', 'ingyenes, ha van szabadon használható'));
+  const nPic = entry && !it.parent_id && !it.lk && isDetPage(p) ? num(await qVal("SELECT COUNT(*) FROM items WHERE parent_id = ? AND kind = '' AND lk = 0 AND src <> '' AND IFNULL(images, '') IN ('', '[]')", [it.id]), 0) : 0;
+  if (nPic) items.push(btn('picall', '🖼', 'Képek a szócikkekhez', `${nPic} szócikknél nincs még kép (Wikipédia, ingyenes)`));
   const nDet = entry && !it.parent_id && !it.lk && isDetPage(p) ? num(await qVal("SELECT COUNT(*) FROM items WHERE parent_id = ? AND kind = '' AND lk = 0 AND src <> '' AND IFNULL(note, '') = ''", [it.id]), 0) : 0;
   if (nDet) items.push(btn('detall', '📖', 'Részletes leírás pótlása', `${nDet} szócikknél van még csak rövid magyarázat`));
   const engB = isEngPage(p) && p._engb === it.id;
@@ -1471,6 +1490,17 @@ async function openMenu(id, { onClosed = null } = {}) {
         case 'aifill': after = () => (isEngPage(p) && p._engb === it.id ? openEng(p) : openAiFill(it.page_id, it.id)); expanded.add(it.id); await m.close(); break;
         case 'alpha': await sortRowsAlpha(it.id); expanded.add(it.id); toast('🔤 ABC sorrendbe téve'); await m.close(); break;
         case 'cats': after = async () => { await editItemCats(it); await renderAll(); }; await m.close(); break;
+        case 'lxpget': after = async () => { await renderAll(); await openPics(it.page_id, it.parent_id, it.id); }; await m.close(); break;
+        case 'picall': after = async () => { await renderAll(); await openPics(it.page_id, it.id); }; await m.close(); break;
+        case 'lxpdel': {
+          if (!confirm('Törlöd a szócikk képét? A szöveg megmarad.')) break;
+          for (const n of it.images) { try { await N.deleteFile({ path: `${P.img}/${n}` }); } catch { /* nem végzetes */ } }
+          it.images = []; it.links = [];
+          await saveItem(it);
+          after = renderAll;
+          await m.close();
+          break;
+        }
         case 'lxdet': after = async () => { await renderAll(); await openDet(it.page_id, it.parent_id, it.id); }; await m.close(); break;
         case 'detall': after = async () => { await renderAll(); await openDet(it.page_id, it.id); }; await m.close(); break;
         case 'ask': after = async () => { await renderAll(); await openAsk(it.id); }; await m.close(); break;
@@ -2357,6 +2387,8 @@ function bindPager() {
           t.textContent = `📖 Részletes ${op ? '▾' : '▸'}`;
           break;
         }
+        case 'lxpic': { const s = t.getAttribute('src'); if (s) viewImages([s], 0); break; }
+        case 'lxpsrc': { const it = await getItem(id); if (it && it.links[0]) await openUrl(it); break; }
         case 'lxdet': { const it = await getItem(id); if (it) await openDet(it.page_id, it.parent_id, id); break; }
         case 'engmore': await engMore(id); break;
         case 'engsort': await setS({ eng_sort: S.eng_sort === 'abc' ? 'rank' : 'abc' }); await rerender(); break;
@@ -2902,7 +2934,7 @@ async function renderDirPage(sec, p) {
   if (nw) {
     revealFid = null;
     nw.classList.add('flash');
-    setTimeout(() => nw.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60);
+    setTimeout(() => revealEl(sec, nw), 60);
   }
 }
 
@@ -3722,7 +3754,7 @@ async function renderTlPage(sec, p) {
   if (nw) {
     revealId = null;
     nw.classList.add('flash');
-    setTimeout(() => nw.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60);
+    setTimeout(() => revealEl(sec, nw), 60);
   }
 }
 
@@ -4429,17 +4461,78 @@ async function ensureAiTables() {
   const had = (await q("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'ai_prompts'")).length;
   await exec(`CREATE TABLE IF NOT EXISTS ai_prompts (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id INTEGER NOT NULL, parent_id INTEGER DEFAULT 0,
     txt TEXT NOT NULL, sel INTEGER DEFAULT 1, created INTEGER)`);
+  if (!(await q('PRAGMA table_info(ai_prompts)')).some(r => r[1] === 'kind')) await exec("ALTER TABLE ai_prompts ADD COLUMN kind TEXT DEFAULT ''");
   if (!had) await exec(`INSERT INTO ai_prompts (page_id, parent_id, txt, sel, created)
     SELECT page_id, IFNULL(parent_id, 0), req, 0, MAX(created) FROM ai_runs WHERE req != '' GROUP BY page_id, IFNULL(parent_id, 0), req ORDER BY MAX(id)`);
+  await aiNotesMigrate();
 }
-const aiPrompts = async t => (await q('SELECT id, txt, sel FROM ai_prompts WHERE page_id = ? AND parent_id = ? ORDER BY id', [t.pid, t.parent || 0])).map(r => ({ id: r[0], txt: r[1], on: !!r[2] }));
+/** kind: '' = a 🤖 ablak kérései, 'w' = a saját szólista külön kérései (v6.1). Mindkettő blokkonként külön él. */
+const aiPrompts = async (t, kind = '') => (await q("SELECT id, txt, sel FROM ai_prompts WHERE page_id = ? AND parent_id = ? AND IFNULL(kind, '') = ? ORDER BY id", [t.pid, t.parent || 0, kind])).map(r => ({ id: r[0], txt: r[1], on: !!r[2] }));
 /** Új kérés a listára (ugyanaz a szöveg nem kerül be kétszer, csak bekapcsolódik). */
-async function aiAddPrompt(t, txt) {
+async function aiAddPrompt(t, txt, kind = '') {
   const v = String(txt || '').trim();
   if (!v) return;
-  const same = (await aiPrompts(t)).find(p => p.txt === v);
+  const same = (await aiPrompts(t, kind)).find(p => p.txt === v);
   if (same) await run('UPDATE ai_prompts SET sel = 1 WHERE id = ?', [same.id]);
-  else await run('INSERT INTO ai_prompts (page_id, parent_id, txt, sel, created) VALUES (?, ?, ?, 1, ?)', [t.pid, t.parent || 0, v, Date.now()]);
+  else await run('INSERT INTO ai_prompts (page_id, parent_id, txt, sel, created, kind) VALUES (?, ?, ?, 1, ?, ?)', [t.pid, t.parent || 0, v, Date.now(), kind]);
+}
+/** v6.1: a saját szólista eddigi „Külön kérés” szövegei a korábbi futásokból visszakerülnek a saját blokkjuk listájára (mindenhol a legutóbbi van bekapcsolva). */
+async function aiNotesMigrate() {
+  if (S.ai_wnmig === '1') return;
+  const last = new Map();
+  for (const [pid, par, js] of await q(`SELECT page_id, IFNULL(parent_id, 0), state FROM ai_runs WHERE state LIKE '%"own":true%' ORDER BY id`)) {
+    let st = null;
+    try { st = JSON.parse(js); } catch { continue; }
+    for (const p of (st && st.parts) || []) {
+      const v = p.own && String(p.note || '').trim();
+      if (!v) continue;
+      const k = `${pid}|${par}`, l = last.get(k) || [];
+      last.set(k, [...l.filter(x => x !== v), v]);
+    }
+  }
+  const cur = String(S.ai_wnote || '').trim();
+  let used = false;
+  for (const [k, l] of last) {
+    const [pid, parent] = k.split('|').map(Number);
+    for (const v of l.slice(-6)) { await aiAddPrompt({ pid, parent }, v, 'w'); if (v === cur) used = true; }
+    const all = await aiPrompts({ pid, parent }, 'w');
+    for (const x of all) if (x.txt !== l[l.length - 1]) await run('UPDATE ai_prompts SET sel = 0 WHERE id = ?', [x.id]);
+  }
+  await setS({ ai_wnmig: '1', ...(used ? { ai_wnote: '' } : {}) });      // ami még nem futott le, azt az első megnyitott szólista veszi át
+}
+/** Más blokkok külön kérései (átvételhez), a blokk nevével. */
+async function aiOtherNotes(t) {
+  const own = new Set((await aiPrompts(t, 'w')).map(x => x.txt)), out = [];
+  for (const [id, pid, par, txt, title] of await q("SELECT a.id, a.page_id, a.parent_id, a.txt, i.title FROM ai_prompts a LEFT JOIN items i ON i.id = a.parent_id WHERE a.kind = 'w' AND NOT (a.page_id = ? AND a.parent_id = ?) ORDER BY a.page_id, a.parent_id, a.id", [t.pid, t.parent || 0])) {
+    if (own.has(txt)) continue;
+    const p = pageById(pid);
+    out.push({ id, txt, hol: p ? `${pageLabel(p)}${par ? ` › ${String(title || 'törölt blokk').split('\n')[0]}` : ''}` : 'törölt oldal' });
+  }
+  return out;
+}
+/** Egy mentett kérés doboza: ☑ ✏ 🗑, a hosszú szöveg összecsukva. */
+const aiBlkName = t => String(t.label || '').split(' › ').pop();
+const aiReqHtml = x => `<div class="aipr${x.on ? ' on' : ''}${x.txt.length > 40 || x.txt.includes('\n') ? ' lng' : ''}${reqOpen.has(x.id) ? ' opn' : ''}"><button data-aipt="${x.id}">${x.on ? '☑' : '☐'}</button><div class="aiprt" data-aipt="${x.id}">${esc(x.txt)}</div>${x.txt.length > 130 ? `<button class="aiprm" data-aipm="${x.id}">${reqOpen.has(x.id) ? 'Kevesebb ▴' : 'Teljes szöveg ▾'}</button>` : ''}<button data-aipe="${x.id}" title="Átírás">✏</button><button data-aipd="${x.id}" title="Törlés">🗑</button></div>`;
+/** A dobozok gombjai. Igaz: a lista változott, újra kell rajzolni. */
+async function aiReqClick(b, prompts) {
+  if (b.dataset.aipm) {                          // hosszú kérés: teljes szöveg / csak az eleje
+    const id = Number(b.dataset.aipm), on = !reqOpen.has(id);
+    if (on) reqOpen.add(id); else reqOpen.delete(id);
+    b.closest('.aipr').classList.toggle('opn', on);
+    b.textContent = on ? 'Kevesebb ▴' : 'Teljes szöveg ▾';
+    return false;
+  }
+  if (b.dataset.aipt) { await run('UPDATE ai_prompts SET sel = 1 - sel WHERE id = ?', [Number(b.dataset.aipt)]); return true; }
+  if (b.dataset.aipe) {
+    const x = prompts.find(y => y.id === Number(b.dataset.aipe));
+    const v = x && await askText('✏ Kérés átírása', { value: x.txt, multi: true });
+    if (!v || !v.trim()) return false;
+    await run('UPDATE ai_prompts SET txt = ? WHERE id = ?', [v.trim(), x.id]);
+    return true;
+  }
+  if (!confirm('Törlöd ezt a kérést a listáról? (A már importált elemek megmaradnak.)')) return false;
+  await run('DELETE FROM ai_prompts WHERE id = ?', [Number(b.dataset.aipd)]);
+  return true;
 }
 
 // ── költség ──
@@ -4464,8 +4557,16 @@ async function aiAddSpend(c) {
 function aiMonthSpend() { const [m, v] = String(S.ai_spend || '').split('|'); return m === new Date().toISOString().slice(0, 7) ? Number(v) || 0 : 0; }
 
 // ── hívások (az AI-Aréna kódja alapján; a natív HTTP nem szakítható meg, ezért megszakításkor „lecsatoljuk”) ──
+/** A hálózati hibák angol szövege helyett érthető magyarázat. */
+function aiNetErr(e) {
+  const t = errText(e);
+  if (/connection abort|connection reset|broken pipe|socket closed|stream was reset|unexpected end of stream/i.test(t)) return new Error('megszakadt a kapcsolat – amíg az AI dolgozik, maradj az appban');
+  if (/unable to resolve host|no address associated|failed to connect|failed to fetch|network is unreachable|ENETUNREACH/i.test(t)) return new Error('nincs internetkapcsolat');
+  if (/timeout|timed out/i.test(t)) return new Error('túl sokáig nem jött válasz');
+  return e;
+}
 function aiFetch(url, init, signal) {
-  const p = fetch(url, init);
+  const p = fetch(url, init).catch(e => { throw aiNetErr(e); });
   if (!signal) return p;
   return new Promise((resolve, reject) => {
     const onAbort = () => reject(Object.assign(new Error('Megszakítva'), { name: 'AbortError' }));
@@ -4676,7 +4777,7 @@ async function aiTarget(pid, parent) {
   let label = pageLabel(p);
   if (!tl) { const it = await getItem(parent); label += ' › ' + ((it && it.title) || '(bejegyzés)').split('\n')[0]; }
   const cond = tl ? 'i.page_id = ? AND i.parent_id IS NULL' : 'i.parent_id = ?';
-  const ex = (await q(`SELECT i.id, i.title, i.src, i.srcb, (SELECT COUNT(*) FROM items k WHERE k.parent_id = i.id AND k.kind = 'img'), ${tl ? "(SELECT COUNT(*) FROM items k WHERE k.parent_id = i.id AND k.kind = 'note')" : "IFNULL(i.note, '') <> ''"} FROM items i WHERE ${cond} AND i.kind = '' AND i.lk = 0`, [tl ? pid : parent]))
+  const ex = (await q(`SELECT i.id, i.title, i.src, i.srcb, ${tl ? "(SELECT COUNT(*) FROM items k WHERE k.parent_id = i.id AND k.kind = 'img')" : "IFNULL(i.images, '') NOT IN ('', '[]')"}, ${tl ? "(SELECT COUNT(*) FROM items k WHERE k.parent_id = i.id AND k.kind = 'note')" : "IFNULL(i.note, '') <> ''"} FROM items i WHERE ${cond} AND i.kind = '' AND i.lk = 0`, [tl ? pid : parent]))
     .map(r => ({ id: r[0], title: String(r[1] || ''), cim: String(r[1] || '').split('\n')[0].split(' – ')[0].trim(), src: r[2] || '', srcb: r[3] || '', img: Number(r[4]) || 0, note: Number(r[5]) || 0 })).filter(x => x.cim);
   // a csak könyvből meglévőket az AI-feltöltés kiegészítheti, ezért azok nincsenek a kizárt címszavak között
   const tagp = isTagPage(p);
@@ -4841,6 +4942,16 @@ function aiNormRun(st) {                       // v4.1-es, egykérdéses mentett
   return st;
 }
 const aiCostSum = st => st.parts.reduce((a, p) => a + Object.values(p.cost || {}).reduce((x, v) => x + (v || 0), 0), 0);
+/** Mire ment el a pénz: lépésenként az összeg, a modell és a webes keresések száma. */
+function aiCostRows(st) {
+  const by = new Map();
+  for (const p of st.parts) for (const [k, v] of Object.entries(p.cost || {})) {
+    const u = (p.use || {})[k] || {}, x = by.get(k) || { c: 0, s: 0, m: u.m };
+    x.c += v || 0; x.s += u.s || 0; by.set(k, x);
+  }
+  const nm = k => { const [a, b] = k.split('|'); return { list: 'Címszavak', data: 'Írás' }[a] ? `${{ list: 'Címszavak', data: 'Írás' }[a]} – ${AI_PROV[b] ? AI_PROV[b].label : b}` : { pick: 'Összesítő – címszavak', sum: 'Összesítő – ellenőrzés', read: 'Fotó kiolvasása', merge: 'Összefésülés' }[a] || a; };
+  return [...by].map(([k, x]) => `<div class="aist"><span class="ail">${esc(nm(k))}</span><span class="aim">${usd(x.c)}${x.s ? ` · 🌐 ${x.s} keresés` : ''}${x.m ? ` · ${esc(aiMName(x.m))}` : ''}</span></div>`).join('');
+}
 /** Egy kérés a közös beállításokkal együtt; „már szerepel” = a célhely + a többi kérés listája. */
 function aiView(st, part) {
   const other = st.parts.filter(p => p !== part).reduce((a, p) => a.concat((p.final || p.list || []).map(x => x.cim)), []);
@@ -4879,14 +4990,14 @@ async function openAiFill(pid, parent) {
   const use = new Set(aiUse());
   const keys = aiKeys();
   let prompts = await aiPrompts(target);
-  const noImg = target.tl ? target.ex.filter(x => x.src && !x.img).length : 0;
+  const noImg = target.tl || aiLexD(target) ? target.ex.filter(x => x.src && !x.img).length : 0;
   const noNote = target.tl || aiLexD(target) ? target.ex.filter(x => x.src && !x.note).length : 0;
   const draw = () => {
     const on = prompts.filter(x => x.on).length;
     return `
     <p class="hint" style="margin-top:0">Ide kerül: <b>${esc(target.label)}</b>${target.tl ? ' (idővonal)' : ''}</p>
     <div class="hrow"><button data-act="aibook">📷 Könyvoldal beolvasása</button><button data-act="aiwords">📝 Saját szólista</button>${noImg ? `<button data-act="aiwiki">🖼 Képek a meglévőkhöz (${noImg})</button>` : ''}${noNote ? `<button data-act="aidet">📖 Részletes leírás pótlása (${noNote})</button>` : ''}${target.notag ? `<button data-act="aitags">🏷 Kategóriák, címkék pótlása (${target.notag})</button>` : ''}${target.tl ? '<button data-act="aitest">🧪 Próba</button>' : ''}</div>
-    ${prompts.length ? `<div class="fld"><label>Kéréseim – ami be van pipálva, azt mind elkészíti</label><div class="aiprl">${prompts.map(x => `<div class="aipr${x.on ? ' on' : ''}${x.txt.length > 40 || x.txt.includes('\n') ? ' lng' : ''}${reqOpen.has(x.id) ? ' opn' : ''}"><button data-aipt="${x.id}">${x.on ? '☑' : '☐'}</button><div class="aiprt" data-aipt="${x.id}">${esc(x.txt)}</div>${x.txt.length > 130 ? `<button class="aiprm" data-aipm="${x.id}">${reqOpen.has(x.id) ? 'Kevesebb ▴' : 'Teljes szöveg ▾'}</button>` : ''}<button data-aipe="${x.id}" title="Átírás">✏</button><button data-aipd="${x.id}" title="Törlés">🗑</button></div>`).join('')}</div></div>` : ''}
+    ${prompts.length ? `<div class="fld"><label>Kéréseim ehhez: <b>${esc(aiBlkName(target))}</b> – ami be van pipálva, azt mind elkészíti</label><div class="aiprl">${prompts.map(aiReqHtml).join('')}</div></div>` : ''}
     <div class="fld"><label>Új kérés</label><textarea data-f="req" rows="2" placeholder="${target.tl ? 'pl. Híres tudósok a 19–20. századból, vegyesen' : 'pl. Gyakori orvosi és jogi idegen szavak'}"></textarea>
       <div class="hrow"><button data-act="aiadd">➕ Felvétel a listára</button></div></div>
     <div class="fld"><label>Darabszám kérésenként${on > 1 ? ` (${on} kérés × ${esc(S.ai_n)} = ${on * num(S.ai_n, 15)} db)` : ''}</label><div class="hrow stp"><button data-ain="-5">−5</button><button data-ain="-1">−</button><span class="stv" data-ainv>${esc(S.ai_n)}</span><button data-ain="1">＋</button><button data-ain="5">＋5</button></div></div>
@@ -4917,13 +5028,6 @@ async function openAiFill(pid, parent) {
   m.el.addEventListener('click', async e => {
     if (await aiSetClick(e, m)) return;
     const b = e.target.closest('[data-ain],[data-aip],[data-ail],[data-aiw],[data-aipt],[data-aipm],[data-aipe],[data-aipd],[data-aibill],[data-act]');
-    if (b && b.dataset.aipm) {   // hosszú kérés: teljes szöveg / csak az eleje
-      const id = Number(b.dataset.aipm), on = !reqOpen.has(id);
-      if (on) reqOpen.add(id); else reqOpen.delete(id);
-      b.closest('.aipr').classList.toggle('opn', on);
-      b.textContent = on ? 'Kevesebb ▴' : 'Teljes szöveg ▾';
-      return;
-    }
     if (!b) return;
     if (b.dataset.aibill) { await N.openUrl({ url: S['ai_url_' + b.dataset.aibill] }); return; }
     let keepReq = mq(m, '[data-f=req]').value;
@@ -4938,15 +5042,7 @@ async function openAiFill(pid, parent) {
     else if (b.dataset.aip) { if (use.has(b.dataset.aip)) use.delete(b.dataset.aip); else use.add(b.dataset.aip); await setS({ ai_use: AI_ORDER.filter(k => use.has(k)).join(',') }); }
     else if (b.dataset.ail) await setS({ [target.tl ? 'ai_len' : aiLexD(target) ? 'ai_lenl' : 'ai_lenx']: b.dataset.ail });
     else if (b.dataset.aiw != null) await setS({ ai_web: S.ai_web === '1' ? '0' : '1' });
-    else if (b.dataset.aipt) await run('UPDATE ai_prompts SET sel = 1 - sel WHERE id = ?', [Number(b.dataset.aipt)]);
-    else if (b.dataset.aipe) {
-      const x = prompts.find(y => y.id === Number(b.dataset.aipe));
-      const v = x && await askText('✏ Kérés átírása', { value: x.txt, multi: true });
-      if (!v || !v.trim()) return;
-      await run('UPDATE ai_prompts SET txt = ? WHERE id = ?', [v.trim(), x.id]);
-    } else if (b.dataset.aipd) {
-      if (!confirm('Törlöd ezt a kérést a listáról? (A már importált elemek megmaradnak.)')) return;
-      await run('DELETE FROM ai_prompts WHERE id = ?', [Number(b.dataset.aipd)]);
+    else if (b.dataset.aipt || b.dataset.aipm || b.dataset.aipe || b.dataset.aipd) { if (!(await aiReqClick(b, prompts))) return;
     } else if (b.dataset.act === 'aiadd') {
       if (!keepReq.trim()) { mq(m, '[data-f=req]').focus(); return; }
       await aiAddPrompt(target, keepReq);
@@ -5020,14 +5116,14 @@ async function aiRunPipeline(st) {
   const partLine = (p, i) => `<div class="aipart">${p.final ? '✔' : p === cur ? '⏳' : '⏸'} ${i + 1}/${st.parts.length} <b>${esc(p.req)}</b>${p.final ? ` – ${p.final.length} db${p.empty ? ' (nincs új címszó)' : ''}` : p === cur ? ' – most készül' : ' – sorban áll'}</div>`;
   const draw = () => {
     const sec = Math.round((Date.now() - t0) / 1000);
-    box.innerHTML = `<p class="hint" style="margin-top:0">${multi ? '' : `„${esc(cur.req)}” · `}${st.n} db${multi ? ' kérésenként' : ''} · ${esc(st.target.label)}</p>
+    box.innerHTML = `<p class="hint" style="margin-top:0">${multi ? '' : `„${esc(cur.req)}” · `}${st.parts.every(p => p.det || p.own) ? `${st.parts.reduce((a, p) => a + p.list.length, 0)} db${multi ? ' összesen' : ''}` : `${st.n} db${multi ? ' kérésenként' : ''}`} · ${esc(st.target.label)}</p>
       ${multi ? st.parts.map(partLine).join('') : ''}
       <h3>1. Címszavak gyűjtése</h3>${st.provs.map(p => row('list|' + p, AI_PROV[p].label)).join('')}${solo ? '' : row('pick', 'Összesítő')}
       ${cur.list ? `<p class="aili">${cur.list.map(x => esc(x.cim)).join(' · ')}</p>` : ''}
       <h3>2. ${cur.det ? 'Részletes leírás' : 'Szócikkek'} megírása</h3>${st.provs.map(p => row('data|' + p, AI_PROV[p].label)).join('')}
       ${solo ? '' : `<h3>3. Összefésülés és ellenőrzés</h3>${row('sum', `Összesítő${st.web ? ' 🌐' : ''}`)}`}
       <p class="aitime">⏱ ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} · költség eddig: ${usd(aiCostSum(st))}</p>
-      <p class="hint">Hagyd nyitva az appot, amíg dolgozik (a képernyő addig nem alszik el). Ha mégis megszakad, a következő 🤖-nál folytatható.</p>`;
+      <p class="hint"><b>Maradj az appban, amíg dolgozik</b> – ha átlépsz egy másikba, az Android megszakíthatja a kapcsolatot (a képernyő addig nem alszik el). Ha mégis megszakad, a következő 🤖-nál folytatható.</p>`;
   };
   draw();
   const tick = setInterval(draw, 1000);
@@ -5041,6 +5137,7 @@ async function aiRunPipeline(st) {
       const r = await aiCall(prov, model, AI_SYS, user, { ...o, signal: ac.signal });
       const c = aiCost(model, r);
       part.cost[k] = (part.cost[k] || 0) + (c || 0);
+      (part.use || (part.use = {}))[k] = { m: model, s: ((part.use[k] || {}).s || 0) + (r.searches || 0) };
       await aiAddSpend(c);
       const items = aiItems(r.text);
       stat[k] = { s: 'ok', msg: `${items.length} db · ${Math.round((Date.now() - t) / 1000)} mp · ${usd(c)}${r.searches ? ` · 🌐 ${r.searches}` : ''}` };
@@ -5088,6 +5185,7 @@ async function aiRunPipeline(st) {
     st.provs.forEach(p => { if (part.data[p]) stat['data|' + p] = { s: 'ok', msg: `${part.data[p].length} db (korábbról)` }; });
     const dv = aiView(st, part);
     if (!solo) dv.old = null;                               // több AI-nál csak az összesítő kapja meg
+    // a webes keresést a pontosság miatt nem szűkítjük (Norbi kérése)
     const dopt = solo ? { maxTokens: 64000, effort: S.ai_eff || 'high', web: st.web, maxSearch: 10 } : { maxTokens: 32000, web: st.web, maxSearch: 5 };
     const res = await Promise.all(todo.map(p => one(part, 'data|' + p, p, aiModel(p), aiPromptData(dv), dopt)));
     todo.forEach((p, i) => { if (res[i]) part.data[p] = res[i]; });
@@ -5158,19 +5256,21 @@ async function aiReview(st) {
     if (!a) return '';
     return fmtTlR(e ? { ...a, tey: e.tly, tem: e.tlm, ted: e.tld } : a, true, false);
   };
+  let first = true;                                      // részletes leírásnál a hosszú szöveg rögtön látszik
   const titleOf = x => (st.tl && x.foglalkozas ? `${x.cim} – ${x.foglalkozas}` : x.cim);
   let kepMsg = '';
   const draw = () => {
     const n = items.filter(i => i.on).length;
     const op = new Set([...m.el.querySelectorAll('.air.open')].map(e => e.dataset.k));
-    mq(m, '[data-airl]').innerHTML = items.map((i, k) => `<div class="air${i.warn.length ? ' aiwarn' : ''}${i.dup ? ' dup' : ''}${i.on ? ' on' : ''}" data-k="${k}">
+    mq(m, '[data-airl]').innerHTML = items.map((i, k) => `<div class="air${first && i.x._det ? ' open' : ''}${i.warn.length ? ' aiwarn' : ''}${i.dup ? ' dup' : ''}${i.on ? ' on' : ''}" data-k="${k}">
       <button class="aichk" data-aic="${k}">${i.on ? '☑' : '☐'}</button>
       <div class="airb" data-aio="${k}"><div class="airt">${i.warn.length ? '⚠ ' : ''}<b>${esc(titleOf(i.x))}</b>${st.tl ? ` <small>${esc(dateTxt(i.x._det && i.old ? i.old : i.x) || '❓ nincs dátum')}</small>` : ''}${i.dup ? ' <small>· már szerepel</small>' : ''}${i.oth ? ` <small class="aioth">· már megvan itt: ${esc(i.oth.hol)}</small>` : ''}${i.upd ? ` <small class="aiupd">${i.x._det ? '＋ részletes leírás' : `⟳ kiegészítés (${st.book ? '+📖' : '+🌐'})`}</small>` : ''}</div>
-        <div class="airs">${esc(st.tl ? (i.x._det && i.old ? i.old.rovid : i.x.rovid) || '' : (i.x._det && i.old ? i.old.magyarazat : i.x.magyarazat) || '')}</div>${st.target.tagp && !i.x._det ? `<div class="ftags">${(catParse(i.x.kategoria) || []).filter(Boolean).map(w => `<span class="ftag cat">${esc(w)}</span>`).join('')}${tagList(i.x.cimkek, st.target.known || undefined, i.x.cim).map(w => `<span class="ftag">${esc(w)}</span>`).join('')}</div>` : ''}
+        <div class="airs">${esc(st.tl ? (i.x._det && i.old ? i.old.rovid : i.x.rovid) || '' : (i.x._det && i.old ? i.old.magyarazat : i.x.magyarazat) || '')}</div>${st.target.tagp && !i.x._det ? `<div class="ftags">${(catParse(i.x.kategoria) || []).filter(Boolean).map(w => `<span class="ftag cat">${esc(w)}</span>`).join('')}${tagNoCat(tagList(i.x.cimkek, st.target.known || undefined, i.x.cim), i.x.kategoria).map(w => `<span class="ftag">${esc(w)}</span>`).join('')}</div>` : ''}
         <div class="aird">${i.old && !i.x._det ? `<details class="aiold"><summary>Előtte (a mostani szöveg)</summary>${st.tl ? `<p><b>${esc(dateTxt(i.old))}</b></p><p>${esc(i.old.rovid)}</p>` : ''}<p>${esc(i.old.reszletes || i.old.magyarazat || '')}</p></details><b class="aiafter">Utána:</b>` : ''}${i.x.reszletes ? `<div class="airl">${esc(i.x.reszletes).replace(/\n/g, '<br>')}</div>` : ''}
           ${i.warn.length ? `<div class="airw"><b>⚠ Eltérések, bizonytalanságok:</b><ul>${i.warn.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>` : ''}</div></div>
       ${i.kep ? `<button class="aikep${i.kepOn ? ' on' : ''}" data-aik="${k}" title="${esc(i.kep.lic)}"><img src="${esc(i.kep.thumb)}" alt="" referrerpolicy="no-referrer"><span>${i.kepOn ? '☑' : '☐'} kép</span></button>` : ''}</div>`).join('');
     m.el.querySelectorAll('.air').forEach(e => { if (op.has(e.dataset.k)) e.classList.add('open'); });
+    first = false;
     mq(m, '[data-act=aiimp]').textContent = `📥 Importálás (${n} db)`;
     mq(m, '[data-act=aiimp]').disabled = !n;
     mq(m, '[data-aisum]').innerHTML = `${items.length} elem${items.some(i => i.warn.length) ? ` · <b>⚠ ${items.filter(i => i.warn.length).length} eltéréssel</b> (elöl)` : ''}${items.some(i => i.oth) ? ` · ${items.filter(i => i.oth).length} már megvan más blokkban` : ''}${st.manual ? ' · kézi mód' : ` · költség: ${usd(tot)}`}${kepMsg ? `<br><small>${kepMsg}</small>` : ''}`;
@@ -5178,14 +5278,15 @@ async function aiReview(st) {
   let done = false;
   const m = modal('📋 Átnézés', `<p class="hint" style="margin-top:0">Ide kerül: <b>${esc(st.target.label)}</b>. Koppints egy elemre a részletekért; a pipával választod ki, mi kerüljön be.</p>
     <div class="hrow"><span data-aisum class="fill"></span><button data-act="aiall">Mind</button><button data-act="ainone">Egyik sem</button></div>
+    ${st.manual ? '' : `<details class="aicost"><summary>💰 Mire ment el a pénz?</summary>${aiCostRows(st)}</details>`}
     <div data-airl class="airl0"></div>`, {
     full: true,
     footer: '<button data-act="aidrop">🗑 Elvetés</button><button class="pri" data-act="aiimp">📥 Importálás</button>',
     onClose: () => { if (!done) toast('Az átnézés később folytatható (🤖)', 2500); },
   });
   draw();
-  // képek a Wikipédiáról (csak idővonalon; csak a Wikimedia Commons szabad képei) – a háttérben, az átnézés közben
-  const need = st.tl && !st.wikiDone ? items.filter(i => !i.dup && !i.kep && !i.x._det && !(i.upd && i.upd.img)) : [];
+  // képek a Wikipédiáról (idővonal, v6.1-től a lexikon is; csak a Wikimedia Commons szabad képei) – a háttérben, az átnézés közben
+  const need = (st.tl || aiLexD(st.target)) && !st.wikiDone ? items.filter(i => !i.dup && !i.kep && !i.x._det && !(i.upd && i.upd.img)) : [];
   if (need.length) {
     kepMsg = '🖼 Képek keresése a Wikipédián…';
     draw();
@@ -5277,12 +5378,12 @@ async function aiImport(st, sel) {
       if (a) await setTl(id, e && tlCmp(e, a) >= 0 ? { ...a, tey: e.tly, tem: e.tlm, ted: e.tld } : a);
       // dátum nélkül marad („📅 nincs dátum – koppints”), nem kap mai dátumot
       await mark(id, x, upd);
-      if (known && !x._det) { await addAiTags(id, x.cimkek, known, x.cim); if (!(await addAiCats(id, x.kategoria, x.uj_kategoria)) && !st.book && (await qVal('SELECT cats FROM items WHERE id = ?', [id])) == null) nocat.push({ cim: x.cim, raw: x.kategoria }); }
+      if (known && !x._det) { await addAiTags(id, x.cimkek, known, x.cim, x.kategoria); if (!(await addAiCats(id, x.kategoria, x.uj_kategoria)) && !st.book && (await qVal('SELECT cats FROM items WHERE id = ?', [id])) == null) nocat.push({ cim: x.cim, raw: x.kategoria }); }
       if (kep && kepOn) { try { await wikiAttach(pid, id, rowId, kep); } catch (er) { bad++; console.warn('kép', er); } }
     }
   } else {
     const text = x => (String(x.magyarazat || '').trim() ? `${x.cim} – ${String(x.magyarazat).trim()}` : x.cim);
-    for (const { x, upd } of sel) {
+    for (const { x, upd, kep, kepOn } of sel) {
       let id;
       const resz = String(x.reszletes || '').trim();
       if (x._det) {                                         // pótlás: csak a részletes leírás kerül be
@@ -5293,7 +5394,8 @@ async function aiImport(st, sel) {
       if (upd) { const it = await getItem(upd.id); it.title = text(x); if (resz) it.note = resz; await saveItem(it); id = it.id; }
       else { [id] = await addEls(pid, parent, [{ kind: '', title: text(x) }], 'end'); if (resz) { const it = await getItem(id); it.note = resz; await saveItem(it); } }
       await mark(id, x, upd);
-      if (known) { await addAiTags(id, x.cimkek, known, x.cim); if (!(await addAiCats(id, x.kategoria, x.uj_kategoria)) && !st.book && (await qVal('SELECT cats FROM items WHERE id = ?', [id])) == null) nocat.push({ cim: x.cim, raw: x.kategoria }); }
+      if (known) { await addAiTags(id, x.cimkek, known, x.cim, x.kategoria); if (!(await addAiCats(id, x.kategoria, x.uj_kategoria)) && !st.book && (await qVal('SELECT cats FROM items WHERE id = ?', [id])) == null) nocat.push({ cim: x.cim, raw: x.kategoria }); }
+      if (kep && kepOn) { try { await wikiAttachRow(id, kep); } catch (er) { bad++; console.warn('kép', er); } }
       if (first == null) first = id;
     }
     await sortRowsAlpha(parent);                  // lexikon: minden sor ábécérendben (a jegyzetek, linkek, képek a helyükön)
@@ -5314,20 +5416,21 @@ async function wikiApi(host, params) {
   if (!res.ok) throw new Error(`Wikipédia: HTTP ${res.status}`);
   return (await res.json()).query || {};
 }
+const wikiDesc = new Map();              // a megtalált Wikipédia-szócikk egysoros leírása (látszódjon, ha másról szól)
 /** Szócikkcímek → a vezérkép fájlneve. */
 async function wikiLead(lang, titles) {
   const out = new Map();
   const list = [...new Set(titles.filter(Boolean))];
   for (let i = 0; i < list.length; i += 50) {
     const part = list.slice(i, i + 50);
-    const r = await wikiApi(`${lang}.wikipedia.org`, { prop: 'pageimages|pageprops', ppprop: 'disambiguation', piprop: 'name', pilicense: 'free', pilimit: '50', redirects: '1', titles: part.join('|') });
+    const r = await wikiApi(`${lang}.wikipedia.org`, { prop: 'pageimages|pageprops|description', ppprop: 'disambiguation', piprop: 'name', pilicense: 'free', pilimit: '50', redirects: '1', titles: part.join('|') });
     const step = new Map([...(r.normalized || []), ...(r.redirects || [])].map(x => [x.from, x.to]));
     const pg = new Map((r.pages || []).map(x => [x.title, x]));
     for (const t of part) {
       let k = t;
       for (let j = 0; j < 4 && step.has(k); j++) k = step.get(k);
       const x = pg.get(k);
-      if (x && x.pageimage && !(x.pageprops && 'disambiguation' in x.pageprops)) out.set(t, x.pageimage);
+      if (x && x.pageimage && !(x.pageprops && 'disambiguation' in x.pageprops)) { out.set(t, x.pageimage); wikiDesc.set(t, x.description || ''); }
     }
   }
   return out;
@@ -5354,29 +5457,48 @@ async function wikiImages(list) {
   return files.map(f => (f && (info.get(norm(f)) || info.get(norm(f).replace(/^./, c => c.toUpperCase())))) || null);
 }
 /** A kép letöltése és az esemény alá tétele (az összefoglaló után), a végén a forrás linkje. */
-async function wikiAttach(pid, id, rowId, kep) {
+async function wikiBlob(kep) {
   const res = await fetch(kep.url, { headers: WIKI_UA });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const blob = await res.blob();
   if (blob.size < 200) throw new Error('üres kép');
+  return blob;
+}
+const wikiCred = kep => ({ url: kep.page, name: `Kép forrása: ${kep.art} · ${kep.lic} (Wikimedia Commons)` });
+/** Lexikon-szócikk képe (v6.1): magában a sorban tárolódik (images + a forrás a links mezőben), a szöveg alatt látszik. */
+async function wikiAttachRow(id, kep) {
+  const it = await getItem(id);
+  if (!it || it.hidden || it.lk) throw new Error('zárt szócikk');
+  const [name] = await saveImageFiles([await wikiBlob(kep)], false);
+  const old = it.images;
+  it.images = [name]; it.links = [wikiCred(kep)];
+  await saveItem(it);
+  for (const n of old) { try { await N.deleteFile({ path: `${P.img}/${n}` }); } catch { /* nem végzetes */ } }
+}
+async function wikiAttach(pid, id, rowId, kep) {
+  const blob = await wikiBlob(kep);
   await addImageEls(pid, id, [blob], rowId ? { after: rowId } : 'end');
-  await addEls(pid, id, [{ kind: 'link', link: { url: kep.page, name: `Kép forrása: ${kep.art} · ${kep.lic} (Wikimedia Commons)` } }], 'end');
+  await addEls(pid, id, [{ kind: 'link', link: wikiCred(kep) }], 'end');
 }
 /** Képek pótlása az idővonal már meglévő, kép nélküli eseményeihez. */
-async function openWikiFill(target) {
-  const list = target.ex.filter(x => x.src && !x.img);          // csak a 🌐 / 📖 elemek: a saját bejegyzések szövege nem megy ki az internetre
+async function openWikiFill(target, only = null) {
+  const lex = !target.tl, mi = lex ? 'szócikk' : 'esemény';
+  const list = target.ex.filter(x => (only ? x.id === only : x.src && !x.img));          // csak a 🌐 / 📖 elemek: a saját bejegyzések szövege nem megy ki az internetre
   let rows = null, done = false;
   const m = modal('🖼 Képek a meglévőkhöz', '<div data-wk><p class="hint">⏳ Keresés a Wikipédián…</p></div>', { full: true, footer: '<button class="pri" data-act="wkadd" disabled>📥 Hozzáadás</button>', onClose: () => { done = true; } });
   const draw = () => {
     const n = rows.filter(r => r.on).length;
-    mq(m, '[data-wk]').innerHTML = rows.length ? `<p class="hint" style="margin-top:0">${list.length} kép nélküli eseményből ${rows.length} db-hoz van szabadon használható kép. Nézd meg, jó-e, és vedd ki a pipát, amelyik nem kell.</p>
-      <div class="wkg">${rows.map((r, k) => `<button class="wk${r.on ? ' on' : ''}" data-k="${k}"><img src="${esc(r.kep.thumb)}" alt="" referrerpolicy="no-referrer"><span>${r.on ? '☑' : '☐'} ${esc(r.e.cim)}</span><small>${esc(r.kep.lic)}</small></button>`).join('')}</div>` : '<p>Szabadon használható képet most egyikhez sem találtam.</p>';
+    mq(m, '[data-wk]').innerHTML = rows.length ? `<p class="hint" style="margin-top:0">${only ? 'Találtam hozzá szabadon használható képet.' : `${list.length} kép nélküli ${mi}ből ${rows.length} db-hoz van szabadon használható kép. Nézd meg, jó-e, és vedd ki a pipát, amelyik nem kell.`} Ingyenes, nem az AI keresi.</p>
+      ${rows.length > 3 ? '<div class="hrow"><button data-act="wkall">Mind</button><button data-act="wknone">Egyik sem</button></div>' : ''}
+      <div class="wkg">${rows.map((r, k) => `<button class="wk${r.on ? ' on' : ''}" data-k="${k}"><img loading="lazy" src="${esc(r.kep.thumb)}" alt="" referrerpolicy="no-referrer"><span>${r.on ? '☑' : '☐'} ${esc(r.e.cim)}</span>${r.d ? `<small class="wkd">${esc(r.d)}</small>` : ''}<small>${esc(r.kep.lic)}</small></button>`).join('')}</div>` : `<p>${only ? 'Ehhez nem találtam szabadon használható képet a Wikipédián.' : 'Szabadon használható képet most egyikhez sem találtam.'}</p>`;
     const b = mq(m, '[data-act=wkadd]');
     b.disabled = !n; b.textContent = `📥 Hozzáadás (${n} kép)`;
   };
   m.el.addEventListener('click', async e => {
     const w = e.target.closest('.wk');
     if (w) { const r = rows[Number(w.dataset.k)]; r.on = !r.on; draw(); return; }
+    const al = e.target.closest('[data-act=wkall],[data-act=wknone]');
+    if (al && rows) { rows.forEach(r => { r.on = al.dataset.act === 'wkall'; }); draw(); return; }
     const b = e.target.closest('[data-act=wkadd]');
     if (!b || !rows) return;
     b.disabled = true;
@@ -5385,8 +5507,11 @@ async function openWikiFill(target) {
     for (const r of sel) {
       b.textContent = `⏳ Letöltés… ${ok + bad + 1}/${sel.length}`;
       try {
-        const row = (await rowsOf(r.e.id)).find(k => !k.kind && k.ro);
-        await wikiAttach(target.pid, r.e.id, row ? row.id : null, r.kep);
+        if (lex) await wikiAttachRow(r.e.id, r.kep);
+        else {
+          const row = (await rowsOf(r.e.id)).find(k => !k.kind && k.ro);
+          await wikiAttach(target.pid, r.e.id, row ? row.id : null, r.kep);
+        }
         ok++;
       } catch (er) { bad++; console.warn('kép', er); }
     }
@@ -5397,7 +5522,7 @@ async function openWikiFill(target) {
   });
   try {
     const r = await wikiImages(list.map(x => ({ hu: x.cim })));
-    rows = list.map((e, i) => ({ e, kep: r[i], on: true })).filter(x => x.kep);
+    rows = list.map((e, i) => ({ e, kep: r[i], d: wikiDesc.get(e.cim) || '', on: true })).filter(x => x.kep);
     if (!done) draw();
   } catch (er) { if (!done) mq(m, '[data-wk]').innerHTML = `<div class="aierr">✖ ${esc(errText(er))}</div>`; }
 }
@@ -5441,6 +5566,11 @@ async function openDetailFill(target, only = null) {
     await m.close();
     return aiRunPipeline({ n: size, len, web: S.ai_web === '1', tl: target.tl, target, provs, parts });
   });
+}
+/** Lexikon: képek egy szócikkhez vagy egy egész blokkhoz. */
+async function openPics(pid, parent, only = null) {
+  const target = await aiTarget(pid, parent);
+  if (target) await openWikiFill(target, only);
 }
 /** Egyetlen lexikon-szócikk vagy egy egész blokk részletes leírása. */
 async function openDet(pid, parent, only = null) {
@@ -5671,15 +5801,19 @@ async function openWordList(target) {
   const have = new Set(target.existing.map(aiNorm));
   const others = await aiOthers(target);
   let take = 20, busy = false, dupOk = false;
+  if (String(S.ai_wnote || '').trim()) { await aiAddPrompt(target, S.ai_wnote, 'w'); await setS({ ai_wnote: '' }); }
+  let notes = await aiPrompts(target, 'w'), oth = await aiOtherNotes(target), othOpen = false;
   const m = modal('📝 Saját szólista', `<p class="hint" style="margin-top:0">Ide kerül: <b>${esc(target.label)}</b>. A szavakat te adod, a leírást az AI-k írják meg hozzájuk.</p>
     <div class="fld"><label>Szavak (soronként egy, vagy vesszővel elválasztva)</label><textarea data-f="wl" rows="9" placeholder="abszurd&#10;bizarr&#10;cinikus">${esc(S[wlKey(target)] || '')}</textarea></div>
     <div class="hrow"><button data-act="wcam">📷 Lista fotózása</button><button data-act="wgal">🖼 Galériából</button></div>
     <p class="hint">Papírra írt listát is lefotózhatsz (kézírást is): a kiolvasott szavak a mezőbe kerülnek, ott kijavíthatod őket. Kiolvassa: ${esc(aiModelOf('ocr'))}.</p>
     <p data-wmsg class="wmsg"></p>
     <div class="fld"><label>Hány szót dolgozzon fel most?</label><div class="hrow" data-wtake></div></div>
-    <div class="fld"><label>Külön kérés (nem kötelező)</label><input data-f="note" value="${esc(S.ai_wnote || '')}" placeholder="pl. írd oda, melyik nyelvből származik"></div>
+    <div class="fld"><label>Külön kéréseim ehhez: <b>${esc(aiBlkName(target))}</b> – a bepipáltakat veszi figyelembe</label><div data-wn></div>
+      <textarea data-f="note" rows="2" placeholder="Új külön kérés, pl. írd oda, melyik nyelvből származik"></textarea>
+      <div class="hrow"><button data-act="wnadd">➕ Felvétel a listára</button></div><div data-wo></div></div>
     <p class="hint">Dolgozik: <b>${aiUse().map(p => AI_PROV[p].label).join(', ') || '–'}</b> · hossz: <b>${AI_LEN[aiLen(target)]}</b> · 🌐 ${S.ai_web === '1' ? 'be' : 'ki'} (a 🤖 ablakban állítható)</p>`,
-  { full: true, footer: '<button class="pri" data-act="wgo">🤖 Indítás</button>', onClose: () => setS({ [wlKey(target)]: mq(m, '[data-f=wl]').value.trim(), ai_wnote: mq(m, '[data-f=note]').value.trim() }) });
+  { full: true, footer: '<button class="pri" data-act="wgo">🤖 Indítás</button>', onClose: async () => { await setS({ [wlKey(target)]: mq(m, '[data-f=wl]').value.trim() }); await aiAddPrompt(target, mq(m, '[data-f=note]').value, 'w'); } });
   const ta = mq(m, '[data-f=wl]');
   const todo = () => parseWords(ta.value).filter(w => !have.has(aiNorm(w)) && (dupOk || !others.has(aiNorm(w))));
   const elsew = () => parseWords(ta.value).filter(w => !have.has(aiNorm(w)) && others.has(aiNorm(w)));
@@ -5693,7 +5827,12 @@ async function openWordList(target) {
     b.disabled = busy || !k;
     m.el.querySelectorAll('[data-act=wcam],[data-act=wgal]').forEach(x => { x.disabled = busy; });
   };
-  draw();
+  const drawN = () => {
+    mq(m, '[data-wn]').innerHTML = notes.length ? `<div class="aiprl">${notes.map(aiReqHtml).join('')}</div>` : '';
+    mq(m, '[data-wo]').innerHTML = oth.length ? `<button class="tleb" data-act="woth">Más blokkok kérései (${oth.length}) ${othOpen ? '▴' : '▾'}</button>${othOpen ? `<div class="aiprl" style="margin-top:8px">${oth.map(x => `<div class="aipr lng${reqOpen.has(x.id) ? ' opn' : ''}"><small class="aiprh">${esc(x.hol)}</small><div class="aiprt">${esc(x.txt)}</div>${x.txt.length > 130 ? `<button class="aiprm" data-aipm="${x.id}">${reqOpen.has(x.id) ? 'Kevesebb ▴' : 'Teljes szöveg ▾'}</button>` : ''}<button class="aiprm" data-wuse="${x.id}">➕ Ide is</button></div>`).join('')}</div>` : ''}` : '';
+  };
+  const reN = async () => { notes = await aiPrompts(target, 'w'); oth = await aiOtherNotes(target); drawN(); };
+  draw(); drawN();
   ta.addEventListener('input', draw);
   const read = async files => {
     if (files.length > AI_MAX_PHOTOS) toast(`Egyszerre legfeljebb ${AI_MAX_PHOTOS} fotó`);
@@ -5717,8 +5856,17 @@ async function openWordList(target) {
     draw();
   };
   m.el.addEventListener('click', async e => {
-    const b = e.target.closest('[data-wt],[data-act]');
+    const b = e.target.closest('[data-wt],[data-aipt],[data-aipm],[data-aipe],[data-aipd],[data-wuse],[data-act]');
     if (!b) return;
+    if (b.dataset.aipt || b.dataset.aipm || b.dataset.aipe || b.dataset.aipd) { if (await aiReqClick(b, notes)) await reN(); return; }
+    if (b.dataset.wuse) { await aiAddPrompt(target, oth.find(x => x.id === Number(b.dataset.wuse)).txt, 'w'); await reN(); return; }
+    if (b.dataset.act === 'woth') { othOpen = !othOpen; drawN(); return; }
+    if (b.dataset.act === 'wnadd') {
+      const f = mq(m, '[data-f=note]');
+      if (!f.value.trim()) { f.focus(); return; }
+      await aiAddPrompt(target, f.value, 'w'); f.value = '';
+      await reN(); return;
+    }
     if (b.dataset.wt) { take = Number(b.dataset.wt); draw(); return; }
     if (b.dataset.act === 'wdup') { dupOk = !dupOk; draw(); return; }
     if (b.dataset.act === 'wcam' || b.dataset.act === 'wgal') {
@@ -5733,10 +5881,12 @@ async function openWordList(target) {
       if (!provs.length) { toast('Válassz legalább egy AI-t a 🤖 ablakban'); return; }
       const miss = aiNeedKeys(provs).filter(k => !aiKeys()[k]);
       if (miss.length) { toast(`Hiányzó API-kulcs: ${[...new Set(miss)].map(k => AI_PROV[k].label).join(', ')} (⚙️ → 🤖 AI)`, 4500); return; }
+      await aiAddPrompt(target, mq(m, '[data-f=note]').value, 'w'); mq(m, '[data-f=note]').value = '';
+      const note = (await aiPrompts(target, 'w')).filter(x => x.on).map(x => x.txt).join('\n');
       const w = todo().slice(0, take), size = target.tl ? 10 : 20, parts = [];
       for (let i = 0; i < w.length; i += size) {
         const l = w.slice(i, i + size);
-        parts.push({ ...aiNewPart(`📝 Saját szólista: ${l[0]} … ${l[l.length - 1]}`), own: true, note: mq(m, '[data-f=note]').value.trim(), list: l.map(c => ({ cim: c })) });
+        parts.push({ ...aiNewPart(`📝 Saját szólista: ${l[0]} … ${l[l.length - 1]}`), own: true, note, list: l.map(c => ({ cim: c })) });
       }
       await m.close();
       return aiRunPipeline({ n: size, len: aiLen(target), web: S.ai_web === '1', tl: target.tl, target, provs, parts, dupOk });
@@ -5848,6 +5998,7 @@ async function aiRunBook(st) {
       const r = await aiCall(aiProvOf(model), model, AI_SYS, user, { ...o, signal: ac.signal });
       const c = aiCost(model, r);
       part.cost[k] = (part.cost[k] || 0) + (c || 0);
+      (part.use || (part.use = {}))[k] = { m: model, s: ((part.use[k] || {}).s || 0) + (r.searches || 0) };
       await aiAddSpend(c);
       const items = aiItems(r.text);
       stat[k] = { s: 'ok', msg: `${items.length} db · ${usd(c)}` };
@@ -6026,11 +6177,13 @@ function tagList(v, known = new Map(), cim = '') {
   }
   return [...out.values()].slice(0, TAG_AI_MAX);
 }
+/** Ami kategóriaként már ott áll, az címkének nem kell („orvoslás” zölden és kéken is). */
+const tagNoCat = (l, kat) => { const c = new Set((catParse(kat) || []).filter(Boolean).map(tagFold)); return l.filter(t => !c.has(tagFold(t))); };
 /** AI-címkék felvétele: a meglévőket (a sajátjaidat is) sosem veszi le, összesen legfeljebb 5-ig tölti fel. */
-async function addAiTags(id, v, known, cim) {
+async function addAiTags(id, v, known, cim, kat = null) {
   if (v == null) return [];
   const cur = parseTags(await qVal('SELECT tags FROM items WHERE id = ?', [id])), have = new Set(cur.map(tagFold));
-  const add = tagList(v, known, cim).filter(t => !have.has(tagFold(t))).slice(0, Math.max(0, TAG_AI_MAX - cur.length));
+  const add = tagNoCat(tagList(v, known, cim), kat).filter(t => !have.has(tagFold(t))).slice(0, Math.max(0, TAG_AI_MAX - cur.length));
   const all = [...cur, ...add];
   await setItemTags(id, all);
   for (const t of add) { const k = tagFold(t), c = known.get(k) || { name: t, n: 0 }; c.n++; known.set(k, c); }
@@ -6118,7 +6271,7 @@ const tagPending = async pid => num(await qVal(`SELECT COUNT(*) FROM items WHERE
 const tagKnownText = known => { const l = [...known.values()].sort((a, b) => b.n - a.n).slice(0, 400).map(x => x.name); return l.length ? `\nMár használt címkék – ha valamelyik illik, betűre pontosan azt használd, ne írj helyette új alakot: ${l.join(', ')}` : ''; };
 const tagRules = known => `legfeljebb ${TAG_AI_MAX} magyar címke, amire később rá lehet keresni (szakterület, szerep, fő eredmény vagy téma, díj, ország). Szabályok: csak olyan címke lehet, ami a címszóra ténylegesen igaz; a "Nobel-díj" címke például azt jelenti, hogy meg is kapta, a jelölés vagy a puszta említés nem elég. Minden címke EGYETLEN szó legyen; kötőjeles csak akkor, ha a magyar helyesírás szerint is úgy írjuk egy szónak (például "Nobel-díj"). Többszavas kifejezés helyett a legjellemzőbb egy szavát add ("elméleti fizika" helyett "fizika"). A szó mindig szótári alakban, egyes számban, rag és képző nélkül álljon ("fizika", nem "fizikai" vagy "fizikában"; "háború", nem "háborús" vagy "háborúk"; "Nobel-díj", nem "Nobel-díjas"), kisbetűvel, kivéve a tulajdonneveket (például országnév). Személynév NE legyen címke (sem a címszóé, sem másé), ahogy maga a címszó, évszám vagy semmitmondó szó (híres, fontos, ember) sem. Ha nincs 5 jó, legyen kevesebb.${tagKnownText(known)}`;
 /** Új szócikkeknél a címkék ugyanabban a kérésben jönnek (csak a végleges szöveget író AI-tól). */
-const aiTagLine = st => (st.target && st.target.tagp && !st.det ? `"cimkek": lista, ${tagRules(st.target.known || new Map())}\n"kategoria": ${catRules()}\n` : '');
+const aiTagLine = st => (st.target && st.target.tagp && !st.det ? `"cimkek": lista, ${tagRules(st.target.known || new Map())} A "kategoria" mezőben megadott szavakat itt ne ismételd meg.\n"kategoria": ${catRules()}\n` : '');
 
 async function openTagFill(p, note = '') {
   const n = await tagPending(p.id);
@@ -6171,7 +6324,7 @@ async function runTagFill(p) {
         const okT = !!s && a0.nt && Array.isArray(s.cimkek);
         const c = s && a0.nc ? await addAiCats(x.id, s.kategoria, s.uj_kategoria) : null;
         if (!okT && !c) continue;                              // amiről nem jött válasz, az hátravan marad
-        last.unshift({ cim: x.cim, tags: okT ? await addAiTags(x.id, s.cimkek, known, x.cim) : [], cats: (c || []).filter(Boolean) });
+        last.unshift({ cim: x.cim, tags: okT ? await addAiTags(x.id, s.cimkek, known, x.cim, c || s.kategoria) : [], cats: (c || []).filter(Boolean) });
         if ((a0.nt && !okT) || (a0.nc && !c)) { got++; continue; }
         done++; got++;
       }
