@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '6.4';
+const VERSION = '6.5';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -37,6 +37,7 @@ const DEFAULTS = {
   tl_date_n: '#ffffff', tl_date_d: '#000000', tl_name_n: '', tl_name_d: '',
   ai_use: 'anthropic,openai,gemini', ai_n: '15', ai_len: 'mid', ai_lenx: '', ai_lenl: 'none', ai_lend: 'mid', ai_test: '', ai_tests: '', ai_web: '1', ai_lock: '0', ai_spend: '',
   tag_fg_n: '#9ecbff', tag_bg_n: '#1d2b3f', tag_fg_d: '#0b3d91', tag_bg_d: '#dbe7fb',
+  hd_fg_n: '#5b8def', hd_fg_d: '#2f6fe0',
   lex_fg_n: '#ffd479', lex_fg_d: '#8a3b00', lex_fs: '19', lex_tx_n: '', lex_tx_d: '', eng_fg_n: '#ffd479', eng_fg_d: '#8a3b00', eng_sort: 'rank',
   cat_fg_n: '#a5e8b8', cat_bg_n: '#173422', cat_fg_d: '#14532d', cat_bg_d: '#d8f3e0', cats: '', cat_sug: '', cat_no: '',
 };
@@ -205,6 +206,7 @@ function applyTheme() {
   // címkék színe: a nappali és az éjszakai módnak külön (háttér lehet üres = nincs háttér)
   r.style.setProperty('--tagfg', normHex(day ? S.tag_fg_d : S.tag_fg_n) || (day ? '#0b3d91' : '#9ecbff'));
   r.style.setProperty('--tagbg', normHex(day ? S.tag_bg_d : S.tag_bg_n) || 'transparent');
+  r.style.setProperty('--hdfg', normHex(day ? S.hd_fg_d : S.hd_fg_n) || v.accent);                          // a dátum és a hét a fejlécben
   r.style.setProperty('--lexfg', normHex(day ? S.lex_fg_d : S.lex_fg_n) || (day ? '#8a3b00' : '#ffd479'));   // lexikon: a címszó színe
   r.style.setProperty('--engfg', normHex(day ? S.eng_fg_d : S.eng_fg_n) || (day ? '#8a3b00' : '#ffd479'));   // angol: a szó színe (a mondatban is)
   const ltx = normHex(day ? S.lex_tx_d : S.lex_tx_n);           // a magyarázat színe; üres = az oldal színe
@@ -567,6 +569,7 @@ const recText = it => (it.recur ? ` · ↻ ${it.recur === 'ndays' ? `${it.recur_
 const pgStyle = p => (p ? [safeColor(p.bd) ? `border-color:${tc(p.bd)};--bcol:${tc(p.bd)}` : '', safeColor(p.fg) ? `color:${tc(p.fg)}` : ''].filter(Boolean).join(';') : '');
 const colCls = c => (c ? ' col' : '');
 const colVar = c => (c ? ` style="--ic:${c}"` : '');
+const HX_BTN = '<button class="hxt" data-hxt title="Finomhangolás számokkal">🎚</button>';
 /** Egyetlen színválasztó (keret és betű ugyanaz) az oldalakhoz: paletta + hexa kód mező. */
 const colorPicker = (cur, used = []) => {
   const u = new Set(used.map(c => String(c).toLowerCase()));
@@ -575,7 +578,7 @@ const colorPicker = (cur, used = []) => {
     <div class="sws grid">${COLOR_ROWS.map(r => r.map(sw).join('')).join('')}</div>
     ${u.size ? '<p class="hint" style="margin:6px 0 0">A ✕-szel jelölt színeket már egy másik oldal használja.</p>' : ''}
     <div class="sws" style="margin-top:6px">${sw('')}<span class="hint" style="align-self:center">alap</span>${sw('#ffffff')}<span class="hint" style="align-self:center">fehér</span></div>
-    <div class="hrow" style="margin-top:8px"><input data-f="hex" placeholder="#3fa7d6" value="${esc(cur || '')}" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace">
+    <div class="hrow" style="margin-top:8px"><input data-f="hex" placeholder="#3fa7d6" value="${esc(cur || '')}" autocapitalize="off" spellcheck="false" style="width:112px;font-family:monospace">${HX_BTN}
       <span class="sw" style="${cur ? `background:${cur}` : ''};pointer-events:none"></span><button data-act="hex">✔ Alkalmaz</button></div>`;
 };
 
@@ -1026,6 +1029,10 @@ setInterval(() => {
 }, 1000);
 
 // ── modálok ───────────────────────────────────────────────────────────────────
+let lastClose = 0;                                // dupla koppintás a bezáró gombon: a második ne az alatta lévő gombot nyomja meg (v6.5)
+document.addEventListener('click', e => {
+  if (e.isTrusted && Date.now() - lastClose < 320 && !e.target.closest('.ov,.pgwrap')) { e.stopPropagation(); e.preventDefault(); }
+}, true);
 function modal(title, bodyHtml, { full = false, footer = '', onClose = null, ok = false } = {}) {
   const ov = document.createElement('div');
   ov.className = 'ov' + (full ? ' full' : '');
@@ -1045,6 +1052,7 @@ function modal(title, bodyHtml, { full = false, footer = '', onClose = null, ok 
     if (i < 0) return;
     modalStack.splice(i, 1);
     ov.remove();
+    lastClose = Date.now();
     if (onClose) await onClose();
   };
   ov.querySelector('[data-x]').onclick = () => m.close();
@@ -2186,6 +2194,7 @@ function bindPager() {
     d.units.forEach(u => { u.style.transform = ''; u.style.transition = ''; });
     d.unit.classList.remove('drag');
     suppressClick = { t: Date.now(), el: d.unit };
+    if (apply && d.to === d.from && Math.abs(d.y - d.y0) < 12) { sortHint(pageById(Number(d.sec.dataset.pid))); return; }   // hosszan nyomta, de nem húzta: a menüt várta
     if (apply && d.to !== d.from) {
       if (d.list.dataset.list === 'files' || d.list.dataset.list === 'dirs') await persistFolderOrder(d.sec, d.list, d.from, d.to);
       else if (d.list.dataset.list === 'shop') {         // 🛒 „Most venni”: a sorrendet a bejelölési idő sorrendje adja
@@ -2391,6 +2400,7 @@ function bindPager() {
         case 'lxpsrc': { const it = await getItem(id); if (it && it.links[0]) await openUrl(it); break; }
         case 'lxdet': { const it = await getItem(id); if (it) await openDet(it.page_id, it.parent_id, id); break; }
         case 'engmore': await engMore(id); break;
+        case 'engpr': await engPronOne(id); break;
         case 'engsort': await setS({ eng_sort: S.eng_sort === 'abc' ? 'rank' : 'abc' }); await rerender(); break;
         case 'engnext': await openEng(pageById(pid)); break;
         case 'addrow': case 'addnote': case 'addlink': case 'addimg': {
@@ -2466,6 +2476,13 @@ function snippet(d, k, qlen) {
   return `${a > 0 ? '…' : ''}${s(d.chars.slice(a, ci))}<mark>${s(d.chars.slice(ci, cj))}</mark>${s(d.chars.slice(cj, b))}${b < d.chars.length ? '…' : ''}`;
 }
 
+/** Bekapcsolt rendezésnél a hosszú nyomás a húzásé: ha valaki a menüt keresi, kiderüljön, miért nem jön. */
+function sortHint(p) {
+  if (!p) return;
+  const m = modal('↕ Rendezés bekapcsolva', '<p style="margin-top:0">Ilyenkor a hosszú nyomás a <b>húzást</b> indítja, ezért nem jön elő a menü, és a képek is listában látszanak.</p><p>A menühöz kapcsold ki a rendezést.</p>', { footer: '<button data-act="no">Marad, húzni akarok</button><button class="pri" data-act="off">Kikapcsolom</button>' });
+  mq(m, '[data-act=no]').onclick = () => m.close();
+  mq(m, '[data-act=off]').onclick = async () => { await m.close(); sortMode.delete(p.id); await rerenderPageById(p.id); };
+}
 const srScope = new Set();                      // hol keressen: 'p:oldal', 'b:lexikon-blokk'; üres = mindenhol (az app bezárásáig)
 async function openSearch() {
   // PIN nélkül csak abban keres, ami látszik: zárt oldal és zárt tartalom kimarad (a zárt bejegyzés címe látszik, abban keres)
@@ -3617,6 +3634,8 @@ function tlSinceMap(items) {
 }
 /** Részletes nézet: a dátum (és az eltelt idő) a kereten belül, a név fölött. Képnél (nincs szöveges része) a kép fölött. */
 function tlFramed(it, html, kids) {
+  let star = '';                                   // a csillag a dátum sorában, így alatta a név teljes szélességű
+  if (it.kind !== 'img' && html.includes('<div class="body"')) html = html.replace(/<button class="favb[^>]*>[\s\S]*?<\/button>/, x => { star = x; return ''; });
   const du = tlEnd(it) ? tlDur(it, tlEnd(it)) : '';
   const open = expanded.has(it.id);
   // a dátum sorában: eltelt idő, forrásjel, és ▸ ha van mit kinyitni (ha nem fér ki, egy sorral lejjebb)
@@ -3626,11 +3645,11 @@ function tlFramed(it, html, kids) {
   if (yr) {
     const k = html.indexOf('<div class="body"');
     const e = html.indexOf('>', k) + 1;
-    const head = `<div class="tldh yr"><div class="tldate">${esc(fmtYear(it.tly))}</div><div class="tlmeta">${srcMark(it)}${kids || open ? `<span class="tlex">${open ? '▾' : '▸'}</span>` : ''}</div></div>` +
+    const head = `<div class="tldh yr"><div class="tldate">${esc(fmtYear(it.tly))}</div><div class="tlmeta">${srcMark(it)}${kids || open ? `<span class="tlex">${open ? '▾' : '▸'}</span>` : star ? '<span class="tlex"></span>' : ''}${star}</div></div>` +
       (open ? `<div class="tldh">${dt}${du ? `<div class="tlmeta"><span class="tldur">⏳ ${esc(du)}</span></div>` : ''}</div>` : '');
     return `<div class="list">${html.slice(0, e)}${head}${html.slice(e)}</div>`;
   }
-  const meta = `${du ? `<span class="tldur">⏳ ${esc(du)}</span>` : ''}${srcMark(it)}${isEntry(it) && (kids || open) ? `<span class="tlex">${open ? '▾' : '▸'}</span>` : ''}`;
+  const meta = `${du ? `<span class="tldur">⏳ ${esc(du)}</span>` : ''}${srcMark(it)}${isEntry(it) && (kids || open) ? `<span class="tlex">${open ? '▾' : '▸'}</span>` : star ? '<span class="tlex"></span>' : ''}${star}`;
   const d = `<div class="tldh">${dt}${meta.trim() ? `<div class="tlmeta">${meta}</div>` : ''}</div>`;
   const k = html.indexOf('<div class="body"');
   if (it.kind === 'img' || k < 0) return `${d}<div class="list">${html}</div>`;
@@ -6665,7 +6684,8 @@ const catBtnText = () => { const n = catSug().length; return `🗂 Kategóriák$
 const FAV_KEY = '*';                                             // a szűrő kulcsa a kiválasztott címkék között (a tagFold nem adhat ilyet)
 const favFile = () => `${P.img.replace(/\/[^/]+$/, '')}/Kedvencek.txt`;
 const canFav = (it, p) => isEntry(it) && !it.hidden && !(isTlPage(p) && it.parent_id);
-const favText = on => (on ? '★' : '☆');
+/** Rajzolt csillag: a betűkészlet ☆ jele a telefonon lejjebb ülne a sor közepénél. */
+const favText = on => `<svg viewBox="0 0 24 24"><path d="M12 2.8l2.83 5.95 6.52.83-4.8 4.5 1.23 6.46L12 17.36l-5.78 3.18 1.23-6.46-4.8-4.5 6.52-.83z" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
 function favBtn(it, p) {
   if (!canFav(it, p)) return '';
   const always = isLexPage(p) ? !!it.parent_id : isTagPage(p);
@@ -6676,7 +6696,7 @@ async function setFav(id, on) {
   document.querySelectorAll(`#pager [data-id="${id}"] .favb`).forEach(b => {
     if (Number(b.closest('[data-id]').dataset.id) !== id) return;
     b.classList.toggle('on', on);
-    b.textContent = favText(on);
+    b.innerHTML = favText(on);
   });
   favSaveSoon();
 }
@@ -6741,7 +6761,7 @@ async function openFavs() {
     const n = l.reduce((a, x) => a + x.n, 0);
     mq(m, '[data-fl]').innerHTML = n ? l.map(x => `<div class="fvp"><h3>${esc(pageLabel(x.p))} <small>${x.n}</small></h3>${x.groups.map(g => `${g.name ? `<div class="fvg">${esc(g.name)} <small>${g.items.length}</small></div>` : ''}${g.items.map(it => {
       const [a, b] = favTitle(it, x.p);
-      return `<div class="fvr" data-id="${it.id}"><div class="fvb" data-go="${it.id}">${isTlPage(x.p) && it.tly != null ? `<small>${esc(fmtTlR(it, true, false))}</small> ` : ''}<b${b ? ' class="lxh"' : ''}>${esc(a)}</b>${b ? `<div class="fvm">${esc(b)}</div>` : ''}</div><button class="favb on" data-star="${it.id}">★</button></div>`;
+      return `<div class="fvr" data-id="${it.id}"><div class="fvb" data-go="${it.id}">${isTlPage(x.p) && it.tly != null ? `<small>${esc(fmtTlR(it, true, false))}</small> ` : ''}<b${b ? ' class="lxh"' : ''}>${esc(a)}</b>${b ? `<div class="fvm">${esc(b)}</div>` : ''}</div><button class="favb on" data-star="${it.id}">${favText(1)}</button></div>`;
     }).join('')}`).join('')}</div>`).join('')
       : '<p class="hint">Még nincs kedvenced. A szócikkek és az idővonal elemeinek végén a ☆ jelre koppintva jelölheted meg őket. Máshol: hosszú nyomás az elemen → ⭐ Kedvenc.</p>';
   };
@@ -6752,7 +6772,7 @@ async function openFavs() {
       const id = Number(s.dataset.star), on = off.has(id);
       if (on) off.delete(id); else off.add(id);
       await setFav(id, on);
-      s.classList.toggle('on', on); s.textContent = favText(on);
+      s.classList.toggle('on', on); s.innerHTML = favText(on);
       return;
     }
     if (g) {
@@ -6944,9 +6964,22 @@ function engNext(done, n) {
 }
 /** A szócikk szövege: „szó – [kiejtés] jelentés”, alatta páronként az angol példamondat és a fordítása, külön sorban. */
 const engOne = s => String(s || '').replace(/\s+/g, ' ').trim();
+/** A mondat kiejtése szögletes zárójelben (v6.5); üres, ha nem jött. */
+const engPr = v => { const k = engOne(v).replace(/^[[/]+|[\]/]+$/g, '').replace(/[[\]]/g, '').trim(); return k ? `[${k}]` : ''; };
+/** A címsor utáni sorok hármasokban: angol mondat, [kiejtés], magyar fordítás. A régebbi szavaknál a kiejtés még hiányzik. */
+function engEx(lines) {
+  const out = [];
+  for (let i = 0; i < lines.length;) {
+    const x = { en: lines[i++], pr: '', hu: '' };
+    if (i < lines.length && /^\[.*\]$/.test(lines[i])) x.pr = lines[i++];
+    if (i < lines.length) x.hu = lines[i++];
+    out.push(x);
+  }
+  return out;
+}
 const engText = (w, x) => {
   const k = engOne(x.kiejtes).replace(/^[[/]+|[\]/]+$/g, ''), us = engOne(x.usa);
-  return [`${w} – ${k ? `[${k}] ` : ''}${engOne(x.jelentes)}${us && voiceKey(us) !== voiceKey(w) ? ` (USA: ${us})` : ''}`, engOne(x.pelda), engOne(x.pelda_hu)].filter(Boolean).join('\n');
+  return [`${w} – ${k ? `[${k}] ` : ''}${engOne(x.jelentes)}${us && voiceKey(us) !== voiceKey(w) ? ` (USA: ${us})` : ''}`, engOne(x.pelda), engOne(x.pelda) ? engPr(x.pelda_k) : '', engOne(x.pelda_hu)].filter(Boolean).join('\n');
 };
 async function engSave(p, got) {
   const par = await engEnsure(p), done = await engDone(p), ids = [];
@@ -6987,8 +7020,9 @@ function engMark(sent, w, mean) {
 function engBody(m, w = '', btn = false) {
   const [a, ...r] = String(m || '').split('\n'), k = /^\[[^\]]*\]/.exec(a);
   let h = `<div>${k ? `<span class="enk">${esc(k[0])}</span>${esc(a.slice(k[0].length))}` : esc(a)}</div>`;
-  for (let i = 0; i < r.length; i += 2) h += `<div class="enx">${engMark(r[i], w, a)}</div>${r[i + 1] ? `<div class="enh">${esc(r[i + 1])}</div>` : ''}`;
-  return h + (btn ? '<div class="hrow enr"><button class="enm" data-act="engmore">➕ Új példamondatok</button><button class="enm2" data-act="ask">💬 Kérdezek</button></div>' : '');
+  const ex = engEx(r);
+  ex.forEach((x, i) => { h += `<div class="enp${i ? '' : ' f'}"><div class="enx">${engMark(x.en, w, a)}</div>${x.pr ? `<div class="enq">${esc(x.pr)}</div>` : ''}${x.hu ? `<div class="enh">${esc(x.hu)}</div>` : ''}</div>`; });
+  return h + (btn ? '<div class="hrow enr"><button class="enm" data-act="engmore">➕ Új példamondatok</button><button class="enm2" data-act="ask">💬 Kérdezek</button>' + (ex.some(x => !x.pr) ? '<button class="enm2" data-act="engpr">🗣 Kiejtés</button>' : '') + '</div>' : '');
 }
 const engFull = t => { const s = String(t || ''), k = lexCut(s); return k < 0 ? '' : engBody(s.slice(k + 3).trim(), s.slice(0, k).trim(), true); };
 /** ➕ Két új példamondat egy szóhoz; a meglévők megmaradnak, az újak alájuk kerülnek. */
@@ -7003,13 +7037,13 @@ async function engMore(id) {
   engBusy.add(id);
   show(b => { b.disabled = true; b.textContent = '⏳ Írja a mondatokat…'; });
   try {
-    const r = await aiCall(prov, model, ENG_SYS, `Írj 2 ÚJ angol példamondatot a(z) "${w}" szóhoz egy magyar kezdőnek.\n\nA szócikk eddig:\n${it.title}\n\nSzabályok: rövid (legfeljebb 10 szavas), hétköznapi, természetes mondatok; a szó mindkettőben szerepeljen, de más helyzetben vagy más jelentésében, mint az eddigiekben; a mondat többi szava egyszerű legyen; a meglévő mondatokat ne ismételd.\n\nFormátum: {"items":[{"cim":"${w}","pelda":"angol mondat","pelda_hu":"magyar fordítás"}]}`, { maxTokens: 4000, effort: 'low' });
+    const r = await aiCall(prov, model, ENG_SYS, `Írj 2 ÚJ angol példamondatot a(z) "${w}" szóhoz egy magyar kezdőnek.\n\nA szócikk eddig:\n${it.title}\n\nSzabályok: rövid (legfeljebb 10 szavas), hétköznapi, természetes mondatok; a szó mindkettőben szerepeljen, de más helyzetben vagy más jelentésében, mint az eddigiekben; a mondat többi szava egyszerű legyen; a meglévő mondatokat ne ismételd.\n\n${ENG_PRON}\n\nFormátum: {"items":[{"cim":"${w}","pelda":"angol mondat","pelda_k":"a mondat kiejtése","pelda_hu":"magyar fordítás"}]}`, { maxTokens: 4000, effort: 'low' });
     await aiAddSpend(aiCost(model, r));
     const have = new Set(it.title.split('\n').map(voiceKey));
     const nw = aiItems(r.text).filter(x => engOne(x.pelda) && engOne(x.pelda_hu) && !have.has(voiceKey(x.pelda))).slice(0, 2);
     if (!nw.length) throw new Error('nem jött új mondat');
     const cur = await getItem(id);
-    cur.title = [cur.title.trimEnd(), ...nw.flatMap(x => [engOne(x.pelda), engOne(x.pelda_hu)])].join('\n');
+    cur.title = [cur.title.trimEnd(), ...nw.flatMap(x => [engOne(x.pelda), engPr(x.pelda_k), engOne(x.pelda_hu)].filter(Boolean))].join('\n');
     await saveItem(cur);
     document.querySelectorAll(`#pager .row[data-id="${id}"] .lxm`).forEach(e => { e.innerHTML = engFull(cur.title); });
   } catch (er) {
@@ -7019,6 +7053,7 @@ async function engMore(id) {
   engBusy.delete(id);
 }
 const ENG_SYS = 'Tapasztalt angoltanár vagy, magyar anyanyelvű felnőtt kezdőknek írsz szótárkártyákat. Pontos, természetes, mai angolt és magyart használsz. KIZÁRÓLAG érvényes JSON-nal válaszolsz, magyarázó szöveg nélkül.';
+const ENG_PRON = `a teljes példamondat brit kiejtése magyar betűkkel, ahogy egy magyar kiolvassa, természetes, folyamatos beszédben, szavanként szóközzel elválasztva (The door is open. → dhö dór iz óupön; She plays the piano. → si plejz dhö pi'enóu). A gyenge alakokat is így írd (a → ö, to → tö, of → öv, and → end, the magánhangzó előtt → dhi). A zöngétlen th jele "th", a zöngésé "dh". Többszótagú szónál, ha a hangsúly nem az első szótagon van, a hangsúlyos szótag elé tegyél egy ' jelet. Szögletes zárójel és írásjelek nélkül;`;
 const engPrompt = words => `Készíts szótárkártyát az alábbi ${words.length} angol szóhoz. Mindegyikhez pontosan egyet, ebben a sorrendben, a szót betűre pontosan megismételve.
 
 Szavak:
@@ -7029,23 +7064,134 @@ Mezők:
 "kiejtes": a brit kiejtés magyar betűkkel, ahogy egy magyar kiolvassa (house → hausz, water → vóta, have → hev). A zöngétlen th jele "th", a zöngésé "dh" (think → think, this → dhisz). Ha a hangsúly NEM az első szótagon van, a hangsúlyos szótag elé tegyél egy ' jelet (about → ö'baut). Szögletes zárójel nélkül;
 "jelentes": a leggyakoribb 1–4 magyar jelentés, a leggyakoribb elöl, pontosvesszővel elválasztva. Ha a szó igeként és főnévként is gyakori, mindkettő szerepeljen (fire → tűz; elbocsát). Rendhagyó igénél zárójelben a múlt idő és a befejezett alak is (go → megy (went, gone)). Névelőnél, elöljárónál, segédigénél néhány szóban azt írd le, mire való;
 "pelda": egy rövid (legfeljebb 8–9 szavas), hétköznapi angol mondat, amelyben a szó a leggyakoribb jelentésében szerepel. A mondat többi szava is egyszerű legyen;
+"pelda_k": ${ENG_PRON}
 "pelda_hu": a mondat természetes magyar fordítása;
 "usa": az amerikai írásmód, ha eltér a megadottól, különben üres.
 
-Formátum: {"items":[{"cim":"","kiejtes":"","jelentes":"","pelda":"","pelda_hu":"","usa":""}]}`;
+Formátum: {"items":[{"cim":"","kiejtes":"","jelentes":"","pelda":"","pelda_k":"","pelda_hu":"","usa":""}]}`;
+// ── 🗣 kiejtés pótlása a meglévő példamondatokhoz (v6.5) ──
+/** A kiejtés nélküli mondatok: [{id, i, en}] a szavak sorrendjében (csak az AI-val írt szavaknál). */
+async function engNoPron(p) {
+  await engPrep(p, await pageItems(p.id));
+  if (!p._engb) return [];
+  const out = [];
+  for (const it of engNumber((await rowsOf(p._engb)).filter(x => isEntry(x) && !x.hidden)).sort((a, b) => (a._no || 1e9) - (b._no || 1e9))) {
+    if (!String(it.src || '').includes('w')) continue;
+    engEx(it.title.split('\n').slice(1)).forEach((x, i) => { if (!x.pr && x.en) out.push({ id: it.id, i, en: x.en }); });
+  }
+  return out;
+}
+/** Egy adag mondat kiejtése; rögtön be is kerül a szavakhoz. Vissza: {n, cost} */
+async function engPronFetch(model, part, signal) {
+  const r = await aiCall(aiProvOf(model), model, ENG_SYS, `Írd le az alábbi ${part.length} angol mondat kiejtését egy magyar kezdőnek. A mondatokon ne változtass.\n\nMondatok:\n${part.map((x, k) => `${k + 1}. ${x.en}`).join('\n')}\n\n"cim": a mondat sorszáma;\n"k": ${ENG_PRON}\n\nFormátum: {"items":[{"cim":"1","k":""}]}`, { maxTokens: 16000, effort: 'low', signal });
+  const cost = aiCost(model, r) || 0, by = new Map();
+  await aiAddSpend(cost);
+  for (const x of aiItems(r.text)) { const s = part[parseInt(x.cim, 10) - 1], k = engPr(x.k); if (s && k) { if (!by.has(s.id)) by.set(s.id, []); by.get(s.id).push({ ...s, k }); } }
+  let n = 0;
+  for (const [id, l] of by) {
+    const it = await getItem(id);
+    if (!it || it.hidden) continue;
+    const [head, ...rest] = it.title.split('\n'), ex = engEx(rest);
+    for (const x of l) if (ex[x.i] && ex[x.i].en === x.en && !ex[x.i].pr) { ex[x.i].pr = x.k; n++; }
+    it.title = [head, ...ex.flatMap(x => [x.en, x.pr, x.hu].filter(Boolean))].join('\n');
+    await saveItem(it);
+  }
+  return { n, cost };
+}
+async function engAiOk() {
+  if (S.ai_lock === '1' && !SEC.isUnlocked()) { toast('🔒 Az AI zárolva van – add meg a PIN-t'); if (!(await unlockFlow())) return false; }
+  const prov = aiProvOf(aiModelOf('eng'));
+  if (!aiKeys()[prov]) { toast(`Hiányzó API-kulcs: ${AI_PROV[prov].label} (⚙️ → 🤖 AI)`, 4500); return false; }
+  return true;
+}
+/** 🗣 Egyetlen szó mondataihoz. */
+async function engPronOne(id) {
+  if (engBusy.has(id) || !(await engAiOk())) return;
+  const it = await getItem(id);
+  if (!it || it.hidden) return;
+  const l = engEx(it.title.split('\n').slice(1)).map((x, i) => ({ id, i, en: x.en, pr: x.pr })).filter(x => !x.pr && x.en);
+  if (!l.length) return;
+  const show = f => document.querySelectorAll(`#pager .row[data-id="${id}"] [data-act=engpr]`).forEach(f);
+  engBusy.add(id);
+  show(b => { b.disabled = true; b.textContent = '⏳ Írja…'; });
+  try {
+    if (!(await engPronFetch(aiModelOf('eng'), l)).n) throw new Error('nem jött használható kiejtés');
+    const cur = await getItem(id);
+    document.querySelectorAll(`#pager .row[data-id="${id}"] .lxm`).forEach(e => { e.innerHTML = engFull(cur.title); });
+  } catch (er) { toast('❌ ' + errText(er), 5000); show(b => { b.disabled = false; b.textContent = '🗣 Kiejtés'; }); }
+  engBusy.delete(id);
+}
+/** 🗣 Pótlás sok szóhoz: hány mondat, melyik modell, mennyi lesz. */
+async function openEngPron(p) {
+  const all = await engNoPron(p);
+  if (!all.length) { toast('Már minden példamondatnak megvan a kiejtése'); return; }
+  let n = all.length > 100 ? 100 : 0;                       // 0 = mind
+  const m = modal('🗣 Kiejtés pótlása', `<p style="margin-top:0"><b>${all.length}</b> példamondatnál hiányzik a kiejtés. A mondatokhoz és a fordításhoz nem nyúl, csak a kiejtést írja közéjük, a fontossági sorrend elejétől.</p>
+    <div class="fld"><label>Hány mondathoz kéred most?</label><div class="hrow" data-ns></div></div>
+    <div class="fld"><label>Melyik modell írja <small>(ár: $ / 1 millió token, be / ki)</small></label><div>${aiModelSelect('eng')}</div></div><p class="hint" data-est></p>`, { full: true, footer: '<button class="pri" data-act="go"></button>' });
+  const cnt = () => (n ? Math.min(n, all.length) : all.length);
+  const draw = () => {
+    mq(m, '[data-ns]').innerHTML = [100, 300, 0].filter(k => !k || k < all.length).map(k => `<button data-n="${k}"${k === n ? ' class="pri"' : ''}>${k || `Mind (${all.length})`}</button>`).join('');
+    const pr = aiPrice(aiModelOf('eng')), c = cnt();
+    mq(m, '[data-est]').innerHTML = `Becsült ár: <b>${pr ? `kb. ${usd(c * (30 * pr[0] + 45 * pr[1]) / 1e6)}` : '?'}</b>. Ha megszakad, ami kész, az megmarad, és onnan folytatható.`;
+    mq(m, '[data-act=go]').textContent = `🤖 Indítás (${c} mondat)`;
+  };
+  draw();
+  m.el.addEventListener('change', async e => { const x = e.target.closest('[data-aims]'); if (x) { await aiModelChange(x); draw(); } });
+  m.el.addEventListener('click', async e => {
+    const b = e.target.closest('[data-n],[data-act]');
+    if (!b) return;
+    if (b.dataset.n != null) { n = Number(b.dataset.n); draw(); return; }
+    if (b.dataset.act === 'go' && (await engAiOk())) { const l = all.slice(0, cnt()); await m.close(); await runEngPron(p, l); }
+  });
+}
+async function runEngPron(p, todo) {
+  const model = aiModelOf('eng'), ac = new AbortController(), t0 = Date.now(), size = 40;
+  let cost = 0, err = '', ok = 0;
+  const m = modal('🗣 Kiejtés írása', '<div data-tf></div>', { full: true, footer: '<button data-act="stop">■ Megszakítás</button>' });
+  const draw = () => {
+    const sec = Math.round((Date.now() - t0) / 1000);
+    mq(m, '[data-tf]').innerHTML = `${err ? `<div class="aierr">✖ ${esc(err)}<br><small>Ami már kész, az bekerült; a folytatás csak a hiányzókat kéri.</small></div>` : ''}<p><b>${ok} / ${todo.length}</b> mondat · ${esc(aiMName(model))}</p>
+      <p class="aitime">⏱ ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} · költség eddig: ${usd(cost)}</p><p class="hint">Maradj az appban, amíg dolgozik.</p>`;
+  };
+  draw();
+  const tick = setInterval(() => { if (!err) draw(); }, 1000);
+  try { await N.keepAwake({ on: true }); } catch { /* */ }
+  mq(m, '[data-act=stop]').onclick = () => ac.abort();
+  try {
+    try { await doBackup(false); } catch (e) { console.warn('mentés', e); }
+    for (let i = 0; i < todo.length; i += size) {
+      const r = await engPronFetch(model, todo.slice(i, i + size), ac.signal);
+      ok += r.n; cost += r.cost;
+      if (!r.n) throw new Error('A válaszban nem volt használható kiejtés');
+      draw();
+      if (ac.signal.aborted) throw new Error('Megszakítva');
+    }
+  } catch (er) { err = er.name === 'AbortError' ? 'Megszakítva' : errText(er); }
+  clearInterval(tick);
+  try { await N.keepAwake({ on: false }); } catch { /* */ }
+  draw();
+  aiBillAfterErr(m, mq(m, '[data-tf]'), [err]);
+  mq(m, '.mt').textContent = `🗣 ${ok} mondat kiejtése kész${err ? '' : ' ✔'}`;
+  mq(m, '.mf').innerHTML = `${ok < todo.length ? '<button data-act="r">↻ Folytatás</button>' : ''}<button class="pri" data-act="c">Kész</button>`;
+  mq(m, '[data-act=c]').onclick = () => m.close();
+  if (ok < todo.length) mq(m, '[data-act=r]').onclick = async () => { await m.close(); const k = new Set(todo.map(x => `${x.id}|${x.i}`)); await runEngPron(p, (await engNoPron(p)).filter(x => k.has(`${x.id}|${x.i}`))); };
+  await rerenderPageById(p.id);
+}
 /** Becsült ár n szóra az utóbbi letöltések átlagából (szavanként), különben durva becslés. */
 function engEst(n, model) {
   const [m, v] = String(S.eng_avg || '').split('|');
   const pr = aiPrice(model);
-  return m === model && Number(v) > 0 ? Number(v) * n : pr ? n * (60 * pr[0] + 150 * pr[1]) / 1e6 : null;
+  return m === model && Number(v) > 0 ? Number(v) * n : pr ? n * (90 * pr[0] + 190 * pr[1]) / 1e6 : null;
 }
 async function openEng(p) {
   if (!p) return;
   if (p.plk && !SEC.isUnlocked() && !(await unlockFlow())) return;
   if (S.ai_lock === '1' && !SEC.isUnlocked()) { toast('🔒 Az AI zárolva van – add meg a PIN-t'); if (!(await unlockFlow())) return; }
   const done = await engDone(p), left = ENG_WORDS.filter(w => !done.has(voiceKey(w))).length;
+  const noPr = (await engNoPron(p)).length;
   let n = [20, 40, 100].includes(num(S.eng_n, 20)) ? num(S.eng_n, 20) : 20;
-  const m = modal('🇬🇧 Új angol szavak', `<p style="margin-top:0"><b>${ENG_WORDS.length - left} / ${ENG_WORDS.length}</b> szó van meg a listából${done.size > ENG_WORDS.length - left ? `, és ${done.size - ENG_WORDS.length + left} saját szó` : ''}</p><div data-en></div>
+  const m = modal('🇬🇧 Új angol szavak', `<p style="margin-top:0"><b>${ENG_WORDS.length - left} / ${ENG_WORDS.length}</b> szó van meg a listából${done.size > ENG_WORDS.length - left ? `, és ${done.size - ENG_WORDS.length + left} saját szó` : ''}</p>${noPr ? `<div class="hrow"><button data-act="pron">🗣 Kiejtés pótlása (${noPr} példamondatnál hiányzik)</button></div>` : ''}<div data-en></div>
     <div class="fld"><label>Vagy saját szavak <small>(vesszővel vagy új sorban; ezek 2651-től kapnak sorszámot)</small></label><textarea data-f="own" rows="2" placeholder="pl. truck driver, motorway" autocapitalize="off" spellcheck="false"></textarea></div>
     <div class="fld"><label>Melyik modell írja <small>(ár: $ / 1 millió token, be / ki)</small></label><div data-ms>${aiModelSelect('eng')}</div></div>
     <p class="hint" data-est></p>`, { full: true, footer: '<button class="pri" data-act="go"></button>' });
@@ -7073,6 +7219,7 @@ async function openEng(p) {
     if (!b) return;
     if (b.dataset.n) { n = Number(b.dataset.n); await setS({ eng_n: String(n) }); draw(); return; }
     if (b.dataset.sk) { await setS({ eng_skip: [...engSkip(), voiceKey(b.dataset.sk)].join('|') }); draw(); return; }
+    if (b.dataset.act === 'pron') { await m.close(); await openEngPron(p); return; }
     if (b.dataset.act === 'unskip') { await setS({ eng_skip: '' }); draw(); return; }
     if (b.dataset.act === 'go') {
       const prov = aiProvOf(aiModelOf('eng'));
@@ -7201,9 +7348,73 @@ async function openAsk(id) {
     if (b) await send(b.dataset.qq || mq(m, '[data-f=q]').value);
   });
 }
+// ── 🎚 szín finomhangolása számokkal (v6.5) – nincs csúszka és színkerék ──────────────────────────────────────
+// Árnyalat / telítettség / világosság és piros / zöld / kék egymásból számolódik; a világosság állítása a színt nem változtatja.
+const HX_ROWS = [['l', 'Világosság', 100], ['s', 'Telítettség', 100], ['h', 'Árnyalat', 360], ['r', 'Piros', 255], ['g', 'Zöld', 255], ['b', 'Kék', 255]];
+const rgbHex = (r, g, b) => '#' + [r, g, b].map(x => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, '0')).join('');
+/** Visszatérés: az új hexa kód, vagy null (mégse). */
+function askColor(title, start) {
+  return new Promise(resolve => {
+    const orig = normHex(start) || '#5b8def';
+    let hex = orig, H, res = null, tm = null;
+    const fromHex = v => { hex = v; const x = hexToHsl(v), o = H || { h: 0, s: 0 }; H = { h: x.s ? x.h : o.h, s: x.l > 0 && x.l < 1 ? x.s * 100 : o.s, l: x.l * 100 }; };   // szürkénél, feketénél az árnyalat nem vész el
+    fromHex(orig);
+    const val = k => (k === 'r' ? parseInt(hex.slice(1, 3), 16) : k === 'g' ? parseInt(hex.slice(3, 5), 16) : k === 'b' ? parseInt(hex.slice(5, 7), 16) : Math.round(H[k]) % (k === 'h' ? 360 : 1000));
+    const m = modal(`🎚 ${title}`, `<div class="hxs"><div><small>Eredeti</small><span data-o></span></div><div><small>Új</small><span data-n></span></div></div>
+      ${HX_ROWS.map(([k, l, mx], i) => `${i === 3 ? '<div class="hxl"></div>' : ''}<div class="hxr"><label>${l}<small> 0–${mx}</small></label><button data-hd="-1" data-k="${k}">−</button><input type="number" inputmode="numeric" min="0" max="${mx}" data-hv="${k}"><button data-hd="1" data-k="${k}">＋</button></div>`).join('')}
+      <div class="hxl"></div><div class="hxr"><label>Hexa kód</label><input data-hh autocapitalize="off" spellcheck="false" maxlength="7"></div>
+      <p class="hint">A − és ＋ gombot nyomva tartva gyorsan lép. A világosság állításakor maga a szín nem változik.</p>`,
+    { full: true, footer: '<button data-act="orig">↩ Eredeti</button><button class="pri" data-act="ok">✔ Alkalmaz</button>', onClose: () => { clearInterval(tm); clearTimeout(tm); resolve(res); } });
+    const draw = skip => {
+      mq(m, '[data-o]').style.background = orig; mq(m, '[data-n]').style.background = hex;
+      for (const [k] of HX_ROWS) { const i = mq(m, `[data-hv=${k}]`); if (i !== skip) i.value = val(k); }
+      const x = mq(m, '[data-hh]');
+      if (x !== skip) x.value = hex;
+    };
+    const put = (k, v, mx) => {
+      v = k === 'h' ? ((v % 360) + 360) % 360 : Math.max(0, Math.min(mx, v));
+      if ('hsl'.includes(k)) { H[k] = v; hex = hslToHex(H.h, H.s, H.l); } else { const c = { r: val('r'), g: val('g'), b: val('b') }; c[k] = v; fromHex(rgbHex(c.r, c.g, c.b)); }
+    };
+    const max = k => HX_ROWS.find(r => r[0] === k)[2];
+    const step = b => { const k = b.dataset.k; put(k, ('hsl'.includes(k) ? H[k] : val(k)) + Number(b.dataset.hd), max(k)); draw(); };
+    draw();
+    m.el.addEventListener('pointerdown', e => {
+      const b = e.target.closest('[data-hd]');
+      if (!b) return;
+      clearInterval(tm); clearTimeout(tm);
+      step(b);
+      tm = setTimeout(() => { tm = setInterval(() => step(b), 70); }, 450);
+    });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) m.el.addEventListener(ev, () => { clearInterval(tm); clearTimeout(tm); });
+    m.el.addEventListener('contextmenu', e => { if (e.target.closest('[data-hd]')) e.preventDefault(); });
+    m.el.addEventListener('input', e => {
+      const i = e.target;
+      if (i.dataset.hv) { if (i.value.trim() !== '' && Number.isFinite(Number(i.value))) { put(i.dataset.hv, Number(i.value), max(i.dataset.hv)); draw(i); } } else if ('hh' in i.dataset) { const v = normHex(i.value); if (v && i.value.replace('#', '').length === 6) { fromHex(v); draw(i); } }
+    });
+    m.el.addEventListener('change', () => draw());
+    m.el.addEventListener('click', e => {
+      const b = e.target.closest('[data-act]');
+      if (!b) return;
+      if (b.dataset.act === 'orig') { H = null; fromHex(orig); draw(); } else { res = hex; m.close(); }
+    });
+  });
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-hxt]');
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const row = b.closest('.hrow'), inp = row.querySelector('input'), sw = row.querySelector('.sw');
+  const f = b.closest('.fld'), lb = f && f.querySelector('label');
+  const css = ((sw ? getComputedStyle(sw).backgroundColor : '').match(/\d+/g) || []).map(Number);
+  const v = await askColor(esc(lb ? lb.textContent.replace(/ \(hexa kód\)/, '') : 'Szín finomhangolása'), normHex(inp.value) || (css.length === 3 ? rgbHex(...css) : '') || normHex(inp.placeholder) || '#9aa1ae');
+  if (!v) return;
+  inp.value = v;
+  const ok = row.querySelector('[data-savehex],[data-act=hex]');
+  if (ok) ok.click();                            // rögtön érvénybe lép, nem kell még egyszer Alkalmazni
+}, true);
 
 // ── beállítások ───────────────────────────────────────────────────────────────
-const hexFld = (k, l, ph) => `<div class="fld"><label>${l}</label><div class="hrow"><input data-f="${k}" value="${esc(S[k])}" placeholder="${ph}" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S[k]) || 'transparent')};pointer-events:none"></span><button data-savehex="${k}">✔ Alkalmaz</button></div></div>`;
+const hexFld = (k, l, ph) => `<div class="fld"><label>${l}</label><div class="hrow"><input data-f="${k}" value="${esc(S[k])}" placeholder="${ph}" autocapitalize="off" spellcheck="false" style="width:112px;font-family:monospace">${HX_BTN}<span class="sw" style="background:${esc(normHex(S[k]) || 'transparent')};pointer-events:none"></span><button data-savehex="${k}">✔ Alkalmaz</button></div></div>`;
 const SET_TABS = [['gen', '⏰ Általános'], ['look', '🖥 Megjelenés'], ['pages', '📑 Oldalak'], ['tl', '⏳ Idővonal'], ['dir', '📁 Mappák'], ['ai', '🤖 AI'], ['safe', '🔒 Zár, mentés']];
 let settingsTab = 'gen';
 async function openSettings() {
@@ -7224,10 +7435,14 @@ async function openSettings() {
       <div class="fld"><label>Keretek vastagsága</label><div class="hrow">${[['thin', 'Vékony'], ['mid', 'Közepes'], ['thick', 'Vastag']].map(([k, l]) =>
     `<button data-bw="${k}"${(S.border_w || 'mid') === k ? ' class="pri"' : ''}>${l}</button>`).join('')}</div>
         <p class="hint">Minden keretre vonatkozik (bejegyzések, gombok, mezők); a fejléc alatti színes vonal nem változik.</p></div>
-      <div class="fld"><label>☀️ Nappali háttér (hexa kód)</label><div class="hrow"><input data-f="bg_day" value="${esc(S.bg_day)}" placeholder="#f5f3ee" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.bg_day) || '#f5f3ee')};pointer-events:none"></span><button data-savehex="bg_day">✔ Alkalmaz</button></div></div>
-      <div class="fld"><label>🌙 Éjszakai háttér (hexa kód)</label><div class="hrow"><input data-f="bg_night" value="${esc(S.bg_night)}" placeholder="#101219" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.bg_night) || '#101219')};pointer-events:none"></span><button data-savehex="bg_night">✔ Alkalmaz</button></div>
+      <div class="fld"><label>☀️ Nappali háttér (hexa kód)</label><div class="hrow"><input data-f="bg_day" value="${esc(S.bg_day)}" placeholder="#f5f3ee" autocapitalize="off" spellcheck="false" style="width:112px;font-family:monospace">${HX_BTN}<span class="sw" style="background:${esc(normHex(S.bg_day) || '#f5f3ee')};pointer-events:none"></span><button data-savehex="bg_day">✔ Alkalmaz</button></div></div>
+      <div class="fld"><label>🌙 Éjszakai háttér (hexa kód)</label><div class="hrow"><input data-f="bg_night" value="${esc(S.bg_night)}" placeholder="#101219" autocapitalize="off" spellcheck="false" style="width:112px;font-family:monospace">${HX_BTN}<span class="sw" style="background:${esc(normHex(S.bg_night) || '#101219')};pointer-events:none"></span><button data-savehex="bg_night">✔ Alkalmaz</button></div>
         <p class="hint">Váltás a két mód között: felül a ☀️ / 🌙 gomb. A betűk és a bejegyzések háttere a háttérhez igazodik (világos háttéren a betű fekete).</p></div>
     </div>
+    <div class="sec" data-pane="look"><h3>📅 Dátum a fejlécben</h3>
+      ${hexFld('hd_fg_n', '🌙 A dátum és a hét színe – éjszakai', '#5b8def')}
+      ${hexFld('hd_fg_d', '☀️ A dátum és a hét színe – nappali', '#2f6fe0')}
+      <p class="hint">A 🎚 gombbal minden színt számokkal is finomhangolhatsz (világosság, telítettség, árnyalat, piros-zöld-kék).</p></div>
     <div class="sec" data-pane="look"><h3>🏷 Címkék és kategóriák</h3>
       <div class="hrow"><button data-act="cats">${catBtnText()} – a lista szerkesztése</button></div>
       <div class="fld"><label>Betűméret (px)</label><div class="hrow stp"><button data-step="tag_fs" data-d="-1" data-min="9" data-max="20">−</button><span class="stv" data-stv="tag_fs">${esc(S.tag_fs)}</span><button data-step="tag_fs" data-d="1" data-min="9" data-max="20">＋</button></div></div>
@@ -7257,14 +7472,14 @@ async function openSettings() {
     <div class="sec" data-pane="tl"><h3>⏳ Idővonal</h3>
       <div class="fld"><label>A csík (görgető) helye</label><div class="hrow"><button data-tlside="left"${S.tl_side === 'left' ? ' class="pri"' : ''}>◀ Bal</button><button data-tlside="right"${S.tl_side !== 'left' ? ' class="pri"' : ''}>Jobb ▶</button></div></div>
       <p class="hint" style="margin:4px 0 0">A dátum és a név színe (minden idővonalon, minden nézetben):</p>
-      <div class="fld"><label>🌙 Dátum – éjszakai</label><div class="hrow"><input data-f="tl_date_n" value="${esc(S.tl_date_n)}" placeholder="#ffffff" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tl_date_n) || 'transparent')};pointer-events:none"></span><button data-savehex="tl_date_n">✔ Alkalmaz</button></div></div>
-      <div class="fld"><label>🌙 Név – éjszakai</label><div class="hrow"><input data-f="tl_name_n" value="${esc(S.tl_name_n)}" placeholder="az oldal színe" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tl_name_n) || 'transparent')};pointer-events:none"></span><button data-savehex="tl_name_n">✔ Alkalmaz</button></div></div>
-      <div class="fld"><label>☀️ Dátum – nappali</label><div class="hrow"><input data-f="tl_date_d" value="${esc(S.tl_date_d)}" placeholder="#000000" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tl_date_d) || 'transparent')};pointer-events:none"></span><button data-savehex="tl_date_d">✔ Alkalmaz</button></div></div>
-      <div class="fld"><label>☀️ Név – nappali</label><div class="hrow"><input data-f="tl_name_d" value="${esc(S.tl_name_d)}" placeholder="alapszín" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tl_name_d) || 'transparent')};pointer-events:none"></span><button data-savehex="tl_name_d">✔ Alkalmaz</button></div><p class="hint" style="margin:2px 0 0">A név mezője üresen: marad az eddigi szín.</p></div>
+      <div class="fld"><label>🌙 Dátum – éjszakai</label><div class="hrow"><input data-f="tl_date_n" value="${esc(S.tl_date_n)}" placeholder="#ffffff" autocapitalize="off" spellcheck="false" style="width:112px;font-family:monospace">${HX_BTN}<span class="sw" style="background:${esc(normHex(S.tl_date_n) || 'transparent')};pointer-events:none"></span><button data-savehex="tl_date_n">✔ Alkalmaz</button></div></div>
+      <div class="fld"><label>🌙 Név – éjszakai</label><div class="hrow"><input data-f="tl_name_n" value="${esc(S.tl_name_n)}" placeholder="az oldal színe" autocapitalize="off" spellcheck="false" style="width:112px;font-family:monospace">${HX_BTN}<span class="sw" style="background:${esc(normHex(S.tl_name_n) || 'transparent')};pointer-events:none"></span><button data-savehex="tl_name_n">✔ Alkalmaz</button></div></div>
+      <div class="fld"><label>☀️ Dátum – nappali</label><div class="hrow"><input data-f="tl_date_d" value="${esc(S.tl_date_d)}" placeholder="#000000" autocapitalize="off" spellcheck="false" style="width:112px;font-family:monospace">${HX_BTN}<span class="sw" style="background:${esc(normHex(S.tl_date_d) || 'transparent')};pointer-events:none"></span><button data-savehex="tl_date_d">✔ Alkalmaz</button></div></div>
+      <div class="fld"><label>☀️ Név – nappali</label><div class="hrow"><input data-f="tl_name_d" value="${esc(S.tl_name_d)}" placeholder="alapszín" autocapitalize="off" spellcheck="false" style="width:112px;font-family:monospace">${HX_BTN}<span class="sw" style="background:${esc(normHex(S.tl_name_d) || 'transparent')};pointer-events:none"></span><button data-savehex="tl_name_d">✔ Alkalmaz</button></div><p class="hint" style="margin:2px 0 0">A név mezője üresen: marad az eddigi szín.</p></div>
       <p class="hint" style="margin:4px 0 0">Jelölőszínek:</p>
-      <div class="fld"><label>🟢 Kellemes</label><div class="hrow"><input data-f="tlc_g" value="${esc(S.tlc_g)}" placeholder="#43a047" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tlc_g) || '#43a047')};pointer-events:none"></span><button data-savehex="tlc_g">✔ Alkalmaz</button></div></div>
-      <div class="fld"><label>🟠 Semleges</label><div class="hrow"><input data-f="tlc_o" value="${esc(S.tlc_o)}" placeholder="#fb8c00" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tlc_o) || '#fb8c00')};pointer-events:none"></span><button data-savehex="tlc_o">✔ Alkalmaz</button></div></div>
-      <div class="fld"><label>🔴 Szomorú</label><div class="hrow"><input data-f="tlc_r" value="${esc(S.tlc_r)}" placeholder="#e53935" autocapitalize="off" spellcheck="false" style="width:130px;font-family:monospace"><span class="sw" style="background:${esc(normHex(S.tlc_r) || '#e53935')};pointer-events:none"></span><button data-savehex="tlc_r">✔ Alkalmaz</button></div></div>
+      <div class="fld"><label>🟢 Kellemes</label><div class="hrow"><input data-f="tlc_g" value="${esc(S.tlc_g)}" placeholder="#43a047" autocapitalize="off" spellcheck="false" style="width:112px;font-family:monospace">${HX_BTN}<span class="sw" style="background:${esc(normHex(S.tlc_g) || '#43a047')};pointer-events:none"></span><button data-savehex="tlc_g">✔ Alkalmaz</button></div></div>
+      <div class="fld"><label>🟠 Semleges</label><div class="hrow"><input data-f="tlc_o" value="${esc(S.tlc_o)}" placeholder="#fb8c00" autocapitalize="off" spellcheck="false" style="width:112px;font-family:monospace">${HX_BTN}<span class="sw" style="background:${esc(normHex(S.tlc_o) || '#fb8c00')};pointer-events:none"></span><button data-savehex="tlc_o">✔ Alkalmaz</button></div></div>
+      <div class="fld"><label>🔴 Szomorú</label><div class="hrow"><input data-f="tlc_r" value="${esc(S.tlc_r)}" placeholder="#e53935" autocapitalize="off" spellcheck="false" style="width:112px;font-family:monospace">${HX_BTN}<span class="sw" style="background:${esc(normHex(S.tlc_r) || '#e53935')};pointer-events:none"></span><button data-savehex="tlc_r">✔ Alkalmaz</button></div></div>
     </div>
     <div class="sec" data-pane="dir"><h3>📁 Mappás oldalak – fájlnevek</h3>
       <div class="fld"><label>Fájlnév sorai – lista nézet</label><div class="hrow stp"><button data-step="fl_list" data-d="-1" data-min="1" data-max="5">−</button><span class="stv" data-stv="fl_list">${esc(S.fl_list)}</span><button data-step="fl_list" data-d="1" data-min="1" data-max="5">＋</button></div></div>
@@ -7837,7 +8052,7 @@ function weekNo(d) {
   return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
 }
 function drawToday() {
-  const d = new Date(), t = `<span>${HO_ROV[d.getMonth()]} ${d.getDate()}., ${NAPOK[d.getDay()]}</span><span>${weekNo(d)}. hét</span>`;
+  const d = new Date(), t = `<span>${HO_ROV[d.getMonth()]} ${d.getDate()}., ${NAPOK[d.getDay()]}</span><span>${d.getFullYear()} · ${weekNo(d)}. hét</span>`;
   if (drawToday.last !== t) { drawToday.last = t; $('today').innerHTML = t; }
 }
 drawToday();

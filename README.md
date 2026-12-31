@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v6.4)
+# Norbi-Jegyzet (Android, v6.5)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -164,6 +164,9 @@ Hosszú nyomás egy angol szón, egy lexikon-szócikken vagy a történelmi idő
 Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi események) három AI-val: **Claude, GPT, Gemini** dolgozik, az **összesítő (alapból Claude Opus, magas effort; v4.9-től GPT vagy Gemini is lehet)** összefésüli és ellenőrzi.
 - **Mentett külön kérések (v6.1):** a 📝 Saját szólista ablakban a külön kérések is listában maradnak meg (☑ ✏ 🗑 ➕), blokkonként külön; a blokk neve fölöttük látszik. A bepipáltakat veszi figyelembe. A **Más blokkok kérései ▾** alatt a többi blokké is ott van, az **➕ Ide is** gombbal átvehető. A korábbi futások külön kérései a frissítéskor maguktól a saját blokkjuk listájára kerülnek.
 - **Költség részletezve (v6.1):** az átnézésnél a **💰 Mire ment el a pénz?** lépésenként mutatja az összeget, a modellt és a webes keresések számát.
+- **Példamondatok kiejtéssel (v6.5):** az angol szavaknál a szó alatt vonal, utána minden példa külön hármas: angol mondat, [kiejtés magyar betűkkel], magyar fordítás. Az új szavaknál magától jön; a régiekhez: 🤖 Új szavak → **🗣 Kiejtés pótlása**, vagy egy szónál a kinyitott szó alatti **🗣 Kiejtés** gomb.
+- **Színek finomhangolása (v6.5):** minden színkód mellett a **🎚** gomb: világosság, telítettség, árnyalat, piros, zöld, kék számokkal és −/＋ gombokkal (csúszka és színkerék nincs), az eredeti és az új szín egymás mellett.
+- **Rendezés jelzése (v6.5):** ha a ↕ Rendezés be van kapcsolva, és hosszan nyomsz egy elemet húzás nélkül, az app szól, és egy gombbal kikapcsolható. Ablak bezárása után egy pillanatig nem fogad el koppintást, így a dupla koppintás nem nyomja meg az alatta lévő gombot.
 - **Dátum és hét (v6.4):** a fejlécben az app neve alatt a mai dátum, a nap neve és a hét száma látszik; éjfélkor magától átvált.
 - **Képletöltés (v6.4):** importáláskor előbb a szövegek kerülnek be, utána jönnek a képek („Kép 5/14”). Egy képre legfeljebb 15 másodpercet vár; a **Kihagyom** gombbal bármikor befejezhető, a kimaradtak később pótolhatók.
 - **Kétszer javasolt kategória (v6.4):** ha az AI ugyanazt a szót két főcsoport alá is javasolja, az elfogadott helyre a másik javaslat szócikkei is átkerülnek.
