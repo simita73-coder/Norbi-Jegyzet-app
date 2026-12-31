@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v6.3)
+# Norbi-Jegyzet (Android, v6.4)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -164,6 +164,9 @@ Hosszú nyomás egy angol szón, egy lexikon-szócikken vagy a történelmi idő
 Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi események) három AI-val: **Claude, GPT, Gemini** dolgozik, az **összesítő (alapból Claude Opus, magas effort; v4.9-től GPT vagy Gemini is lehet)** összefésüli és ellenőrzi.
 - **Mentett külön kérések (v6.1):** a 📝 Saját szólista ablakban a külön kérések is listában maradnak meg (☑ ✏ 🗑 ➕), blokkonként külön; a blokk neve fölöttük látszik. A bepipáltakat veszi figyelembe. A **Más blokkok kérései ▾** alatt a többi blokké is ott van, az **➕ Ide is** gombbal átvehető. A korábbi futások külön kérései a frissítéskor maguktól a saját blokkjuk listájára kerülnek.
 - **Költség részletezve (v6.1):** az átnézésnél a **💰 Mire ment el a pénz?** lépésenként mutatja az összeget, a modellt és a webes keresések számát.
+- **Dátum és hét (v6.4):** a fejlécben az app neve alatt a mai dátum, a nap neve és a hét száma látszik; éjfélkor magától átvált.
+- **Képletöltés (v6.4):** importáláskor előbb a szövegek kerülnek be, utána jönnek a képek („Kép 5/14”). Egy képre legfeljebb 15 másodpercet vár; a **Kihagyom** gombbal bármikor befejezhető, a kimaradtak később pótolhatók.
+- **Kétszer javasolt kategória (v6.4):** ha az AI ugyanazt a szót két főcsoport alá is javasolja, az elfogadott helyre a másik javaslat szócikkei is átkerülnek.
 - **Hol keressen (v6.3):** a 🔍 Keresés mezője alatt bepipálható, hogy a Lexikon melyik blokkjában (vagy melyik másik oldalon) keressen; ha egyik sincs bepipálva, mindenhol. Pl. csak a Földrajzban a „folyó” szóra az idegen szavak nem jönnek elő. Kiválasztott helyen már 2 betűtől keres. A 🏷 Címkék ablakban ugyanígy választható blokk.
 - **Kategória és címke keresése (v6.2):** 🏷 Címkék → a felső mezőbe beírod, pl. „folyó” vagy „városok” (ragozva is jó): a kategóriák és a címkék közül is csak az illők maradnak, a **Mutat** gomb (vagy a billentyűzet kereső gombja) rögtön kilistázza az összes ilyen szócikket.
 - **Képek a lexikonban (v6.1):** ha a szócikkhez van szabadon használható kép a Wikipédián, az átnézésnél megjelenik (a jobb szélen pipálható), és importáláskor a szöveg alá kerül, a forrásával. A meglévőkhöz: hosszú nyomás a blokk nevén → **🖼 Képek a szócikkekhez**, egyetlen szónál → **🖼 Kép keresése a Wikipédián** (ugyanitt törölhető is). Koppintásra teljes képernyőn nyílik. Ingyenes, nem az AI keresi.

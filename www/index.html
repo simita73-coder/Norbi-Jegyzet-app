@@ -684,6 +684,14 @@ select[data-aims]{width:100%}
 .light .favb.on{color:#d99400}
 .row:has(>.favb){gap:4px}
 .row.sub:has(>.favb)>.body>.t .srcm{right:46px}
+.row.lxr>.favb{position:absolute;top:3px;right:2px;margin:0!important}
+.row.lxr:has(>.favb) .lxh{padding-right:34px}
+.tgb.favt{border:2px solid #ffc61a;color:var(--txt);font-weight:700;font-size:15px}
+.tgb.favt.on{background:#ffc61a;color:#1a1a1a}
+.tgb.favt.on small{color:#1a1a1a}
+#today{flex:1 1 auto;min-width:0;line-height:1.25;color:var(--txt);font-size:16px;font-weight:700}
+#today span{display:block;white-space:nowrap}
+#today span+span{color:var(--accent)}
 .lxw.lxc>.favb{margin-top:-8px;margin-bottom:-8px}
 .tlc:has(>.favb){padding-right:42px}
 .tlc>.favb{position:absolute;right:2px;top:50%;transform:translateY(-50%);margin:0}
@@ -744,6 +752,7 @@ select[data-aims]{width:100%}
 <div id="app">
   <div id="top">
     <h1>Norbi-Információ<small id="ver"></small></h1>
+    <div id="today"></div>
     <button id="btn-search" class="ghost tb" title="Keresés">🔍</button>
     <button id="btn-fav" class="ghost tb" title="Kedvencek">⭐</button>
     <button id="btn-theme" class="ghost tb" title="Nappali mód">☀️</button>
