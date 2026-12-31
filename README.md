@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v6.1)
+# Norbi-Jegyzet (Android, v6.3)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -164,6 +164,8 @@ Hosszú nyomás egy angol szón, egy lexikon-szócikken vagy a történelmi idő
 Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi események) három AI-val: **Claude, GPT, Gemini** dolgozik, az **összesítő (alapból Claude Opus, magas effort; v4.9-től GPT vagy Gemini is lehet)** összefésüli és ellenőrzi.
 - **Mentett külön kérések (v6.1):** a 📝 Saját szólista ablakban a külön kérések is listában maradnak meg (☑ ✏ 🗑 ➕), blokkonként külön; a blokk neve fölöttük látszik. A bepipáltakat veszi figyelembe. A **Más blokkok kérései ▾** alatt a többi blokké is ott van, az **➕ Ide is** gombbal átvehető. A korábbi futások külön kérései a frissítéskor maguktól a saját blokkjuk listájára kerülnek.
 - **Költség részletezve (v6.1):** az átnézésnél a **💰 Mire ment el a pénz?** lépésenként mutatja az összeget, a modellt és a webes keresések számát.
+- **Hol keressen (v6.3):** a 🔍 Keresés mezője alatt bepipálható, hogy a Lexikon melyik blokkjában (vagy melyik másik oldalon) keressen; ha egyik sincs bepipálva, mindenhol. Pl. csak a Földrajzban a „folyó” szóra az idegen szavak nem jönnek elő. Kiválasztott helyen már 2 betűtől keres. A 🏷 Címkék ablakban ugyanígy választható blokk.
+- **Kategória és címke keresése (v6.2):** 🏷 Címkék → a felső mezőbe beírod, pl. „folyó” vagy „városok” (ragozva is jó): a kategóriák és a címkék közül is csak az illők maradnak, a **Mutat** gomb (vagy a billentyűzet kereső gombja) rögtön kilistázza az összes ilyen szócikket.
 - **Képek a lexikonban (v6.1):** ha a szócikkhez van szabadon használható kép a Wikipédián, az átnézésnél megjelenik (a jobb szélen pipálható), és importáláskor a szöveg alá kerül, a forrásával. A meglévőkhöz: hosszú nyomás a blokk nevén → **🖼 Képek a szócikkekhez**, egyetlen szónál → **🖼 Kép keresése a Wikipédián** (ugyanitt törölhető is). Koppintásra teljes képernyőn nyílik. Ingyenes, nem az AI keresi.
 - **Hosszú kérések (v6.0):** a 🤖 ablak listájában a hosszabb kérés szövege a doboz teljes szélességét kitölti, a ☑ ✏ 🗑 gombok fölötte vannak; alapból csak az első 4 sor látszik, a **Teljes szöveg ▾** gomb nyitja ki.
 - **Beállítás:** ⚙️ → **🤖 AI** fül: a három API-kulcs (csak ezen a telefonon tárolódik, nem kerül az adatbázisba és a mentésekbe – az AI-Aréna beállításaiból kimásolható), a modellek **legördülő listából** (v4.2: szolgáltatónként 5–6, általános feladatra való, különböző erősségű modell, árral; „✏ Más modell…” = név beírása; alapból Claude Sonnet 5.5, GPT-6.1 Sol, Gemini 3.1 Pro; összesítő: Claude Opus 5.6), az összesítő effortja (Közepes / Magas / Nagyon magas), a havi költség (becslés).

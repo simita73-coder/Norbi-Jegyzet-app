@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '6.1';
+const VERSION = '6.3';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -2466,6 +2466,7 @@ function snippet(d, k, qlen) {
   return `${a > 0 ? '…' : ''}${s(d.chars.slice(a, ci))}<mark>${s(d.chars.slice(ci, cj))}</mark>${s(d.chars.slice(cj, b))}${b < d.chars.length ? '…' : ''}`;
 }
 
+const srScope = new Set();                      // hol keressen: 'p:oldal', 'b:lexikon-blokk'; üres = mindenhol (az app bezárásáig)
 async function openSearch() {
   // PIN nélkül csak abban keres, ami látszik: zárt oldal és zárt tartalom kimarad (a zárt bejegyzés címe látszik, abban keres)
   const all = await openAll(await q(`SELECT ${ICOLS} FROM items ORDER BY sort, id`));
@@ -2504,20 +2505,42 @@ async function openSearch() {
 
   const m = modal('🔍 Keresés', `<input data-f="q" placeholder="Keresés (legalább 3 betű)…" enterkeyhint="search" autocomplete="off">
     ${pages.some(isTagPage) ? '<div class="hrow" style="margin-top:8px"><button data-deep></button></div>' : ''}
+    <div data-scp></div>
     <div class="sres" data-res><p class="hint">Írj legalább 3 karaktert. Az ékezet és a kis-/nagybetű nem számít.${SEC.isUnlocked() ? '' : ' A zárt tartalomban csak feloldás után keres.'}</p></div>`, { full: true });
   const inp = mq(m, '[data-f=q]');
   const res = mq(m, '[data-res]');
+  // hol keressen: a lexikon blokkjai és az oldalak pipálhatók
+  const groups = [], opages = [];
+  for (const p of pages) {
+    const b = await lexBlocks(p);
+    if (b.length > 1) groups.push({ p, b }); else if (idx.some(x => x.p === p)) opages.push({ k: `p:${p.id}`, w: pageLabel(p) });
+  }
+  const known = new Set([...groups.flatMap(g => g.b.map(x => x.k)), ...opages.map(x => x.k)]);
+  for (const k of [...srScope]) if (!known.has(k)) srScope.delete(k);
+  let opOpen = opages.some(x => srScope.has(x.k)) || !groups.length;
+  const chip = x => `<button class="tgb${srScope.has(x.k) ? ' on' : ''}" data-sk="${x.k}">${srScope.has(x.k) ? '☑' : '☐'} ${esc(x.w)}</button>`;
+  const drawScp = () => {
+    mq(m, '[data-scp]').innerHTML = known.size < 2 ? '' : `<div class="lbl">Hol keressen <small>${srScope.size ? '' : '(most mindenhol)'}</small>${srScope.size ? ' <button class="tleb" data-sk="">✕ mindenhol</button>' : ''}</div>
+      ${groups.map(g => `${groups.length > 1 ? `<small>${esc(pageLabel(g.p))}</small>` : ''}<div class="tagpick">${g.b.map(chip).join('')}</div>`).join('')}
+      ${opages.length ? `${groups.length ? `<button class="tleb" data-sko style="margin-top:8px">Többi oldal ${opOpen ? '▴' : '▾'}</button>` : ''}${opOpen ? `<div class="tagpick" style="margin-top:8px">${opages.map(chip).join('')}</div>` : ''}` : ''}`;
+  };
+  drawScp();
+  const inScope = x => !srScope.size || srScope.has(`p:${x.p.id}`) || !!(x.par && srScope.has(`b:${x.par.id}`)) || !!(x.it && srScope.has(`b:${x.it.id}`));
   const icon = x => (x.f ? ficon(x.f.rel) : isEntry(x.it) ? (x.it.parent_id ? '▫️' : '📄') : EL[x.it.kind].icon);
   const whereOf = x => (x.f ? `${x.f.gone ? '📴 nincs a telefonon · ' : ''}${esc(pageLabel(x.p))}${relParent(x.f.rel) ? ' › ' + relParent(x.f.rel).split('/').map(esc).join(' › ') : ''}`
     : `${esc(pageLabel(x.p))}${x.par ? ` › ${esc(x.par.title || '(üres)')}` : ''}${isTlPage(x.p) && !x.par && x.it.tly != null ? ` · 📅 ${esc(fmtTlR(x.it))}` : ''}${x.it.done ? ' · kész' : ''}`);
+  // a szócikk neve mindig látsszon, akkor is, ha a találat csak a címkéi között vagy a szövegében van
+  const headOf = (x, sn) => { const c = x.it && !x.it.hidden && isEntry(x.it) && sn.startsWith('…') ? lexCut(x.it.title) : -1; return c > 0 ? `<b class="srhd">${esc(x.it.title.slice(0, c))}</b>` : ''; };
   let found = [];
   const draw = () => {
     const qs = inp.value.trim();
-    if ([...qs].length < 3) { res.innerHTML = '<p class="hint">Írj legalább 3 karaktert.</p>'; found = []; return; }
+    const min = srScope.size ? 2 : 3;               // kiválasztott helyen a két betűs szó is kereshető („tó”)
+    if ([...qs].length < min) { res.innerHTML = `<p class="hint">Írj legalább ${min} karaktert.</p>`; found = []; return; }
     const qn = [...qs].map(normCh).join('');
     found = [];
     const deep = S.sr_deep === '1';
     for (const x of idx) {
+      if (!inScope(x)) continue;
       const d = deep && x.dd ? x.dd : x.d;
       const k = d ? d.norm.indexOf(qn) : -1;
       if (k >= 0) found.push({ x, k, d });
@@ -2525,13 +2548,21 @@ async function openSearch() {
     const shown = found.slice(0, 100);
     res.innerHTML = `<p class="hint">${found.length ? `${found.length} találat${found.length > shown.length ? ` (az első ${shown.length})` : ''}` : 'Nincs találat.'}</p>` +
       shown.map(({ x, k, d }, i) => `<button class="sr" data-i="${i}"><span class="sri">${icon(x)}</span><span class="srb">
-        <span class="srt">${snippet(d, k, qn.length)}</span>
+        ${headOf(x, snippet(d, k, qn.length))}<span class="srt">${snippet(d, k, qn.length)}</span>
         <small>${whereOf(x)}</small></span></button>`).join('');
   };
   const db = m.el.querySelector('[data-deep]');
   const deepTxt = () => { if (db) { db.textContent = `${S.sr_deep === '1' ? '☑' : '☐'} A szócikkek szövegében is`; db.classList.toggle('pri', S.sr_deep === '1'); } };
   deepTxt();
   if (db) db.onclick = async () => { await setS({ sr_deep: S.sr_deep === '1' ? '0' : '1' }); deepTxt(); draw(); };
+  mq(m, '[data-scp]').addEventListener('click', e => {
+    const b = e.target.closest('[data-sk],[data-sko]');
+    if (!b) return;
+    if ('sko' in b.dataset) opOpen = !opOpen;
+    else if (!b.dataset.sk) srScope.clear();
+    else if (srScope.has(b.dataset.sk)) srScope.delete(b.dataset.sk); else srScope.add(b.dataset.sk);
+    drawScp(); if (!('sko' in b.dataset)) draw();
+  });
   let tmr = null;
   inp.addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(draw, 120); });
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
@@ -6145,10 +6176,19 @@ const isTagPage = p => !!p && !!p.tagp && !isEngPage(p) && !isDirPage(p) && !isG
 const tagFold = t => sugNorm(t).replace(/[^\p{L}\p{N}]/gu, '');
 const tagSel = new Map();                       // oldal → kiválasztott címkék (tagFold), az app újraindításáig
 const tagSelOf = pid => tagSel.get(pid) || new Set();
-/** Egy elem szűrőkulcsai: a címkék (tagFold) és a kategóriák ('k:' + tagFold). */
-const tagKeys = it => new Set([...(it.fav ? [FAV_KEY] : []), ...(it.tags || []).map(tagFold), ...(it.cats || []).filter(Boolean).map(w => 'k:' + tagFold(w))]);
-const tagName = (k, map) => (k === FAV_KEY ? '⭐ Kedvencek' : k.startsWith('k:') ? (catMap().get(k.slice(2)) || { w: k.slice(2) }).w : (map.get(k) || { name: k }).name);
-const tagHit = (it, sel) => { const f = tagKeys(it); return [...sel].every(k => f.has(k)); };
+const blkName = new Map();                      // 'b:azonosító' → a lexikon-blokk neve (a blokkra szűréshez, v6.3)
+/** A lexikon-oldal blokkjai: [{k: 'b:id', w: név}] (zárt blokk csak feloldva). */
+async function lexBlocks(p) {
+  if (!isTagPage(p) || isTlPage(p) || pageClosed(p)) return [];
+  const l = (await q("SELECT id, title FROM items i WHERE page_id = ? AND parent_id IS NULL AND kind = '' AND (lk = 0 OR ?) AND EXISTS (SELECT 1 FROM items c WHERE c.parent_id = i.id) ORDER BY sort, id", [p.id, SEC.isUnlocked() ? 1 : 0])).map(r => ({ k: `b:${r[0]}`, w: String(r[1] || '(üres)').split('\n')[0] || '🔒 zárt blokk' }));
+  for (const x of l) blkName.set(x.k, x.w);
+  return l;
+}
+/** Egy elem szűrőkulcsai: a címkék (tagFold), a kategóriák ('k:' + tagFold) és a blokk ('b:' + azonosító). */
+const tagKeys = it => new Set([...(it.parent_id ? [`b:${it.parent_id}`] : []), ...(it.fav ? [FAV_KEY] : []), ...(it.tags || []).map(tagFold), ...(it.cats || []).filter(Boolean).map(w => 'k:' + tagFold(w))]);
+const tagName = (k, map) => (k === FAV_KEY ? '⭐ Kedvencek' : k.startsWith('b:') ? `🗂 ${blkName.get(k) || 'blokk'}` : k.startsWith('k:') ? (catMap().get(k.slice(2)) || { w: k.slice(2) }).w : (map.get(k) || { name: k }).name);
+/** Címkéből, kategóriából mindnek rajta kell lennie; blokkból elég, ha a bejelöltek egyikében van. */
+const tagHit = (it, sel) => { const f = tagKeys(it), b = [...sel].filter(k => k.startsWith('b:')); return [...sel].every(k => k.startsWith('b:') || f.has(k)) && (!b.length || b.some(k => f.has(k))); };
 /** Egy elem kaphat-e címkét: idővonalon a fő elemek, jegyzetoldalon a bejegyzések és a sorok (zárt elem nem). */
 const canTag = (it, p) => isTagPage(p) && isEntry(it) && !it.lk && !(isTlPage(p) && it.parent_id);
 /** Az oldal címkéi: Map(tagFold → {name, n}). */
@@ -6219,31 +6259,44 @@ async function tagHitsHtml(p) {
 /** 🏷 Címkeválasztó: több címkénél csak az marad, amelyiken mind rajta van. */
 async function openTagPicker(p) {
   if (!p) return;
-  const all = (await q("SELECT tags, cats, fav FROM items WHERE page_id = ? AND kind = '' AND lk = 0 AND (tags IS NOT NULL OR cats IS NOT NULL OR fav > 0)", [p.id])).map(r => ({ tags: parseTags(r[0]), cats: parseCats(r[1]), fav: r[2] }));
-  const names = await pageTags(p.id), cmap = catMap(), sel = new Set([...tagSelOf(p.id)].filter(k => k === FAV_KEY || names.has(k) || cmap.has(k.slice(2))));
+  const all = (await q("SELECT tags, cats, fav, parent_id FROM items WHERE page_id = ? AND kind = '' AND lk = 0 AND (tags IS NOT NULL OR cats IS NOT NULL OR fav > 0)", [p.id])).map(r => ({ tags: parseTags(r[0]), cats: parseCats(r[1]), fav: r[2], parent_id: r[3] })), blks = await lexBlocks(p);
+  const names = await pageTags(p.id), cmap = catMap(), sel = new Set([...tagSelOf(p.id)].filter(k => k === FAV_KEY || names.has(k) || blks.some(x => x.k === k) || cmap.has(k.slice(2))));
   const left = await tagPending(p.id);
-  const m = modal('🏷 Kategóriák, címkék', `<div data-tc></div>${names.size > 12 ? '<input data-f="tq" placeholder="🔍 Címke keresése…" enterkeyhint="search" autocapitalize="off" spellcheck="false">' : ''}
+  const m = modal('🏷 Kategóriák, címkék', `${all.length ? '<input data-f="tq" placeholder="🔍 Kategória vagy címke, pl. folyó, város…" enterkeyhint="search" autocapitalize="off" spellcheck="false">' : ''}<div data-tc></div>
     <div class="tagpick" data-tl style="margin-top:10px"></div><p class="hint" data-tn></p>
     <div class="hrow">${left ? `<button data-act="fill">🤖 Pótlás (${left} szócikk)</button>` : ''}<button data-act="cats">${catBtnText()}</button></div>`,
   { ok: true, footer: '<button data-act="clr">✕ Szűrés ki</button><button class="pri" data-act="show">Mutat</button>', onClose: async () => { tagSel.set(p.id, sel); await rerenderPageById(p.id); } });
   const inp = m.el.querySelector('[data-f=tq]');
+  const word = k => (k.startsWith('k:') ? k.slice(2) : k);
+  const okQ = (k, f) => !f || word(k).includes(f) || tagKin(word(k), f);              // ragozva is: „folyók”, „városok”
+  let best = null;                               // a beírt szóhoz legjobban illő kategória vagy címke: a Mutat (vagy az Enter) erre szűr
   const draw = () => {
-    const hits = all.filter(x => tagHit(x, sel)), cnt = new Map();
+    const f = inp ? tagFold(inp.value) : '';
+    const hits = all.filter(x => tagHit(x, sel));
+    const cnt = new Map();
     for (const x of hits) for (const k of tagKeys(x)) cnt.set(k, (cnt.get(k) || 0) + 1);
     // kategóriák: a három kérdés szerint, a lista sorrendjében – csak ami az eddigi választás mellett előfordul
-    mq(m, '[data-tc]').innerHTML = (cnt.has(FAV_KEY) || sel.has(FAV_KEY) ? `<div class="tagpick"><button class="tgb${sel.has(FAV_KEY) ? ' on' : ''}" data-tk="${FAV_KEY}">⭐ Kedvencek <small>${cnt.get(FAV_KEY) || 0}</small></button></div>` : '') + CAT_LVL.map((t, i) => { const c = [...cmap].filter(([k, x]) => x.lvl === i && cnt.has('k:' + k)); return c.length ? `<div class="lbl">${t}</div><div class="tagpick">${c.map(([k, x]) => `<button class="tgb cat${sel.has('k:' + k) ? ' on' : ''}" data-tk="k:${esc(k)}">${esc(x.w)} <small>${cnt.get('k:' + k)}</small></button>`).join('')}</div>` : ''; }).join('') + (names.size ? '<div class="lbl">Címkék</div>' : '');
-    const f = inp ? tagFold(inp.value) : '';
-    const l = [...cnt].filter(([k]) => names.has(k)).filter(([k]) => sel.has(k) || !f || k.includes(f)).sort((a, b) => (sel.has(b[0]) - sel.has(a[0])) || b[1] - a[1] || coll(names.get(a[0]).name, names.get(b[0]).name));
+    const inB = all.filter(x => tagHit(x, new Set([...sel].filter(k => !k.startsWith('b:')))));
+    const bh = blks.length > 1 ? `<div class="lbl">Melyik blokkban <small>(ha egyik sincs bepipálva: mindben)</small></div><div class="tagpick">${blks.map(x => `<button class="tgb${sel.has(x.k) ? ' on' : ''}" data-tk="${x.k}">${sel.has(x.k) ? '☑' : '☐'} ${esc(x.w)} <small>${inB.filter(y => `b:${y.parent_id}` === x.k).length}</small></button>`).join('')}</div>` : '';
+    mq(m, '[data-tc]').innerHTML = bh + (cnt.has(FAV_KEY) || sel.has(FAV_KEY) ? `<div class="tagpick"><button class="tgb${sel.has(FAV_KEY) ? ' on' : ''}" data-tk="${FAV_KEY}">⭐ Kedvencek <small>${cnt.get(FAV_KEY) || 0}</small></button></div>` : '') + CAT_LVL.map((t, i) => { const c = [...cmap].filter(([k, x]) => x.lvl === i && cnt.has('k:' + k) && (sel.has('k:' + k) || okQ('k:' + k, f))); return c.length ? `<div class="lbl">${t}</div><div class="tagpick">${c.map(([k, x]) => `<button class="tgb cat${sel.has('k:' + k) ? ' on' : ''}" data-tk="k:${esc(k)}">${esc(x.w)} <small>${cnt.get('k:' + k)}</small></button>`).join('')}</div>` : ''; }).join('') + (names.size && [...cnt].some(([k]) => names.has(k) && okQ(k, f)) ? '<div class="lbl">Címkék</div>' : '');
+    const l = [...cnt].filter(([k]) => names.has(k)).filter(([k]) => sel.has(k) || okQ(k, f)).sort((a, b) => (sel.has(b[0]) - sel.has(a[0])) || b[1] - a[1] || coll(names.get(a[0]).name, names.get(b[0]).name));
+    const rank = k => (word(k) === f ? 0 : tagKin(word(k), f) ? 2 : word(k).startsWith(f) ? 4 : 6) + (k.startsWith('k:') ? 0 : 1);
+    best = f ? [...cnt].filter(([k]) => k !== FAV_KEY && !sel.has(k) && okQ(k, f) && (k.startsWith('k:') ? cmap.has(word(k)) : names.has(k))).sort((a, b) => rank(a[0]) - rank(b[0]) || b[1] - a[1])[0] || null : null;
     mq(m, '[data-tl]').innerHTML = l.slice(0, 200).map(([k, n]) => `<button class="tgb${sel.has(k) ? ' on' : ''}" data-tk="${esc(k)}">${esc(names.get(k).name)} <small>${n}</small></button>`).join('')
-      || `<p class="hint">${names.size ? 'Nincs ilyen címke.' : 'Még nincs címke ezen az oldalon. Az AI is pótolhatja, vagy hosszan nyomva egy szócikket: 🏷 Címkék, 🗂 Kategóriák.'}</p>`;
+      || `<p class="hint">${f ? (best ? '' : 'Nincs ilyen kategória vagy címke.') : names.size ? 'Nincs ilyen címke.' : 'Még nincs címke ezen az oldalon. Az AI is pótolhatja, vagy hosszan nyomva egy szócikket: 🏷 Címkék, 🗂 Kategóriák.'}</p>`;
     mq(m, '[data-tn]').textContent = l.length > 200 ? `Az első 200 látszik a ${l.length} címkéből – keress rá.` : '';
-    mq(m, '[data-act=show]').textContent = sel.size ? `Mutat (${hits.length})` : 'Bezárás';
+    mq(m, '[data-act=show]').textContent = best ? `Mutat: ${tagName(best[0], names)} (${best[1]})` : sel.size ? `Mutat (${hits.length})` : 'Bezárás';
   };
   draw();
-  if (inp) inp.addEventListener('input', draw);
+  if (inp) {
+    inp.addEventListener('input', draw);
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (best) { sel.add(best[0]); m.close(); } else inp.blur(); } });
+  }
   m.el.addEventListener('click', async e => {
     const b = e.target.closest('[data-tk],[data-act]');
     if (!b) return;
+    if (b.dataset.act === 'show' && best) sel.add(best[0]);
+    if (b.dataset.tk && inp && !b.dataset.tk.startsWith('b:')) inp.value = '';
     if (b.dataset.tk) { const k = b.dataset.tk; if (sel.has(k)) sel.delete(k); else sel.add(k); draw(); return; }
     if (b.dataset.act === 'clr') sel.clear();
     await m.close();
