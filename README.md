@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v6.6)
+# Norbi-Jegyzet (Android, v6.7)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -21,7 +21,7 @@ A ⚙️ ablak tetején hat gomb: ⏰ Általános (visszaszámláló, időzíté
 - **⏰ Visszaszámláló** (mindig az első): a legközelebbi **5** időzített bejegyzés vagy sor (a szám a ⚙️ Beállításokban állítható), vegyesen, időrendben, bármelyik oldalról. Mindegyiknél látszik, melyik oldalról jött, és a bejegyzés színét kapja.
   - **Koppints a nagy visszaszámlálóra** a nézet váltásához: vegyes („5 nap 7 óra”) → másodperc (pörög) → perc → óra → nap → vegyes. Az app megjegyzi a választást.
   - Színek: 🔴 **piros**, ha kevés az idő (alapból 24 óránál kevesebb, állítható) · ⚪ **szürke**, ha lejárt · 🟢 **zöld**, ha kész.
-  - A címre koppintva a bejegyzés menüje nyílik meg.
+  - Ez az oldal csak tájékoztat (v6.7): rövid érintésre nem történik semmi; hosszú nyomásra két gomb jön: ✅ **Feladat kész** és 📍 **Ugrás az eredeti helyére** (szerkeszteni ott lehet).
 - **✅ Tenni, 🛒 Venni, 🗂 Adataim, 🎂 Szülinap** – induláskor ezek vannak. ⚙️ → 📑 Oldalak: új oldal, átnevezés (ikon + név), szín, sorrend (▲▼), törlés.
   - Színválasztáskor a **🎲 Véletlen, még nem használt szín** gomb olyan színt ad, amelyet egyik másik oldal sem használ (többször megnyomva mindig másikat). A palettán ✕ jelöli a más oldalak által már használt színeket.
 - Az oldalak között **jobbra-balra húzással**, vagy a **felül középen lévő gombbal** lehet váltani (ezen látszik az oldal neve): rányomva lenyílik az összes oldal, soronként hárommal. A gombok magassága ⚙️ → 🖥 Megjelenés alatt állítható.
@@ -69,20 +69,21 @@ Egy **bejegyzés alatt** ugyanezek lehetnek, szintén bármilyen sorrendben: ▫
 - **A nyitott blokk feje fent marad (v5.5):** ha egy lenyitott bejegyzés hosszú, görgetéskor a neve megáll a felső rész alatt, és a sorai alágördülnek. Így bárhonnan egy koppintással becsukható; becsukás után a blokk ott marad a szemed előtt. Rendezés közben nem marad fent.
 - **Rövid koppintás:**
   - 📄 bejegyzés: lenyitja / visszacsukja az alatta lévőket. Mellette látszik, mi van benne, pl. „3 sor · 📝 · 🔗2 · 🖼5 ▸” (a cím mellett jobbra; ha nem fér ki, alatta).
-  - ▫️ sor: a menü nyílik meg.
-  - 📝 jegyzet: szerkesztő (bezáráskor ment; ha üresen hagyod, a jegyzet törlődik).
+  - ▫️ sor: nem történik semmi (v6.7), a menü csak hosszú nyomásra jön. (Lexikonban a „Csak a szavak” nézetben a magyarázat nyílik le.)
+  - 📝 jegyzet: olvasó nézet, billentyűzet nélkül (v6.7); alul 📋 Másolás és ✏ Szerkesztés (bezáráskor ment; ha üresen hagyod, a jegyzet törlődik).
   - 🔗 link: böngésző.
   - 🖼 kép: teljes képernyő.
 - **Hosszú nyomás** bármelyik elemen (alapból 2 mp, ⚙️ → 🖥 Megjelenés): közben egy csík tölti ki az alját, utána feljön a **menü**:
-  - felül a **cím** (bejegyzésnél, sornál rányomva átírható); mellette a zöld **✓** gomb ment és visszavisz (a jegyzetszerkesztőben ugyanígy),
-  - ✅ **Kész** (bejegyzés, sor) – kész jelölés; ha már kész: ↩ **Visszavonás**. Ismétlődőnél alatta a következő időpont. (A bejegyzéseken nincs kör, így a szöveg a teljes szélességet kapja.)
-  - 🗑 **Törlés** (megerősítéssel; így törölhető egy kép, link vagy jegyzet is),
+  - felül a szöveg első **két sora**, alatta egy széles zöld **‹ Vissza** gomb (v6.7; görgetéskor is fent marad, a többi ablakban is ilyen; ahol ment, ott „‹ Mentés és vissza” a felirata),
+  - ✅ **Feladat kész** – alapból csak a feladatos oldalakon (Tenni, Venni) és az időzített elemeknél; ha már kész: ↩ **Mégsem kész**. Ismétlődőnél alatta a következő időpont,
+  - ✏ **Szerkesztés engedélyezése** – minden oldalon zárva van a szerkesztés (v6.7), hogy a zsebben se módosuljon semmi. Engedélyezés után látszik a teljes szöveg, átírható, és megjelenik a 🗑 **Törlés** (idővonalnál a 📅 Dátum, linknél, jegyzetnél a szerkesztése is). A menü bezárásakor ment, és magától visszazár. A fájlok, mappák és edzésgyakorlatok átnevezése és törlése ugyanígy,
   - ⏰ **Időzítés** (bejegyzés, sor),
-  - 📝 / ✏ **Szerkesztés**, 🌐 **Megnyitás**, 🔍 **Teljes képernyő** (jegyzet, link, kép),
+  - 📖 **Olvasás**, 🌐 **Megnyitás**, 🔍 **Teljes képernyő** (jegyzet, link, kép),
   - ➕ **Hozzáadás a bejegyzésbe** (sor, jegyzet, link, kép a végére),
   - ⤵️ **Beszúrás alá** (új elem közvetlenül ez alá),
   - ⇄ **Áthelyezés**, 🔒 **Zárolás** (az oldalon közvetlenül lévő elemeknél),
   - legalul, hogy hol van (oldal › bejegyzés).
+- **A menü gombjai oldalanként (v6.7):** ⚙️ → 📑 Oldalak → ✏ az oldalnál → **☰ A hosszú nyomás menüjének gombjai**. Minden gomb ki- és bekapcsolható, a sorrend a ▲▼ gombokkal állítható; ↺ Alaphelyzet visszaállítja. A Szerkesztés nem kapcsolható ki, a Feladat kész pedig az időzített elemeknél akkor is látszik, ha ki van kapcsolva.
 - **↕ Rendezés: BE:** nincs gomb az elemeken. Bármelyik elemet **0,2 másodpercig nyomva** megfogod (kiemelkedik, a telefon röviden rezzen), és **fel-le húzhatod**; ahol elengeded, oda kerül. A képernyő szélén magától görget. Ha 0,2 mp-en belül elmozdul az ujjad, az sima görgetés. A bejegyzés a tartalmával együtt mozog; egy lenyitott bejegyzésen belül az elemek ugyanígy rendezhetők. Rendezés közben nincs hosszú nyomás menü; koppintásra a bejegyzés lenyílik. Másik helyre tenni: hosszú nyomás → ⇄ Áthelyezés (rendezés kikapcsolva).
 
 ## 📁 Mappás oldalak (v2.9)
@@ -125,7 +126,7 @@ Jegyzetoldalon bekapcsolható: ⚙️ → 📑 Oldalak → ✏ → **🛒 Bevás
 ## ⏳ Idővonal (v3.0)
 Harmadik oldaltípus: ⚙️ → 📑 Oldalak → ➕ Új oldal → **Az oldal típusa: ⏳ Idővonal** (pl. Történelem, Napló). Üres oldal is átállítható.
 - Minden esemény elején **dátum**, mellette a neve; alá (➕ Hozzáadás a bejegyzésbe) jegyzetben bővebb leírás, link, kép tehető, ugyanúgy, mint a jegyzetoldalon.
-- **Dátumállító:** az évszám minden számjegye külön ▲▼ (körbeforog: 9 után 0, 0 előtt 9), a hónap és a nap ▲▼, mindkettő elhagyható („–” – pl. csak „1241”). A nap csak a hónap hosszáig megy (szökőévvel). **i. sz. / i. e.** váltó. Gombok: 📅 Ma, Csak év, Mégse; mentés a zöld ✓-tel. Új esemény mindig a mai dátummal indul.
+- **Dátumállító:** az évszám minden számjegye külön ▲▼ (körbeforog: 9 után 0, 0 előtt 9), a hónap és a nap ▲▼, mindkettő elhagyható („–” – pl. csak „1241”). A nap csak a hónap hosszáig megy (szökőévvel). **i. sz. / i. e.** váltó. Gombok: 📅 Ma, Csak év, Mégse; bezárás: ‹ Mentés és vissza, ugrásnál ‹ Ugrás ide. Új esemény mindig a mai dátummal indul.
 - **Kezdete / Vége (v4.0):** a dátumállító tetején **▶ Kezdete | ⏹ Vége** kapcsoló. A „Vége” állásban ugyanígy állítható a záró dátum (pl. egy életrajznál a halál, egy háború vége; saját i. sz. / i. e., Csak év); **✕ Nincs vége** törli. Nem kötelező. Ha a vége a kezdet elé esne, szól és nem menti. Az esemény a kezdő dátumánál áll; a dátum helyén a tartomány („1879.03.14. – 1955.04.18.”), a Részletes nézetben mellette az **eltelt idő** (⏳ 76 év 1 hónap; egy évnél rövidebbnél hónap és nap). A gyorsbevitel vége dátuma csak a következő egy eseményre szól.
 - Felül: a 📅 dátumgomb (az új esemény dátuma), a név, ➕.
 - **Automatikus időrend**; a sorrendgomb a mostani állapotot mutatja: **↑ Régi felül** vagy **↓ Régi alul** (koppintásra megfordul, oldalanként). Régi felül esetén az oldal megnyitáskor a legaljára, a legfrissebbekhez gördül. **⤒ Eleje / ⤓ Vége**, **📅 Ugrás dátumra** (▲▼-val, billentyűzet nélkül).
@@ -183,7 +184,7 @@ Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi esemén
 - **Mi hova kerül:** lexikonnál egy sor: „**címszó** – magyarázat” (a címszó vastagon), a bejegyzés sorai **ábécérendben** (magyar ábécé). Idővonalon: „Albert Einstein – fizikus” kezdő és vége dátummal, alatta az **1–3 mondatos összefoglaló** (sor) és a **részletes leírás** (📝 jegyzet).
 - **Ha megszakad** (nincs net, hiba, bezártad): amit már megkaptál, megmarad – az ↻ Újra vagy a következő 🤖 onnan folytatja; a kész, de még át nem nézett eredmény is később átnézhető.
 - **📋 Kézi mód** (a kérés ablak alján; API nélkül, az előfizetésed keretéből): 📋 Kérés másolása → beillesztés a Claude (vagy más MI) új beszélgetésébe (🌐 Claude megnyitása) → a teljes válasz visszamásolása → 📥 Átnézés.
-- **Lezárt szövegek (v4.3):** ami AI-ból vagy könyvből került be, csak olvasható: a jegyzet olvasó nézetben nyílik (billentyűzet nélkül, 📋 Másolás gombbal), a cím, a sor és a dátum sem írható át. Feloldás / újbóli lezárás: hosszú nyomás → ✏ Szerkesztés engedélyezése / 🔏 Szerkesztés lezárása (eseménynél az alatta lévő szövegekkel együtt). A saját kézzel írt bejegyzések ugyanúgy szerkeszthetők, mint eddig. A korábbi AI-importokat a frissítés magától megjelöli és lezárja.
+- **Lezárt szövegek:** ami AI-ból vagy könyvből került be, ugyanúgy zárva van, mint a saját bejegyzéseid: hosszú nyomás → ✏ Szerkesztés engedélyezése; a menü bezárásakor magától visszazár (v6.7).
 - **Forrásjel (v4.3):** az idővonalon a dátum sorában, a lexikon soroknál a keret jobb felső sarkán (nem vesz el helyet a szövegtől): 🌐 = internetről (AI), 📖 = könyvből, 🌐📖 = mindkettőből összefésülve. A könyv neve és oldalszáma a hosszú nyomásos menü alján és az olvasó nézetben látszik.
 - **Csak összefoglaló (v4.7, idővonalon):** a leírás hosszánál; név, dátumok, 1–3 mondat és kép – ez a legolcsóbb. A hosszú szöveg később: 🤖 → **📖 Részletes leírás pótlása (N)**: pipával választhatók az elemek és a hossz; csak a jegyzet kerül be, a név, a dátum és az összefoglaló nem változik. A lexikon hosszbeállítása külön van.
 - **Egyetlen AI (v4.7):** ha csak egy AI van bepipálva, nincs mit összefésülni, ezért az összesítő kimarad; a dolgozó AI maga ellenőriz, és jelzi a bizonytalan adatokat.

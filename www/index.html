@@ -46,10 +46,10 @@ mark{background:#f0c040;color:#000;border-radius:3px;padding:0 1px}
 #top h1 small{font-size:13px;color:var(--txt2);font-weight:400;margin-left:6px}
 #pbar{display:flex;justify-content:center;align-items:center;gap:8px;padding:2px 12px 8px;flex-shrink:0}
 #pagebtn{min-height:var(--tab-h,46px);min-width:60%;max-width:100%;border-radius:22px;background:var(--accent2);border-color:var(--accent);font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#cdbtn{flex:0 0 auto;padding:8px 10px;font-size:13px;border-radius:18px;white-space:nowrap}
+#cdbtn{flex:0 0 auto;padding:8px 6px;font-size:13px;border-radius:18px;white-space:nowrap}
 #cdbtn .car{color:var(--txt2)}
-#cdbtn:not([style*=none]){position:absolute;left:12px;top:calc(50% - 3px);transform:translateY(-50%);max-width:calc(50% - 116px);overflow:hidden;text-overflow:ellipsis}
-#cdbtn:not([style*=none])+#pagebtn{min-width:196px;max-width:calc(100% - 190px);flex:0 1 auto;padding-left:14px;padding-right:14px}
+#cdbtn:not([style*=none]){position:absolute;left:12px;top:calc(50% - 3px);transform:translateY(-50%);max-width:calc(50% - 110px);overflow:hidden;text-overflow:ellipsis}
+#cdbtn:not([style*=none])+#pagebtn{min-width:180px;max-width:calc(100% - 190px);flex:0 1 auto;padding-left:8px;padding-right:8px}
 #pagebtn .car{color:var(--txt2);font-weight:400}
 .pgwrap{position:fixed;inset:0;z-index:60;background:#0008}
 .pgrid{position:absolute;left:10px;right:10px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:var(--bg2);border:1px solid var(--border2);border-radius:var(--r);padding:10px;box-shadow:0 10px 30px #000c;max-height:70vh;overflow-y:auto}
@@ -105,8 +105,9 @@ mark{background:#f0c040;color:#000;border-radius:3px;padding:0 1px}
 .slide img{display:block;width:100%;height:auto;min-height:60px}
 .strip .cnt{position:absolute;top:8px;right:8px;background:#000b;color:#fff;padding:2px 10px;border-radius:12px;font-size:13px;pointer-events:none}
 [data-hold]{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.el.holding{overflow:hidden}
-.el.holding::after{content:"";position:absolute;left:0;bottom:0;height:4px;background:var(--ic,var(--accent));animation:holdfill var(--hold,2s) linear forwards;z-index:2}
+.crow{position:relative}
+.el.holding,.crow.holding{overflow:hidden}
+.el.holding::after,.crow.holding::after{content:"";position:absolute;left:0;bottom:0;height:4px;background:var(--ic,var(--accent));animation:holdfill var(--hold,2s) linear forwards;z-index:2}
 /* menü (hosszú nyomás) */
 .menu{display:flex;flex-direction:column;gap:6px}
 .mi{display:flex;align-items:center;gap:12px;text-align:left;padding:11px 12px;border-radius:var(--r2)}
@@ -191,7 +192,21 @@ mark{background:#f0c040;color:#000;border-radius:3px;padding:0 1px}
 .el.col{--bcol:var(--ic)}
 .page.pc .quick textarea,.page.pc .quick button,.page.pc .switch,.page.pc .seg,.page.pc .upb{--bcol:var(--pc)}
 .subs.col .addrow textarea,.subs.col .addrow button{--bcol:var(--ic)}
-.okx{width:44px;height:44px;border-radius:22px;padding:0;font-size:24px;font-weight:700;line-height:1;background:#2ea043;border-color:#2ea043;color:#fff;flex-shrink:0}
+.mbk{padding:10px 14px;border-bottom:1px solid var(--border);flex-shrink:0}
+.mh:has(+.mbk){border-bottom:0;padding-bottom:2px}
+.okx{width:100%;min-height:46px;border-radius:12px;padding:6px 12px;font-size:17px;font-weight:700;line-height:1.2;background:#2ea043;border-color:#2ea043;color:#fff}
+.menusheet:not(.edon) .edo,.menusheet.edon .noed{display:none !important}
+.menusheet .mi.edon1{border-color:#2ea043}
+.menusheet div.edo{display:flex;flex-direction:column;gap:inherit}
+.two{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden !important}
+.mh .mt{min-width:0}
+.mcr{display:flex;gap:6px;margin-bottom:6px;align-items:stretch}
+.mcr .mcn{flex:1;min-width:0;display:flex;align-items:center;gap:10px;text-align:left;padding:8px 10px}
+.mcr .mcn:disabled{opacity:1}
+.mcr .mcc{font-size:20px;color:var(--accent)}
+.mcr>button:not(.mcn){width:46px;padding:0;flex:0 0 auto}
+.mcr button:disabled:not(.mcn){opacity:.3}
+.mcr.off .mcn{opacity:.5}
 .el.flash{animation:flash 1.8s ease-out}
 @keyframes flash{0%,40%{box-shadow:0 0 0 4px var(--ic,var(--accent))}100%{box-shadow:0 0 0 0 transparent}}
 .crow.colored .cd,.crow.colored .ct,.crow.colored .cm,.crow.colored .pt2,.crow.colored .chip{color:inherit}

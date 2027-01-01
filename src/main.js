@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '6.6';
+const VERSION = '6.7';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -313,9 +313,9 @@ async function setS(obj) {
   await batch(Object.entries(obj).map(([k, v]) => ({ sql: 'INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)', params: [k, String(v)] })));
 }
 async function loadPages() {
-  pages = (await q('SELECT id, name, icon, sort, fg, bd, cmode, plk, ptype, dir, tlo, tlz, tle, shop, tlw, tlk, tagp, lexw FROM pages ORDER BY sort, id'))
+  pages = (await q('SELECT id, name, icon, sort, fg, bd, cmode, plk, ptype, dir, tlo, tlz, tle, shop, tlw, tlk, tagp, lexw, mcfg FROM pages ORDER BY sort, id'))
     .map(r => ({ id: r[0], name: r[1], icon: r[2] || '', sort: r[3], fg: r[4] || '', bd: r[5] || '', cmode: r[6] || '', plk: !!r[7], ptype: r[8] || '', dir: r[9] || '',
-      tlo: r[10] || 'asc', tlz: r[11] || 'full', tle: r[12] ? 1 : 0, shop: r[13] ? 1 : 0, tlw: r[14] ? 1 : 0, tlk: r[15] === 0 ? 0 : 1, tagp: r[16] ? 1 : 0, lexw: r[17] ? 1 : 0 }));
+      tlo: r[10] || 'asc', tlz: r[11] || 'full', tle: r[12] ? 1 : 0, shop: r[13] ? 1 : 0, tlw: r[14] ? 1 : 0, tlk: r[15] === 0 ? 0 : 1, tagp: r[16] ? 1 : 0, lexw: r[17] ? 1 : 0, mcfg: r[18] || '' }));
 }
 
 function rowToItem(r) {
@@ -903,10 +903,10 @@ async function renderHome(sec) {
     const parked = isParked(it);
     const pt = await parentTitle(it);
     const c = await homeColor(it);
-    html += `<div class="crow${c ? ' colored' : ''}" data-id="${it.id}" style="${c ? `border-color:${c};--bcol:${c};color:${c}` : ''}">
-        <div data-act="open">${cdHtml(it, true)}</div>
-        <div class="ct" data-act="open">${pt ? `<span class="pt2">${esc(pt)} ›</span> ` : ''}${esc(it.title || '(üres)')}</div>
-        <div class="cm" data-act="open"><span>${esc(fmtDateTime(it.due))}</span>${p ? `<span class="chip">${esc(pageLabel(p))}</span>` : ''}${it.recur ? '<span class="chip">↻</span>' : ''}${parked ? '<span class="chip next">kész ebben a körben</span>' : ''}</div>
+    html += `<div class="crow${c ? ' colored' : ''}" data-id="${it.id}" data-hold style="${c ? `border-color:${c};--bcol:${c};color:${c}` : ''}">
+        <div>${cdHtml(it, true)}</div>
+        <div class="ct">${pt ? `<span class="pt2">${esc(pt)} ›</span> ` : ''}${esc(it.title || '(üres)')}</div>
+        <div class="cm"><span>${esc(fmtDateTime(it.due))}</span>${p ? `<span class="chip">${esc(pageLabel(p))}</span>` : ''}${it.recur ? '<span class="chip">↻</span>' : ''}${parked ? '<span class="chip next">kész ebben a körben</span>' : ''}</div>
       </div>`;
   }
   sec.innerHTML = `<div class="list" style="margin-top:6px">${html || '<div class="empty">Nincs időzített bejegyzés.<br>Egy bejegyzést hosszan nyomva, a menüben a ⏰ Időzítés résznél állíthatsz be időpontot.</div>'}</div>`;
@@ -1036,9 +1036,9 @@ document.addEventListener('click', e => {
 function modal(title, bodyHtml, { full = false, footer = '', onClose = null, ok = false } = {}) {
   const ov = document.createElement('div');
   ov.className = 'ov' + (full ? ' full' : '');
-  // ok: az ablak magától ment – a bezáró gomb egy zöld ✓ (mentés és vissza), nem ✕
-  const xb = ok ? '<button class="okx" data-x title="Kész – vissza">✓</button>' : '<button class="ghost" data-x style="font-size:20px">✕</button>';
-  ov.innerHTML = `<div class="md"><div class="mh"><span class="mt">${title}</span>${xb}</div>
+  // ok: az ablak magától ment – a cím alatt egy széles „‹ Vissza” gomb zárja be (v6.7; szövegként más felirat is lehet), nem ✕
+  const xb = ok ? '' : '<button class="ghost" data-x style="font-size:20px">✕</button>';
+  ov.innerHTML = `<div class="md"><div class="mh"><span class="mt">${title}</span>${xb}</div>${ok ? `<div class="mbk"><button class="okx" data-x>‹ ${typeof ok === 'string' ? ok : 'Vissza'}</button></div>` : ''}
     <div class="mb">${bodyHtml}</div>${footer ? `<div class="mf">${footer}</div>` : ''}</div>`;
   document.body.appendChild(ov);
   const m = { el: ov, close: null };
@@ -1392,6 +1392,113 @@ function moveFlow(it) {
 const unitOpts = sel => ['min', 'hour', 'day'].map(u => `<option value="${u}"${u === sel ? ' selected' : ''}>${{ min: 'perc', hour: 'óra', day: 'nap' }[u]}</option>`).join('');
 const elLabel = it => (isEntry(it) ? (it.parent_id ? '▫️ Sor' : '📄 Bejegyzés') : `${EL[it.kind].icon} ${EL[it.kind].name}`);
 
+/** ✏ Szerkesztés gomb a fájl-, mappa- és edzésmenükben; a .edo részek csak utána látszanak (v6.7). */
+const ED_BTN = '<button class="mi noed" data-act="ro"><span class="mii">✏</span><span class="mil">Szerkesztés engedélyezése<small>átnevezés, törlés – kilépéskor magától visszazár</small></span></button><button class="mi edo edon1" data-act="ro"><span class="mii">🔏</span><span class="mil">Szerkesztés lezárása</span></button>';
+/** A ✏ / 🔏 gomb: be- vagy kikapcsolja a szerkesztést. Igaz, ha ez a koppintás ezzel elintéződött (a dupla koppintás második fele is). */
+function edTap(m, b) {
+  const now = Date.now();
+  if (m.edT && now - m.edT < 400) return true;
+  if (b.dataset.act !== 'ro') return false;
+  m.edT = now;
+  const on = m.el.querySelector('.md').classList.toggle('edon');
+  const t = m.el.querySelector('textarea.ttl');
+  if (on && t) { t.style.height = 'auto'; t.style.height = `${Math.min(t.scrollHeight + 4, Math.round(innerHeight * 0.4))}px`; }
+  m.el.querySelector('.mb').scrollTop = 0;
+  return true;
+}
+
+// ── a menü gombjai oldalanként: mi látszik és milyen sorrendben (v6.7, pages.mcfg) ──
+const MENU_KEYS = [
+  ['done', '✅', 'Feladat kész', 'időzített elemnél kikapcsolva is látszik'],
+  ['ro', '✏', 'Szerkesztés engedélyezése', 'mindig látszik; utána jön elő alatta a Törlés is'],
+  ['view', '📖', 'Megnyitás', 'jegyzet olvasása, link, kép'],
+  ['ask', '💬', 'Kérdezek az AI-tól', '', p => isTagPage(p) || isEngPage(p)],
+  ['time', '⏰', 'Időzítés'],
+  ['voice', '🔊', 'Hang'],
+  ['engmore', '➕', 'Új példamondatok', '', p => isEngPage(p)],
+  ['det', '📖', 'Részletes leírás', '', p => isDetPage(p)],
+  ['pic', '🖼', 'Képek a Wikipédiáról', '', p => isDetPage(p)],
+  ['tlcol', '🎨', 'Jelölés', '', p => isTlPage(p) && p.tlk],
+  ['addin', '➕', 'Hozzáadás a bejegyzésbe'],
+  ['ins', '⤵️', 'Beszúrás alá'],
+  ['move', '⇄', 'Áthelyezés'],
+  ['fav', '☆', 'Kedvenc'],
+  ['tags', '🏷', 'Címkék', '', p => isTagPage(p)],
+  ['cats', '🗂', 'Kategóriák', '', p => isTagPage(p)],
+  ['aifill', '🤖', 'AI-feltöltés ide'],
+  ['alpha', '🔤', 'ABC sorrendbe'],
+  ['lock', '🔒', 'Zárolás'],
+];
+/** Feladatos oldal (Tenni, Venni…): alapból csak itt van ✅ Feladat kész gomb; az adatoknál nincs értelme. */
+const isTaskPage = p => !!p && !p.ptype && !p.tagp && (!!p.shop || /tenni|venni|teend|felad|bevás|munka/i.test(p.name));
+/** [[kulcs, látszik]…] az oldal sorrendjében. A mentett listából hiányzó (később bekerült) gomb az alapsorrend szerinti helyére kerül. */
+function menuCfg(p) {
+  const def = MENU_KEYS.map(k => [k[0], k[0] === 'done' ? (isTaskPage(p) ? 1 : 0) : 1]);
+  let c = [];
+  try { c = JSON.parse((p && p.mcfg) || '[]').filter(x => Array.isArray(x) && def.some(d => d[0] === x[0])); } catch { c = []; }
+  if (!c.length) return def;
+  def.forEach((d, i) => { if (!c.some(x => x[0] === d[0])) c.splice(i ? c.findIndex(x => x[0] === def[i - 1][0]) + 1 : 0, 0, d); });
+  return c;
+}
+/** ⚙️ → 📑 Oldalak → ✏: a hosszú nyomás menüjének gombjai ezen az oldalon. */
+function openMenuCfg(p) {
+  const meta = new Map(MENU_KEYS.map(k => [k[0], k]));
+  const vis = k => !meta.get(k)[4] || meta.get(k)[4](p);
+  let c = menuCfg(p).map(x => x.slice()), ch = false;
+  const m = modal(`☰ ${esc(pageLabel(p))}: a menü gombjai`, '<p class="hint" style="margin-top:0">Ez jön elő ezen az oldalon egy elemet hosszan nyomva. Koppints a névre: látsszon vagy ne. A ▲▼ a sorrend. Mindig csak azok a gombok jönnek elő, amelyeknek az adott elemnél van értelme.</p><div data-mc></div>', {
+    ok: 'Mentés és vissza', footer: '<button data-act="mcdef">↺ Alaphelyzet</button>',
+    onClose: async () => { if (ch) { p.mcfg = c ? JSON.stringify(c) : ''; await run('UPDATE pages SET mcfg = ? WHERE id = ?', [p.mcfg, p.id]); const q2 = pageById(p.id); if (q2) q2.mcfg = p.mcfg; toast('✔ A menü beállítva', 1800); } },
+  });
+  const draw = () => {
+    const l = (c || menuCfg({ ...p, mcfg: '' })).filter(x => vis(x[0]));
+    mq(m, '[data-mc]').innerHTML = l.map(([k, on], i) => {
+      const [, ic, name, sub] = meta.get(k), fix = k === 'ro';
+      return `<div class="mcr${on || fix ? '' : ' off'}" data-k="${k}"><button class="mcn" data-mt${fix ? ' disabled' : ''}><span class="mcc">${on || fix ? '☑' : '☐'}</span><span class="mii">${ic}</span><span class="mil">${name}${sub ? `<small>${sub}</small>` : ''}</span></button><button data-mu${i ? '' : ' disabled'} aria-label="feljebb">▲</button><button data-md${i < l.length - 1 ? '' : ' disabled'} aria-label="lejjebb">▼</button></div>`;
+    }).join('');
+  };
+  draw();
+  m.el.addEventListener('click', e => {
+    if (e.target.closest('[data-act=mcdef]')) { c = null; ch = true; draw(); return; }
+    const b = e.target.closest('[data-mt],[data-mu],[data-md]');
+    if (!b || b.disabled) return;
+    if (!c) c = menuCfg({ ...p, mcfg: '' }).map(x => x.slice());
+    ch = true;
+    const k = b.closest('.mcr').dataset.k, i = c.findIndex(x => x[0] === k);
+    if (b.dataset.mt != null) c[i][1] = c[i][1] ? 0 : 1;
+    else {
+      const d = b.dataset.mu != null ? -1 : 1;
+      let j = i + d;
+      while (c[j] && !vis(c[j][0])) j += d;              // az ezen az oldalon nem létező gombokat átugorja
+      if (c[j]) { const [x] = c.splice(i, 1); c.splice(j, 0, x); }
+    }
+    draw();
+  });
+  return m;
+}
+
+/** ⏰ oldal: csak tájékoztat (v6.7). Hosszú nyomásra: feladat kész és ugrás oda, ahol a bejegyzés valójában van. */
+async function openDueMenu(id) {
+  let it = await getItem(id);
+  if (!it) return;
+  if (it.hidden) { if (!(await unlockFlow())) return; it = await getItem(id); }
+  const p = pageById(it.page_id);
+  const parent = it.parent_id ? await getItem(it.parent_id) : null;
+  const btn = (act, ic, label, sub) => `<button class="mi" data-act="${act}"><span class="mii">${ic}</span><span class="mil">${label}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
+  const back = isParked(it);
+  const m = modal(`<div class="rohead two">${esc(it.title || '(üres)')}</div>`, `<div class="menu">
+    ${back ? btn('done', '↩', 'Mégsem kész', 'ebben a körben már kész – visszaállítja az előző időpontot') : btn('done', '✅', 'Feladat kész', it.recur ? `következő: ${esc(fmtDateTime(nextDue(it.due, it.recur, it.recur_n, Date.now(), it.anchor_day)))}` : `időpontja: ${esc(fmtDateTime(it.due))}`)}
+    ${btn('go', '📍', 'Ugrás az eredeti helyére', `${esc(pageLabel(p))}${parent ? ` › ${esc(parent.title || '(üres)')}` : ''} – ott szerkeszthető`)}</div>`, { ok: true });
+  m.el.querySelector('.md').classList.add('menusheet');
+  m.el.addEventListener('click', async e => {
+    const b = e.target.closest('.menu [data-act]');
+    if (!b) return;
+    try {
+      await m.close();
+      if (b.dataset.act === 'done') { await toggleDone(it); await renderAll(); } else await jumpToItem(p, it.id, it.parent_id);
+    } catch (er) { toast('❌ ' + errText(er), 4000); }
+  });
+}
+
 /** A menü egy elemhez. Felül a cím (bejegyzésnél, sornál átírható), alatta a lehetőségek egymás alatt. */
 async function openMenu(id, { onClosed = null } = {}) {
   let it = await getItem(id);
@@ -1403,62 +1510,68 @@ async function openMenu(id, { onClosed = null } = {}) {
   const isRow = entry && !!it.parent_id;
   let t0 = it.title;
   let after = null;                         // a menü bezárása után futó lépés (pl. időzítés ablak)
-  let gone = false;
-  const head = entry && it.ro ? `<div class="rohead">${isRow ? rowTitleHtml(it.title) : esc(it.title)}</div>` : entry
-    ? `<textarea data-f="title" rows="2" class="ttl" placeholder="${isRow ? 'Sor szövege' : 'Cím'}">${esc(it.title)}</textarea>`
+  let gone = false, edWas = false;
+  // v6.7: a szerkesztés alapból zárva van (a .edo részek csak a ✏ után látszanak), és a menü bezárásakor magától visszazár
+  const ph = isRow ? 'Sor szövege' : 'Cím';
+  const head = entry ? `<div class="rohead two noed">${isRow ? rowTitleHtml(it.title) : esc(it.title || '(üres)')}</div><textarea data-f="title" rows="2" class="ttl edo" placeholder="${ph}">${esc(it.title)}</textarea>`
     : `<span>${elLabel(it)}</span>`;
   const where = `📁 ${esc(pageLabel(p))}${parent ? ` › 📄 ${esc(parent.title || '(üres)')}` : ''}${it.lk ? ' · 🔒 zárt' : ''}`;
-  const btn = (act, ic, label, sub = '') => `<button class="mi" data-act="${act}"><span class="mii">${ic}</span><span class="mil">${label}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
-  const items = [];
-  if (canAsk(it, p)) items.push(btn('ask', '💬', 'Kérdezek az AI-tól', 'erről a szócikkről, itt az appban'));
+  const btn = (act, ic, label, sub = '', cls = '') => `<button class="mi${cls}" data-act="${act}"><span class="mii">${ic}</span><span class="mil">${label}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
+  const has = {};                                        // kulcs → a gomb(ok); a sorrendet és hogy mi látszik, az oldal beállítása adja (menuCfg)
+  const put = (k, ...h) => { has[k] = (has[k] || '') + h.join(''); };
   const tlTop = isTlPage(p) && !it.parent_id;           // idővonal eleme: dátum és jelölés, nincs kész / időzítés
+  const force = new Set(['ro']);                         // akkor is látszik, ha az oldalon ki van kapcsolva
   if (entry && !tlTop) {
-    if (it.done) items.push(btn('done', '↩', 'Visszavonás', 'a kész jelölés visszavonása'));
-    else if (isParked(it)) items.push(btn('done', '↩', 'Visszavonás', 'kész ebben a körben – visszaállítja az előző időpontot'));
-    else if (it.recur && it.due) items.push(btn('done', '✅', 'Kész', `következő: ${esc(fmtDateTime(nextDue(it.due, it.recur, it.recur_n, Date.now(), it.anchor_day)))}`));
-    else items.push(btn('done', '✅', 'Kész'));
+    if (it.done || isParked(it) || it.due) force.add('done');
+    if (it.done) put('done', btn('done', '↩', 'Mégsem kész', 'a feladat visszakerül a többi közé'));
+    else if (isParked(it)) put('done', btn('done', '↩', 'Mégsem kész', 'ebben a körben már kész – visszaállítja az előző időpontot'));
+    else if (it.recur && it.due) put('done', btn('done', '✅', 'Feladat kész', `következő: ${esc(fmtDateTime(nextDue(it.due, it.recur, it.recur_n, Date.now(), it.anchor_day)))}`));
+    else put('done', btn('done', '✅', 'Feladat kész', it.due ? `időpontja: ${esc(fmtDateTime(it.due))}` : ''));
   }
-  items.push(btn('del', '🗑', 'Törlés'));
-  if (tlTop) {
-    if (!it.ro) items.push(btn('tldate', '📅', 'Dátum', it.tly != null ? esc(fmtTlR(it)) : 'nincs megadva'));
-    if (p.tlk) items.push(btn('tlcol', '🎨', 'Jelölés', TL_MARKS[it.tlc] ? `${TL_MARKS[it.tlc].dot} ${TL_MARKS[it.tlc].name}` : 'nincs'));
-  }
+  put('ro', btn('ro', '✏', 'Szerkesztés engedélyezése', entry ? 'átírás, törlés – kilépéskor magától visszazár' : 'módosítás, törlés – kilépéskor magától visszazár', ' noed'), btn('ro', '🔏', 'Szerkesztés lezárása', entry ? 'elmenti, amit átírtál' : '', ' edo edon1'));
+  if (tlTop) put('ro', btn('tldate', '📅', 'Dátum', it.tly != null ? esc(fmtTlR(it)) : 'nincs megadva', ' edo'));
+  if (it.kind === 'note') put('ro', btn('noteed', '📝', 'Jegyzet szerkesztése', '', ' edo'));
+  if (it.kind === 'link') put('ro', btn('link', '✏', 'Link szerkesztése', '', ' edo'));
+  if (isRow && isDetPage(p) && !it.lk && it.images.length) put('ro', btn('lxpdel', '🖼', 'Kép törlése', 'a szócikk képe; később újra kérhető', ' edo'));
+  put('ro', btn('del', '🗑', 'Törlés', '', ' edo'));
+  if (canAsk(it, p)) put('ask', btn('ask', '💬', 'Kérdezek az AI-tól', 'erről a szócikkről, itt az appban'));
+  if (tlTop && p.tlk) put('tlcol', btn('tlcol', '🎨', 'Jelölés', TL_MARKS[it.tlc] ? `${TL_MARKS[it.tlc].dot} ${TL_MARKS[it.tlc].name}` : 'nincs'));
   if (entry && !tlTop) {
     await loadVoiceIdx();
     const v = voiceOf(it);
-    items.push(btn('voice', '🔊', 'Hang', v ? esc(v) : 'nincs – hangfelvétel csatolása'));
+    put('voice', btn('voice', '🔊', 'Hang', v ? esc(v) : 'nincs – hangfelvétel csatolása'));
+    put('time', btn('time', '⏰', 'Időzítés', it.due ? `${esc(fmtDateTime(it.due))}${recText(it)}` : 'nincs'));
   }
-  if (entry && !tlTop) items.push(btn('time', '⏰', 'Időzítés', it.due ? `${esc(fmtDateTime(it.due))}${recText(it)}` : 'nincs'));
-  if (it.kind === 'note') items.push(btn('note', '📝', it.ro ? 'Jegyzet olvasása' : 'Jegyzet szerkesztése'));
-  if (it.kind === 'link') items.push(btn('url', '🌐', 'Megnyitás a böngészőben', esc(shortUrl((it.links[0] || {}).url))), btn('link', '✏', 'Link szerkesztése'));
-  if (it.kind === 'img') items.push(btn('img', '🔍', 'Megnyitás teljes képernyőn'));
-  if (entry && !it.parent_id) items.push(btn('addin', '➕', 'Hozzáadás a bejegyzésbe', 'sor, jegyzet, link vagy kép – a végére'));
-  if (isRow && isDetPage(p) && !it.lk) items.push(btn('lxdet', '📖', it.note ? 'Részletes leírás újraírása' : 'Részletes leírás kérése', it.note ? 'az AI újat ír a mostani helyett' : 'hosszabb szöveg a rövid magyarázat alá'));
-  if (isRow && isDetPage(p) && !it.lk) items.push(it.images.length ? btn('lxpdel', '🖼', 'Kép törlése', 'a szócikk képe; később újra kérhető') : btn('lxpget', '🖼', 'Kép keresése a Wikipédián', 'ingyenes, ha van szabadon használható'));
+  if (it.kind === 'note') put('view', btn('note', '📖', 'Jegyzet olvasása'));
+  if (it.kind === 'link') put('view', btn('url', '🌐', 'Megnyitás a böngészőben', esc(shortUrl((it.links[0] || {}).url))));
+  if (it.kind === 'img') put('view', btn('img', '🔍', 'Megnyitás teljes képernyőn'));
+  if (entry && !it.parent_id) put('addin', btn('addin', '➕', 'Hozzáadás a bejegyzésbe', 'sor, jegyzet, link vagy kép – a végére'));
+  if (isRow && isDetPage(p) && !it.lk) {
+    put('det', btn('lxdet', '📖', it.note ? 'Részletes leírás újraírása' : 'Részletes leírás kérése', it.note ? 'az AI újat ír a mostani helyett' : 'hosszabb szöveg a rövid magyarázat alá'));
+    if (!it.images.length) put('pic', btn('lxpget', '🖼', 'Kép keresése a Wikipédián', 'ingyenes, ha van szabadon használható'));
+  }
   const nPic = entry && !it.parent_id && !it.lk && isDetPage(p) ? num(await qVal("SELECT COUNT(*) FROM items WHERE parent_id = ? AND kind = '' AND lk = 0 AND src <> '' AND IFNULL(images, '') IN ('', '[]')", [it.id]), 0) : 0;
-  if (nPic) items.push(btn('picall', '🖼', 'Képek a szócikkekhez', `${nPic} szócikknél nincs még kép (Wikipédia, ingyenes)`));
+  if (nPic) put('pic', btn('picall', '🖼', 'Képek a szócikkekhez', `${nPic} szócikknél nincs még kép (Wikipédia, ingyenes)`));
   const nDet = entry && !it.parent_id && !it.lk && isDetPage(p) ? num(await qVal("SELECT COUNT(*) FROM items WHERE parent_id = ? AND kind = '' AND lk = 0 AND src <> '' AND IFNULL(note, '') = ''", [it.id]), 0) : 0;
-  if (nDet) items.push(btn('detall', '📖', 'Részletes leírás pótlása', `${nDet} szócikknél van még csak rövid magyarázat`));
+  if (nDet) put('det', btn('detall', '📖', 'Részletes leírás pótlása', `${nDet} szócikknél van még csak rövid magyarázat`));
   const engB = isEngPage(p) && p._engb === it.id;
-  if (isEngPage(p) && it.parent_id === p._engb && isRow && lexCut(it.title) > 0) items.push(btn('engmore', '➕', 'Új példamondatok', 'két új mondat az AI-tól, a meglévők megmaradnak'));
-  if (engB) items.push(btn('aifill', '🤖', 'Új angol szavak', 'a következők a listáról, vagy a saját szavaid'));
-  else if (entry && !it.parent_id) items.push(btn('aifill', '🤖', 'AI-feltöltés ide', 'címszavak a bejegyzés alá, három AI-val'));
-  if (entry && !it.parent_id && !engB && num(await qVal("SELECT COUNT(*) FROM items WHERE parent_id = ? AND kind = ''", [it.id]), 0) > 1) items.push(btn('alpha', '🔤', 'ABC sorrendbe', 'a sorok ábécérendben (magyar ábécé)'));
-  if ((entry || it.kind === 'note') && (it.ro || it.src || (parent && parent.src))) {
-    items.push(it.ro ? btn('ro', '✏', 'Szerkesztés engedélyezése', `le van zárva, hogy véletlenül se módosuljon${entry && !it.parent_id ? ' – az alatta lévő szövegekkel együtt oldja fel' : ''}`)
-      : btn('ro', '🔏', 'Szerkesztés lezárása', 'csak olvasható lesz, a billentyűzet sem jön elő'));
-  }
-  if (canFav(it, p)) items.push(btn('fav', it.fav ? '⭐' : '☆', it.fav ? 'Kedvenc – levétel' : 'Kedvenc', it.fav ? 'most a kedvencek között van' : 'felkerül a ⭐ Kedvencek listájára'));
-  if (canTag(it, p)) items.push(btn('tags', '🏷', 'Címkék', it.tags.length ? it.tags.map(esc).join(' · ') : 'még nincs'), btn('cats', '🗂', 'Kategóriák', it.cats ? it.cats.filter(Boolean).map(esc).join(' · ') : 'még nincs'));
-  if (!tlTop) items.push(btn('ins', '⤵️', 'Beszúrás alá', 'új elem közvetlenül ez alá'));
-  items.push(btn('move', '⇄', 'Áthelyezés', 'másik oldalra vagy bejegyzés alá'));
+  if (isEngPage(p) && it.parent_id === p._engb && isRow && lexCut(it.title) > 0) put('engmore', btn('engmore', '➕', 'Új példamondatok', 'két új mondat az AI-tól, a meglévők megmaradnak'));
+  if (engB) put('aifill', btn('aifill', '🤖', 'Új angol szavak', 'a következők a listáról, vagy a saját szavaid'));
+  else if (entry && !it.parent_id) put('aifill', btn('aifill', '🤖', 'AI-feltöltés ide', 'címszavak a bejegyzés alá, három AI-val'));
+  if (entry && !it.parent_id && !engB && num(await qVal("SELECT COUNT(*) FROM items WHERE parent_id = ? AND kind = ''", [it.id]), 0) > 1) put('alpha', btn('alpha', '🔤', 'ABC sorrendbe', 'a sorok ábécérendben (magyar ábécé)'));
+  if (canFav(it, p)) put('fav', btn('fav', it.fav ? '⭐' : '☆', it.fav ? 'Kedvenc – levétel' : 'Kedvenc', it.fav ? 'most a kedvencek között van' : 'felkerül a ⭐ Kedvencek listájára'));
+  if (canTag(it, p)) { put('tags', btn('tags', '🏷', 'Címkék', it.tags.length ? it.tags.map(esc).join(' · ') : 'még nincs')); put('cats', btn('cats', '🗂', 'Kategóriák', it.cats ? it.cats.filter(Boolean).map(esc).join(' · ') : 'még nincs')); }
+  if (!tlTop) put('ins', btn('ins', '⤵️', 'Beszúrás alá', 'új elem közvetlenül ez alá'));
+  put('move', btn('move', '⇄', 'Áthelyezés', 'másik oldalra vagy bejegyzés alá'));
   if (!it.parent_id) {
     const sub = entry ? 'a bejegyzés és minden, ami alatta van – PIN-nel védve, titkosítva' : 'PIN nélkül csak egy 🔒 jel látszik a helyén – titkosítva';
     const pl = p && p.plk ? ' (az egész oldal is zárolva van)' : '';
-    items.push(btn('lock', it.olk ? '🔓' : '🔒', it.olk ? 'Zárolás megszüntetése' : 'Zárolás', (it.olk ? '' : sub) + pl));
+    if (it.olk) force.add('lock');
+    put('lock', btn('lock', it.olk ? '🔓' : '🔒', it.olk ? 'Zárolás megszüntetése' : 'Zárolás', (it.olk ? '' : sub) + pl));
   }
+  const items = menuCfg(p).filter(([k, on]) => has[k] && (on || force.has(k))).map(([k]) => has[k]);
   const saveTitle = async () => {
-    if (gone || !entry) return;
+    if (gone || !entry || !edWas) return;
     const f = mq(m, '[data-f=title]');
     const v = f ? f.value.replace(/^\s*\n/, '').replace(/\s+$/, '') : t0;
     if (v === t0) return;
@@ -1478,6 +1591,13 @@ async function openMenu(id, { onClosed = null } = {}) {
   m.el.addEventListener('click', async e => {
     const b = e.target.closest('[data-act]');
     if (!b || !b.closest('.menu')) return;
+    if (b.dataset.act === 'ro') {
+      edWas = true;
+      try { await saveTitle(); } catch (er) { toast('❌ ' + errText(er), 4000); return; }
+      const h = mq(m, '.rohead');
+      if (h) h.innerHTML = isRow ? rowTitleHtml(it.title) : esc(it.title || '(üres)');
+    }
+    if (edTap(m, b)) return;
     try {
       if (b.dataset.act !== 'del') await saveTitle();
       switch (b.dataset.act) {
@@ -1489,12 +1609,6 @@ async function openMenu(id, { onClosed = null } = {}) {
         }
         case 'voice': after = () => openVoice(it.id, { onClosed }); await m.close(); break;
         case 'tldate': after = () => editTlDate(it.id); await m.close(); break;
-        case 'ro': {
-          const v = it.ro ? 0 : 1;
-          await run("UPDATE items SET ro = ? WHERE id = ? OR (parent_id = ? AND kind IN ('', 'note'))", [v, it.id, it.id]);
-          toast(v ? '🔏 Lezárva – csak olvasható' : '✏ Szerkeszthető', 2500);
-          await m.close(); break;
-        }
         case 'aifill': after = () => (isEngPage(p) && p._engb === it.id ? openEng(p) : openAiFill(it.page_id, it.id)); expanded.add(it.id); await m.close(); break;
         case 'alpha': await sortRowsAlpha(it.id); expanded.add(it.id); toast('🔤 ABC sorrendbe téve'); await m.close(); break;
         case 'cats': after = async () => { await editItemCats(it); await renderAll(); }; await m.close(); break;
@@ -1518,6 +1632,7 @@ async function openMenu(id, { onClosed = null } = {}) {
         case 'tlcol': after = () => pickTlMark(it.id); await m.close(); break;
         case 'time': after = () => openTimer(it.id, { onClosed }); await m.close(); break;
         case 'note': after = () => openNoteEditor({ id: it.id }); await m.close(); break;
+        case 'noteed': after = () => openNoteEditor({ id: it.id, edit: true }); await m.close(); break;
         case 'link': after = () => openLinkEditor({ id: it.id }); await m.close(); break;
         case 'url': await openUrl(it); break;
         case 'img': {
@@ -1770,22 +1885,23 @@ $('audfile').onchange = onAudioFile;
 
 // ── jegyzet, link ─────────────────────────────────────────────────────────────
 /** Jegyzet szerkesztése (o.id) vagy új jegyzet (o.pid, o.parent, o.pos). Bezáráskor ment; üresen hagyott jegyzet nem marad meg. */
-/** Lezárt (AI-val vagy könyvből készült) jegyzet: csak olvasható, nem jön elő a billentyűzet. */
+/** Minden meglévő jegyzet olvasva nyílik (v6.7), nem jön elő a billentyűzet; átírni a ✏ Szerkesztés gombbal lehet. */
 async function openNoteReader(it) {
   const par = it.parent_id ? await getItem(it.parent_id) : null;
-  const m = modal(`📝 ${esc(par ? par.title.split('\n')[0] : 'Jegyzet')}`, `<div class="noteread">${esc(it.note)}</div>
-    <p class="hint">🔏 Csak olvasható.${par && par.src ? ` Forrás: ${esc(srcText(par))}.` : ''} Szerkeszteni a jegyzet hosszú nyomásos menüjéből lehet (✏ Szerkesztés engedélyezése).</p>`,
-  { full: true, footer: '<button data-act="cpy">📋 Másolás</button>' });
+  const m = modal(`📝 ${esc(par ? par.title.split('\n')[0] : 'Jegyzet')}`, `<div class="noteread">${esc(it.note)}</div>${par && par.src ? `<p class="hint">Forrás: ${esc(srcText(par))}.</p>` : ''}`,
+  { full: true, ok: true, footer: '<button data-act="cpy">📋 Másolás</button><button data-act="ed">✏ Szerkesztés</button>' });
+  m.el.querySelector('.mt').classList.add('two');
   mq(m, '[data-act=cpy]').onclick = async () => { try { await navigator.clipboard.writeText(it.note); toast('📋 Kimásolva'); } catch { toast('A másolás nem sikerült'); } };
+  mq(m, '[data-act=ed]').onclick = async () => { await m.close(); await openNoteEditor({ id: it.id, edit: true }); };
 }
 async function openNoteEditor(o) {
   let it = o.id ? await getItem(o.id) : null;
   if (it && it.hidden) { if (!(await unlockFlow())) return; it = await getItem(o.id); }
-  if (it && it.ro) return openNoteReader(it);
+  if (it && !o.edit) return openNoteReader(it);
   const pid = it ? it.page_id : o.pid;
   const m = modal(it ? '📝 Jegyzet' : '📝 Új jegyzet', '<textarea data-f="note" class="notearea" placeholder="Jegyzet…"></textarea>', {
     full: true,
-    ok: true,
+    ok: 'Mentés és vissza',
     onClose: async () => {
       const v = mq(m, '[data-f=note]').value;
       try {
@@ -2172,6 +2288,7 @@ function bindPager() {
         if (el.dataset.gid) await openGymExMenu(fp, Number(el.dataset.gid));
         else if (el.dataset.fid) await openFileMenu(fp, Number(el.dataset.fid));
         else if (el.dataset.dir != null) await openDirMenu(fp, el.dataset.dir);
+        else if (el.classList.contains('crow')) await openDueMenu(Number(el.dataset.id));
         else await openMenu(Number(el.dataset.id));
       } catch (er) { toast('❌ ' + errText(er), 4000); }
     }, Math.max(0.3, num(S.hold_sec, 2)) * 1000);
@@ -2310,7 +2427,7 @@ function bindPager() {
         }
         case 'fav': await setFav(id, !t.classList.contains('on')); break;
         case 'lexw': await toggleLexw(sec, pageById(pid)); break;
-        case 'open': case 'menu': if (id) await openMenu(id); break;
+        case 'menu': if (row.dataset.lk && !SEC.isUnlocked()) await unlockFlow(); break;   // v6.7: a sor rövid érintésre nem csinál semmit, a menü csak hosszú nyomásra jön
         case 'exp': case 'tap': {
           const lockedNow = !!t.closest('.row').dataset.lk && !SEC.isUnlocked();
           if (expanded.has(id) && !lockedNow) { expanded.delete(id); await rerenderKeep(sec, pageById(pid), id); break; }
@@ -2719,6 +2836,7 @@ async function ensureFolderTables() {
     await exec("UPDATE pages SET tagp = 1 WHERE IFNULL(ptype, '') IN ('', 'tl') AND id IN (SELECT page_id FROM items WHERE src != '')");
   }
   if (!haveI.includes('fav')) await exec('ALTER TABLE items ADD COLUMN fav INTEGER DEFAULT 0');         // v5.6: kedvencek
+  if (!haveP2.includes('mcfg')) await exec("ALTER TABLE pages ADD COLUMN mcfg TEXT DEFAULT ''");            // v6.7: a hosszú nyomás menüje: mi látszik, milyen sorrendben
   if (!haveP2.includes('lexw')) await exec('ALTER TABLE pages ADD COLUMN lexw INTEGER DEFAULT 0');      // v5.4: lexikon – csak a szavak
   // v3.0: kivett fájlok (gone = 1: nincs a telefonon, de a neve, címkéi, bélyegképe megmarad)
   const haveF = (await q('PRAGMA table_info(files)')).map(r => r[1]);
@@ -3161,15 +3279,15 @@ async function openFileMenu(p, fid) {
       <div class="hint">${f.gone ? '📴 nincs a telefonon · ' : ''}${fmtSize(f.size)}${f.mtime ? ` · ${fmtDay(f.mtime)}` : ''}</div>${tagsHtml(f.tags)}</div>
     <div class="menu">${f.gone ? '' : mbtn('fo', '↗', 'Megnyitás', k === 'img' ? 'másik appal (pl. Galéria, szerkesztő)' : 'a telefon megfelelő appjával')}
       ${mbtn('ft', '🏷', 'Címkék', f.tags.length ? f.tags.map(esc).join(' · ') : 'még nincs')}
-      ${mbtn('fr', '✏', 'Átnevezés', f.gone ? 'csak a bejegyzés – visszamásoláskor ezzel a névvel ismeri fel' : '')}
-      ${mbtn('fm', '⇄', 'Áthelyezés', f.gone ? 'másik mappa listájába' : 'másik mappába (a címkék megmaradnak)')}
+      ${ED_BTN}<div class="edo">${mbtn('fr', '✏', 'Átnevezés', f.gone ? 'csak a bejegyzés – visszamásoláskor ezzel a névvel ismeri fel' : '')}
       ${f.gone ? mbtn('fd', '🗑', 'Elfelejtés', 'a név, a címkék és a bélyegkép is törlődik') : mbtn('fd', '🗑', 'Törlés', 'a telefonról is, véglegesen (címkékkel együtt)')}</div>
+      ${mbtn('fm', '⇄', 'Áthelyezés', f.gone ? 'másik mappa listájába' : 'másik mappába (a címkék megmaradnak)')}</div>
     ${f.gone ? '<p class="hint">Ezt a fájlt kivetted a telefonról (pl. helyhiány miatt). Ha ugyanezzel a névvel visszamásolod bármelyik mappába, újra élő lesz a címkéivel együtt.</p>' : ''}
     <p class="hint" style="margin-top:10px">Hely: ${relPath(p, relParent(f.rel))}</p>`, { ok: true });
   m.el.querySelector('.md').classList.add('menusheet');
   m.el.addEventListener('click', async e => {
     const b = e.target.closest('.menu [data-act]');
-    if (!b) return;
+    if (!b || edTap(m, b)) return;
     try {
       switch (b.dataset.act) {
         case 'fo': await m.close(); await openExternal(absOf(p, f.rel)); break;
@@ -3225,12 +3343,12 @@ async function openDirMenu(p, rel) {
   const name = relBase(rel);
   const m = modal(`📁 ${esc(name)}`, `<div class="menu">
       ${depth < MAX_DEPTH ? mbtn('dn', '📁', 'Új almappa') : ''}${mbtn('da', '＋', 'Fájl hozzáadása ide')}
-      ${mbtn('dr', '✏', 'Átnevezés')}${mbtn('dd', '🗑', 'Törlés', 'a benne lévő fájlokkal együtt, a telefonról is')}</div>
+      ${ED_BTN}<div class="edo">${mbtn('dr', '✏', 'Átnevezés')}${mbtn('dd', '🗑', 'Törlés', 'a benne lévő fájlokkal együtt, a telefonról is')}</div></div>
     <p class="hint" style="margin-top:10px">Hely: ${relPath(p, relParent(rel))}</p>`, { ok: true });
   m.el.querySelector('.md').classList.add('menusheet');
   m.el.addEventListener('click', async e => {
     const b = e.target.closest('.menu [data-act]');
-    if (!b) return;
+    if (!b || edTap(m, b)) return;
     try {
       switch (b.dataset.act) {
         case 'dn': await m.close(); await newSubdir(p, rel); break;
@@ -3337,8 +3455,8 @@ function tagDialog(name, cur, all, save) {
     const m = modal('🏷 Címkék', `<p class="hint" style="margin-top:0">${esc(name)}</p>
       <div class="tagpick" data-tp></div>
       <div class="hrow" style="margin-top:12px"><input data-f="nt" placeholder="Új címke…" enterkeyhint="done" style="flex:1;min-width:0"><button data-act="nt">➕ Hozzáad</button></div>
-      <p class="hint">Egy címke egy szó. Ha többet írsz be szóközzel vagy vesszővel elválasztva, mindegyik külön címke lesz. Koppints egy címkére a be- vagy kikapcsoláshoz. Mentés: a zöld ✓.</p>`, {
-      ok: true,
+      <p class="hint">Egy címke egy szó. Ha többet írsz be szóközzel vagy vesszővel elválasztva, mindegyik külön címke lesz. Koppints egy címkére a be- vagy kikapcsoláshoz. </p>`, {
+      ok: 'Mentés és vissza',
       onClose: async () => {
         const tags = all.filter(x => on.has(x.toLowerCase()));
         try { await save(tags); } catch (e) { toast('❌ ' + errText(e)); }
@@ -3524,7 +3642,7 @@ function tlPicker(init, title, { jump = false } = {}) {
     const bad = () => { const v = val(); return v.tey != null && tlCmp(tlEnd(v), v) < 0; };
     const col = (k, v, wide = false, lab = '') => `<div class="tlcol${wide ? ' wide' : ''}"><button data-up="${k}" aria-label="fel">▲</button><div class="tlv">${v}</div>${lab ? `<div class="tll">${lab}</div>` : ''}<button data-dn="${k}" aria-label="le">▼</button></div>`;
     const m = modal(esc(title), '<div class="tlpk" data-pk></div>', {
-      ok: true,
+      ok: jump ? 'Ugrás ide' : 'Mentés és vissza',
       onClose: () => {
         if (cancelled) return resolve(null);
         if (!Number(S0.dg.join('')) || (S1 && !Number(S1.dg.join('')))) toast('0. év nincs – 1 lett belőle');
@@ -3532,7 +3650,7 @@ function tlPicker(init, title, { jump = false } = {}) {
         resolve(val());
       },
     });
-    // a zöld ✓: ha a vége a kezdet előtt van, nem zár be, csak szól
+    // a bezáró gomb: ha a vége a kezdet előtt van, nem zár be, csak szól
     m.el.addEventListener('click', e => {
       if (!e.target.closest('[data-x]') || !bad()) return;
       e.stopPropagation(); e.preventDefault();
@@ -3552,7 +3670,7 @@ function tlPicker(init, title, { jump = false } = {}) {
         <div class="tlprev"><span${isEnd ? '' : ' class="on"'}>${esc(fmtTl(valOf(S0)))}</span>${S1 ? ` – <span${isEnd ? ' class="on"' : ''}${bad() ? ' style="color:#e5484d"' : ''}>${esc(fmtTl(valOf(S1)))}</span>` : ''}</div>
         ${dur ? `<div class="tldurp">⏳ ${esc(dur)}</div>` : ''}
         <div class="hrow tlq2"><button data-q="today">📅 Ma</button><button data-q="yonly">Csak év</button>${isEnd ? '<button data-q="noend">✕ Nincs vége</button>' : ''}<button data-q="cancel">Mégse</button></div>
-        <p class="hint">${jump ? 'Állítsd be, hová ugorjon (elég az év is), majd a zöld ✓.' : isEnd ? 'A vége dátum (pl. halál, egy háború vége). Ha nem kell: ✕ Nincs vége. Mentés: a zöld ✓.' : 'Minden számjegy külön állítható (9 után 0, 0 előtt 9 jön). A hónap és a nap el is hagyható („–”). Ha az eseménynek vége is van (pl. egy életrajznál), fent: ⏹ Vége. Mentés: a zöld ✓.'}</p>`;
+        <p class="hint">${jump ? 'Állítsd be, hová ugorjon (elég az év is), majd ‹ Ugrás ide.' : isEnd ? 'A vége dátum (pl. halál, egy háború vége). Ha nem kell: ✕ Nincs vége.' : 'Minden számjegy külön állítható (9 után 0, 0 előtt 9 jön). A hónap és a nap el is hagyható („–”). Ha az eseménynek vége is van (pl. egy életrajznál), fent: ⏹ Vége.'}</p>`;
     };
     draw();
     m.el.addEventListener('click', e => {
@@ -3641,7 +3759,7 @@ function tlFramed(it, html, kids) {
   // a dátum sorában: eltelt idő, forrásjel, és ▸ ha van mit kinyitni (ha nem fér ki, egy sorral lejjebb)
   // AI-val / könyvből felvett vagy kezdet–vég dátumú elemnél az első sorban csak a kezdő év áll; a pontos dátumok kinyitva látszanak
   const yr = it.tly != null && isEntry(it) && !it.hidden && (it.src || tlEnd(it));
-  const dt = `<div class="tldate"${it.ro ? '' : ' data-act="tldate"'}>${it.tly != null ? esc(fmtTlR(it)) : '📅 nincs dátum – koppints'}</div>`;
+  const dt = `<div class="tldate"${it.ro || it.tly != null ? '' : ' data-act="tldate"'}>${it.tly != null ? esc(fmtTlR(it)) : '📅 nincs dátum – koppints'}</div>`;
   if (yr) {
     const k = html.indexOf('<div class="body"');
     const e = html.indexOf('>', k) + 1;
@@ -4224,12 +4342,12 @@ async function gymClick(act, t, sec, p) {
 async function openGymExMenu(p, id) {
   const x = await gymEx(id);
   if (!x) return;
-  const m = modal(`🏋 ${esc(x.name)}`, `<div class="menu">${mbtn('go', '📋', 'Rögzítés / előzmények')}${mbtn('gr', '✏', 'Átnevezés')}
-    ${mbtn('gu', '⬆', 'Feljebb')}${mbtn('gd', '⬇', 'Lejjebb')}${mbtn('gx', '🗑', 'Törlés', 'az összes sorozatával együtt')}</div>`, { ok: true });
+  const m = modal(`🏋 ${esc(x.name)}`, `<div class="menu">${mbtn('go', '📋', 'Rögzítés / előzmények')}${ED_BTN}<div class="edo">${mbtn('gr', '✏', 'Átnevezés')}${mbtn('gx', '🗑', 'Törlés', 'az összes sorozatával együtt')}</div>
+    ${mbtn('gu', '⬆', 'Feljebb')}${mbtn('gd', '⬇', 'Lejjebb')}</div>`, { ok: true });
   m.el.querySelector('.md').classList.add('menusheet');
   m.el.addEventListener('click', async e => {
     const b = e.target.closest('.menu [data-act]');
-    if (!b) return;
+    if (!b || edTap(m, b)) return;
     try {
       switch (b.dataset.act) {
         case 'go': await m.close(); await gymLogger(p, id); break;
@@ -6665,7 +6783,7 @@ async function openCatEditor() {
 function editItemCats(it) {
   return new Promise(resolve => {
     const c = it.cats ? [...it.cats] : ['', '', ''], l = catList();
-    const m = modal('🗂 Kategóriák', '<div data-ic></div>', { ok: true, onClose: async () => { await setItemCats(it.id, c.some(Boolean) ? c : null); resolve(); } });
+    const m = modal('🗂 Kategóriák', '<div data-ic></div>', { ok: 'Mentés és vissza', onClose: async () => { await setItemCats(it.id, c.some(Boolean) ? c : null); resolve(); } });
     const draw = () => {
       const g = l.a.find(x => x.w === c[0]);
       const row = (i, a) => `<div class="fld"><label>${CAT_LVL[i]}</label><div class="tagpick">${a.map(w => `<button class="tgb cat${c[i] === w ? ' on' : ''}" data-cl="${i}" data-cw="${esc(w)}">${esc(w)}</button>`).join('')}</div></div>`;
@@ -7689,6 +7807,7 @@ function editPage(p) {
         <p class="hint">Jegyzetoldalon: az alsorok végén pipa; a bejelöltek felkerülnek a „🛒 Most venni” keretbe, levételkor vissza a helyükre.</p></div>` : ''}
       ${!p || (!isDir && !isGymPage(p) && !isEngPage(p)) ? `<div class="fld"><label><input type="checkbox" data-f="tagp"${p && p.tagp ? ' checked' : ''}> 🏷 Kategóriák és címkék ezen az oldalon</label>
         <p class="hint">Jegyzetoldalon (lexikon) és idővonalon: a szócikkek 3 kategóriát és legfeljebb 5 címkét kapnak az AI-tól, és a 🏷 gombbal szűrhetsz rájuk. Az oldal átnevezésétől nem változik.</p></div>` : ''}
+      ${p && !isDir && !isGymPage(p) ? '<div class="fld"><button data-act="mcfg">☰ A hosszú nyomás menüjének gombjai</button><p class="hint">Mi látsszon ezen az oldalon, és milyen sorrendben (pl. Feladat kész, Időzítés, Kérdezek az AI-tól).</p></div>' : ''}
       <div class="lbl">Szín (keret és betű) – az oldal minden gombja és eleme ezt kapja („🎨 Oldal” módban)</div><div data-sw></div>
       ${p && !isDir ? `<div class="fld" style="margin-top:12px"><label><input type="checkbox" data-f="plk"${p.plk ? ' checked' : ''}> 🔒 Az egész oldal zárolása (PIN)</label>
         <p class="hint">PIN nélkül az oldal neve látszik a lapválasztóban (🔒 jellel), de a tartalma helyett csak egy lakat. Minden szöveg és kép titkosítva lesz. Az időzített bejegyzések címe a ⏰ oldalon és az értesítésben ilyenkor is látszik.</p></div>` : ''}
@@ -7712,6 +7831,7 @@ function editPage(p) {
       prev();
     });
     m.el.addEventListener('click', e => {
+      if (e.target.closest('[data-act=mcfg]')) { openMenuCfg(p); return; }
       const ic = e.target.closest('[data-ic]');
       if (ic) { mq(m, '[data-f=icon]').value = ic.dataset.ic; prev(); return; }
       if (e.target.closest('[data-act=rndcol]')) {
