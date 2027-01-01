@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '7.0';
+const VERSION = '7.1';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -35,7 +35,7 @@ const DEFAULTS = {
   ai_url_anthropic: '', ai_url_openai: '', ai_url_gemini: '',
   ai_ocr: 'claude-sonnet-5-6', ai_books: '[]', ai_page: '1',
   tl_date_n: '#ffffff', tl_date_d: '#000000', tl_name_n: '', tl_name_d: '',
-  ai_use: 'anthropic,openai,gemini', ai_n: '15', ai_packs: '1', ai_live: '', ai_len: 'mid', ai_lenx: '', ai_lenl: 'none', ai_lend: 'mid', ai_test: '', ai_tests: '', ai_web: '1', ai_lock: '0', ai_spend: '',
+  ai_use: 'anthropic,openai,gemini', ai_n: '15', ai_packs: '1', ai_live: '', ask_blk: '', ai_len: 'mid', ai_lenx: '', ai_lenl: 'none', ai_lend: 'mid', ai_test: '', ai_tests: '', ai_web: '1', ai_lock: '0', ai_spend: '',
   tag_fg_n: '#9ecbff', tag_bg_n: '#1d2b3f', tag_fg_d: '#0b3d91', tag_bg_d: '#dbe7fb',
   hd_fg_n: '#5b8def', hd_fg_d: '#2f6fe0',
   lex_fg_n: '#ffd479', lex_fg_d: '#8a3b00', lex_fs: '19', lex_tx_n: '', lex_tx_d: '', eng_fg_n: '#ffd479', eng_fg_d: '#8a3b00', eng_sort: 'rank',
@@ -595,7 +595,7 @@ const isLexPage = p => isEngPage(p) || (isTagPage(p) && !isTlPage(p));
 function expBtn(it, c) {
   const open = expanded.has(it.id);
   const parts = [];
-  if (c && c.rows) parts.push(`${c.rows} ${isEngPage(pageById(it.page_id)) ? (pageById(it.page_id)._engb === it.id ? 'szó' : 'sor') : isLexPage(pageById(it.page_id)) ? 'szócikk' : 'sor'}${c.rdone ? ` (${c.rdone} kész)` : ''}`);
+  if (c && c.rows) parts.push(`${c.rows} ${isAskBlk(it.id) ? 'kérdés' : isEngPage(pageById(it.page_id)) ? (pageById(it.page_id)._engb === it.id ? 'szó' : 'sor') : isLexPage(pageById(it.page_id)) ? 'szócikk' : 'sor'}${c.rdone ? ` (${c.rdone} kész)` : ''}`);
   if (c && c.note) parts.push('📝' + (c.note > 1 ? c.note : ''));
   if (c && c.link) parts.push('🔗' + (c.link > 1 ? c.link : ''));
   if (c && c.img) parts.push('🖼' + (c.img > 1 ? c.img : ''));
@@ -656,22 +656,24 @@ function lexPicHtml(it) {
   const l = it.links[0];
   return `<div class="lxp"><img data-act="lxpic" loading="lazy" ${imgAttrs(it.images[0])} alt="">${l ? `<div class="lxpc" data-act="lxpsrc">${esc(String(l.name || shortUrl(l.url)).replace(/ \(Wikimedia Commons\)$/, ''))}</div>` : ''}</div>`;
 }
+/** Van-e gombsor a szócikk alján; ha nincs, a forrásjel a szöveg végére kerül (v7.1). */
+const lexBtns = (it, lx) => !it.hidden && !!(it.note || lx.w || isAskRow(it)) && isDetPage(pageById(it.page_id));
 function detHtml(it, lx) {
-  const op = detOpen.has(it.id);
-  return `<div class="lxd"><div class="hrow enr">${it.note ? `<button class="lxdb" data-act="lxd">📖 Részletes ${op ? '▾' : '▸'}</button>` : lx.w ? '<button class="lxdb" data-act="lxdet">➕ Részletes leírás</button>' : ''}${lx.w && !it.lk ? '<button class="enm2" data-act="ask">💬 Kérdezek</button>' : ''}</div>${it.note ? `<div class="lxn"${op ? '' : ' hidden'}>${esc(it.note)}</div>` : ''}</div>`;
+  const op = detOpen.has(it.id), qa = isAskRow(it);
+  return `<div class="lxd"><div class="hrow enr">${qa ? '<button class="lxdb" data-act="asksrc">📍 A szócikkhez</button>' : it.note ? `<button class="lxdb" data-act="lxd">📖 Részletes ${op ? '▾' : '▸'}</button>` : lx.w ? '<button class="lxdb" data-act="lxdet">➕ Részletes leírás</button>' : ''}${lx.w && !it.lk ? '<button class="enm2" data-act="ask">💬 Kérdezek</button>' : ''}${srcMark(it)}</div>${it.note ? `<div class="lxn"${op ? '' : ' hidden'}>${esc(it.note)}</div>` : ''}</div>`;
 }
 /** 📄 Bejegyzés vagy ▫️ sor. o: {sorting, cc (a bejegyzés alatti darabszámok), sub (sor), col} */
 function entryHtml(it, o) {
   const parked = isParked(it), lx = lexParts(it, o), lw = lx && lx.w;
   return `<div class="row el${o.sub ? ' sub' : ''}${it.done ? ' done' : ''}${parked ? ' parked' : ''}${lx && !o.sorting ? ' lxr' : ''}${lw ? ` lxw${lexOpen.has(it.id) ? '' : ' lxc'}` : ''}${colCls(o.col)}" data-id="${it.id}"${it.lk ? ' data-lk="1"' : ''}${colVar(o.col)}>
-    <div class="body" data-act="${lw ? 'lxtap' : o.sub ? 'menu' : 'tap'}" data-hold>${o.sub || o.tl ? '' : '<div class="hd">'}<div class="t">${lx ? `<div class="lxh">${engNo(it)}${esc(lx.h)}${lx.eng ? '' : srcMark(it)}</div><div class="lxm">${!lx.eng ? esc(lx.m) : !it._no ? esc(lx.m) : lw && !lexOpen.has(it.id) ? '' : engFull(it.title)}</div>` : o.sub ? engNo(it) + rowTitleHtml(it.title) : esc(it.title || '(üres)')}${o.tl || lx ? '' : srcMark(it)}${!o.sub && it.olk ? ' <span class="lkm">🔒</span>' : ''}</div>${o.sub || o.tl ? '' : `${o.open && isLexPage(o.p) && o.p.lexw ? COLB : ''}${expBtn(it, o.cc)}</div>`}${lx && !lx.eng && !o.sorting ? lexPicHtml(it) : ''}${o.tl || o.sorting ? '' : itemTagsHtml(it)}${lx && !lx.eng && !o.sorting && (it.note || lx.w) && isDetPage(pageById(it.page_id)) ? detHtml(it, lx) : ''}${dueLine(it)}</div>
+    <div class="body" data-act="${lw ? 'lxtap' : o.sub ? 'menu' : 'tap'}" data-hold>${o.sub || o.tl ? '' : '<div class="hd">'}<div class="t">${lx ? `<div class="lxh">${engNo(it)}${esc(lx.h)}</div><div class="lxm">${!lx.eng ? esc(lx.m) + (lexBtns(it, lx) || o.sorting ? '' : srcMark(it)) : !it._no ? esc(lx.m) : lw && !lexOpen.has(it.id) ? '' : engFull(it.title)}</div>` : o.sub ? engNo(it) + rowTitleHtml(it.title) : esc(it.title || '(üres)')}${o.tl || lx ? '' : srcMark(it)}${!o.sub && it.olk ? ' <span class="lkm">🔒</span>' : ''}</div>${o.sub || o.tl ? '' : `${o.open && isLexPage(o.p) && o.p.lexw ? COLB : ''}${expBtn(it, o.cc)}</div>`}${lx && !lx.eng && !o.sorting ? lexPicHtml(it) : ''}${o.tl || o.sorting ? '' : itemTagsHtml(it)}${lx && !lx.eng && !o.sorting && lexBtns(it, lx) ? detHtml(it, lx) : ''}${dueLine(it)}</div>
     ${o.sorting ? '' : favBtn(it, pageById(it.page_id))}${o.shop && o.sub && !o.sorting && !it.hidden ? `<button class="buyb${it.buy ? ' on' : ''}" data-act="${it.buy ? 'unbuy' : 'buy'}" title="${it.buy ? 'Megvan (vissza a helyére)' : 'Venni kell'}">${it.buy ? '☑' : '☐'}</button>` : ''}
     ${o.sorting && !it.done ? mvHtml(o, !parked) : ''}
   </div>`;
 }
 /** Sor: „címszó – magyarázat” (nagykötőjellel) → a címszó vastagon (lexikon). */
 /** Apró forrásjel: 🌐 internetről (AI), 📖 könyvből, 🌐📖 mindkettőből. A kézzel írt elemen nincs jel. */
-const srcMark = it => (it.src && !it.hidden ? ` <span class="srcm">${it.src.includes('w') ? '🌐' : ''}${it.src.includes('b') ? '📖' : ''}</span>` : '');
+const srcMark = it => (it.src && !it.hidden ? ` <span class="srcm" data-act="srct">${it.src.includes('w') ? '🌐' : ''}${it.src.includes('b') ? '📖' : ''}</span>` : '');
 const srcText = it => [it.src.includes('w') ? '🌐 internet (AI)' : '', it.src.includes('b') ? `📖 ${it.srcb || 'könyv'}` : ''].filter(Boolean).join(' · ');
 function rowTitleHtml(t) {
   const s = String(t || '');
@@ -784,7 +786,7 @@ async function subsHtml(parent, sorting, col) {
   return `<div class="subs${colCls(col)}" data-parent="${parent.id}"${colVar(col)}>${isTlPage(pp) ? itemTagsHtml(parent) : ''}
     <div class="list${eng ? ' engl' : ''}"${eng ? '' : ` data-list="rows" data-parent="${parent.id}"`}>${await elsHtml(active, o)}</div>
     ${rest.length ? `<div class="list">${await elsHtml(rest, o)}</div>` : ''}
-    <div class="addrow"><textarea rows="1" placeholder="Új sor…"></textarea>${addBtns('addrow', 'Új sor')}<button data-act="addnote" title="Jegyzet">📝</button><button data-act="addlink" title="Link">🔗</button><button data-act="addimg" title="Kép">🖼</button><button data-act="aifill" title="AI-feltöltés ide">🤖</button></div>
+    <div class="addrow"><textarea rows="1" placeholder="Új sor…"></textarea>${addBtns('addrow', 'Új sor')}<button data-act="addnote" title="Jegyzet">📝</button><button data-act="addlink" title="Link">🔗</button><button data-act="addimg" title="Kép">🖼</button>${isAskBlk(parent.id) ? '' : '<button data-act="aifill" title="AI-feltöltés ide">🤖</button>'}</div>
   </div>`;
 }
 
@@ -868,7 +870,7 @@ async function renderPage(sec, p) {
   stickHeads(sec);
   sec.scrollTop = keepTop;
   sec.classList.toggle('scrolled', sec.scrollTop > 250);
-  if (isLexPage(p)) pgCount.set(p.id, isEngPage(p) ? (cc.get(p._engb) || { rows: 0 }).rows : [...cc.values()].reduce((a, c) => a + c.rows, 0)); else pgCount.delete(p.id);
+  if (isLexPage(p)) pgCount.set(p.id, isEngPage(p) ? (cc.get(p._engb) || { rows: 0 }).rows : [...cc].reduce((a, [k, c]) => a + (isAskBlk(k) ? 0 : c.rows), 0)); else pgCount.delete(p.id);
   renderPageBtn();
   hydrateImgs(sec);
   const nw = revealId != null && sec.querySelector(`[data-id="${revealId}"]`);
@@ -1546,7 +1548,7 @@ async function openMenu(id, { onClosed = null } = {}) {
   if (it.kind === 'link') put('view', btn('url', '🌐', 'Megnyitás a böngészőben', esc(shortUrl((it.links[0] || {}).url))));
   if (it.kind === 'img') put('view', btn('img', '🔍', 'Megnyitás teljes képernyőn'));
   if (entry && !it.parent_id) put('addin', btn('addin', '➕', 'Hozzáadás a bejegyzésbe', 'sor, jegyzet, link vagy kép – a végére'));
-  if (isRow && isDetPage(p) && !it.lk) {
+  if (isRow && isDetPage(p) && !it.lk && !isAskRow(it)) {
     put('det', btn('lxdet', '📖', it.note ? 'Részletes leírás újraírása' : 'Részletes leírás kérése', it.note ? 'az AI újat ír a mostani helyett' : 'hosszabb szöveg a rövid magyarázat alá'));
     if (!it.images.length) put('pic', btn('lxpget', '🖼', 'Kép keresése a Wikipédián', 'ingyenes, ha van szabadon használható'));
   }
@@ -1556,7 +1558,8 @@ async function openMenu(id, { onClosed = null } = {}) {
   if (nDet) put('det', btn('detall', '📖', 'Részletes leírás pótlása', `${nDet} szócikknél van még csak rövid magyarázat`));
   const engB = isEngPage(p) && p._engb === it.id;
   if (isEngPage(p) && it.parent_id === p._engb && isRow && lexCut(it.title) > 0) put('engmore', btn('engmore', '➕', 'Új példamondatok', 'két új mondat az AI-tól, a meglévők megmaradnak'));
-  if (engB) put('aifill', btn('aifill', '🤖', 'Új angol szavak', 'a következők a listáról, vagy a saját szavaid'));
+  if (isAskBlk(it.id)) put('aifill', btn('askfile', '📄', 'Az összes kérdés egy fájlban', 'szövegfájl, minden mentéskor magától frissül'));
+  else if (engB) put('aifill', btn('aifill', '🤖', 'Új angol szavak', 'a következők a listáról, vagy a saját szavaid'));
   else if (entry && !it.parent_id) put('aifill', btn('aifill', '🤖', 'AI-feltöltés ide', 'címszavak a bejegyzés alá, három AI-val'));
   if (entry && !it.parent_id && !engB && num(await qVal("SELECT COUNT(*) FROM items WHERE parent_id = ? AND kind = ''", [it.id]), 0) > 1) put('alpha', btn('alpha', '🔤', 'ABC sorrendbe', 'a sorok ábécérendben (magyar ábécé)'));
   if (canFav(it, p)) put('fav', btn('fav', it.fav ? '⭐' : '☆', it.fav ? 'Kedvenc – levétel' : 'Kedvenc', it.fav ? 'most a kedvencek között van' : 'felkerül a ⭐ Kedvencek listájára'));
@@ -1625,6 +1628,7 @@ async function openMenu(id, { onClosed = null } = {}) {
         }
         case 'lxdet': after = async () => { await renderAll(); await openDet(it.page_id, it.parent_id, it.id); }; await m.close(); break;
         case 'detall': after = async () => { await renderAll(); await openDet(it.page_id, it.id); }; await m.close(); break;
+        case 'askfile': after = openAskFile; await m.close(); break;
         case 'ask': after = async () => { await renderAll(); await openAsk(it.id); }; await m.close(); break;
         case 'engmore': after = async () => { lexOpen.add(it.id); await renderAll(); await engMore(it.id); }; await m.close(); break;
         case 'fav': await setFav(it.id, !it.fav); await m.close(); break;
@@ -2506,6 +2510,8 @@ function bindPager() {
           break;
         }
         case 'ask': await openAsk(id); break;
+        case 'srct': { const it = await getItem(id); if (it && it.src) toast(`Forrás: ${srcText(it)}`, 3000); break; }
+        case 'asksrc': await askJump(id); break;
         case 'lxd': {                            // részletes leírás le / fel
           const op = !detOpen.has(id), n = row.querySelector('.lxn');
           if (op) detOpen.add(id); else detOpen.delete(id);
@@ -4767,7 +4773,16 @@ async function bgOff(done) {
 }
 const bgInfo = async () => { try { return await N.bgInfo(); } catch { return null; } };
 /** Ha az akkumulátorkímélés korlátozza az appot: egy gomb, amivel engedélyezhető a háttérfutás. */
-const bgHtml = i => (i && !i.free ? `<div class="bgask"><b>🔋 Háttérben futás</b><br>Hogy akkor is végigfusson, ha közben mást csinálsz a telefonon, egyszer engedélyezd.<div class="hrow"><button class="pri" data-bgask>✔ Engedélyezés</button></div></div>` : '');
+const BG_OK = '<div class="bgok">✔ Háttérfutás engedélyezve</div>';
+const bgHtml = i => (i && !i.free ? `<div class="bgask"><b>🔋 Háttérben futás</b><br>Hogy akkor is végigfusson, ha közben mást csinálsz a telefonon, egyszer engedélyezd.<div class="hrow"><button class="pri" data-bgask>🔋 Engedélyezés</button></div></div>` : '');
+/** Az engedély ablaka után (visszatéréskor) a gomb helyén zöld felirat jelenik meg. */
+async function bgRefresh() {
+  if (!document.querySelector('.bgask,[data-bgbox]')) return;
+  const i = await bgInfo();
+  if (!i) return;
+  document.querySelectorAll('[data-bgbox]').forEach(e => { e.innerHTML = i.free ? BG_OK : '<button class="pri" data-bgask>🔋 Engedélyezés</button>'; });
+  if (i.free) document.querySelectorAll('.bgask').forEach(e => { e.outerHTML = BG_OK; });
+}
 document.addEventListener('click', e => { if (e.target.closest('[data-bgask]')) N.bgAsk().catch(er => toast('❌ ' + errText(er), 4000)); });
 
 /** A hálózati hibák angol szövege helyett érthető magyarázat. */
@@ -6496,7 +6511,7 @@ function aiSettingsHtml() {
     <div class="fld"><label>Az összesítő effortja <small>(csak Claude-nál számít)</small></label><div class="hrow">${AI_EFFORTS.map(([v, l]) => `<button data-aie="${v}"${S.ai_eff === v ? ' class="pri"' : ''}>${l}</button>`).join('')}</div></div>
     <h3>🔋 Háttérben futás</h3>
     <p class="hint">Amíg az AI-k dolgoznak, átválthatsz más appra. Ehhez az Android akkumulátorkímélése nem korlátozhatja az appot.</p>
-    <div class="hrow"><button data-bgask>✔ Engedélyezés</button><button data-bgapp>⚙️ Az app beállításai</button></div>
+    <div class="hrow"><span data-bgbox></span><button data-bgapp>⚙️ Az app beállításai</button></div>
     <p class="hint" data-bgst></p>
     <h3>💳 Számlázási oldalak</h3>
     <p class="hint">Ide másold be a böngészőből a számlázási oldalak címét. A 🤖 ablak alján is megjelenik hozzájuk egy-egy gomb.</p>
@@ -6507,7 +6522,8 @@ function aiSettingsHtml() {
     <p class="hint">Költség ebben a hónapban (becslés): <b>${usd(aiMonthSpend())}</b></p></div>`;
 }
 function aiSettingsBind(m) {
-  bgInfo().then(i => { const e = m.el.querySelector('[data-bgst]'); if (e && i) e.textContent = (i.free ? '✔ Az Android engedélyezi a háttérfutást.' : '⚠ Az Android korlátozhatja a háttérfutást – nyomd meg az Engedélyezést.') + (/honor|huawei/i.test(i.maker || '') ? ' Honor telefonon ezenkívül az alkalmazásindítás beállításnál állítsd az appot kézi kezelésre, és engedélyezd a háttérben futását.' : ''); });
+  bgRefresh();
+  bgInfo().then(i => { const e = m.el.querySelector('[data-bgst]'); if (e && i && /honor|huawei/i.test(i.maker || '')) e.textContent = 'Honor telefonon ezenkívül az app akkumulátor-beállításánál az „Indítási beállítások” legyen kézi kezelésen, mind a három kapcsoló bekapcsolva. Ezt az app nem tudja ellenőrizni.'; });
   m.el.addEventListener('click', e => { if (e.target.closest('[data-bgapp]')) N.openAppDetails().catch(() => {}); });
   m.el.addEventListener('change', async e => { const x = e.target.closest('[data-aims]'); if (x) { await aiModelChange(x); aiSetRefresh(m); toast('✔ Mentve'); } });
   m.el.addEventListener('click', async e => {
@@ -7625,6 +7641,59 @@ async function askContext(it, p) {
   }
   return l.filter(Boolean).join('\n').slice(0, 6000);
 }
+// ── 💾 a hasznos válaszok mentése (v7.1): minden kérdés egy helyre, a Lexikon „💬 Kérdéseim” blokkjába kerül, és egy közös szövegfájlba is ──
+/** A kérdések blokkja (a beállításban az azonosítója, így át is nevezhető) és a mentett kérdés sora (srcb = 'q:' + a szócikk azonosítója). */
+const isAskBlk = id => !!id && String(id) === S.ask_blk;
+const isAskRow = it => String(it.srcb || '').startsWith('q:');
+const askFile = () => `${P.dir}/Kerdeseim.txt`;
+/** A blokk sora; ha még nincs (vagy törölték), létrehozza a lexikonoldal tetején. */
+async function askBlock(pref) {
+  const old = S.ask_blk ? await getItem(Number(S.ask_blk)) : null;
+  if (old && !old.parent_id && isDetPage(pageById(old.page_id))) return old;
+  const p = isDetPage(pref) ? pref : pages.find(isDetPage);
+  if (!p) throw new Error('Nincs Lexikon oldal, ahová menthetném');
+  const [id] = await addEls(p.id, null, [{ kind: '', title: '💬 Kérdéseim' }], 'top');
+  await setS({ ask_blk: String(id) });
+  return getItem(id);
+}
+/** Egy kérdés és válasz mentése. o: {name, from (a szócikk azonosítója), page, where, q, a, model}. Vissza: az új sor azonosítója. */
+async function askSave(o) {
+  const one = t => String(t || '').replace(/\s+/g, ' ').replace(/ – /g, ' - ').trim();
+  const blk = await askBlock(o.page);
+  if (blk.lk && !SEC.isUnlocked() && !(await unlockFlow())) return null;
+  const full = `${one(o.name)}: ${one(o.q)}`;
+  const head = full.length <= 78 ? full : full.slice(0, 76).replace(/\s\S*$/, '') + '…';
+  const d = new Date(), when = `${d.getFullYear()}. ${String(d.getMonth() + 1).padStart(2, '0')}. ${String(d.getDate()).padStart(2, '0')}.`;
+  const text = `${head} – ${head === full ? '' : `${one(o.q)}\n\n`}${o.a}\n\n(${o.where} · ${aiMName(o.model)} · ${when})`;
+  const [id] = await addEls(blk.page_id, blk.id, [{ kind: '', title: text }], 'top');       // a legújabb felül
+  await run('UPDATE items SET srcb = ?, ro = 1 WHERE id = ?', [`q:${o.from}`, id]);
+  revealId = null;                                          // mentéskor a lista marad, ahol volt
+  await rerenderPageById(blk.page_id);
+  try { await askFileSave(); } catch (e) { console.warn('kérdések fájlja', e); }
+  return id;
+}
+/** Az összes mentett kérdés egyetlen szövegfájlba. Zárt blokkból nem ír ki semmit. */
+async function askFileSave() {
+  const blk = S.ask_blk ? await getItem(Number(S.ask_blk)) : null;
+  if (!blk || blk.lk) return 0;
+  const l = (await rowsOf(blk.id)).filter(x => !x.kind && !x.hidden);
+  const t = l.map(x => { const k = lexCut(x.title); return `❓ ${k < 0 ? x.title : `${x.title.slice(0, k)}\n\n${x.title.slice(k + 3)}`}${x.note ? `\n\n${x.note}` : ''}`; });
+  await writeBytes(askFile(), new TextEncoder().encode(`\ufeffKérdéseim (Norbi-Információ) – ${l.length} kérdés\n${'═'.repeat(30)}\n\n${t.join(`\n\n${'─'.repeat(30)}\n\n`)}\n`));
+  return l.length;
+}
+async function openAskFile() {
+  const blk = S.ask_blk ? await getItem(Number(S.ask_blk)) : null;
+  if (blk && blk.lk) { toast('🔒 A blokk zárolva van, ezért nem írom ki fájlba', 4000); return; }
+  try { const n = await askFileSave(); if (!n) { toast('Még nincs mentett kérdés'); return; } await openExternal(askFile()); }
+  catch (er) { toast(`A fájl itt van: ${askFile()} – ${errText(er)}`, 5000); }
+}
+/** A mentett kérdésről vissza a szócikkhez. */
+async function askJump(id) {
+  const it = await getItem(id), src = it && await getItem(Number(String(it.srcb || '').slice(2)) || 0), p = src && pageById(src.page_id);
+  if (!p) { toast('Ez a szócikk már nincs meg'); return; }
+  if (isDetPage(p)) lexOpen.add(src.id);
+  await jumpToItem(p, src.id, src.parent_id);
+}
 async function openAsk(id) {
   const it = await getItem(id), p = it && pageById(it.page_id);
   if (!it || !canAsk(it, p)) return;
@@ -7633,17 +7702,21 @@ async function openAsk(id) {
   const kind = isEngPage(p) ? 'eng' : isTlPage(p) ? 'tl' : 'lex';
   const h = askHist.get(id) || [];
   askHist.set(id, h);
+  // mentett kérdésről továbbkérdezve is az eredeti szócikkhez tartozik
+  const par = it.parent_id ? await getItem(it.parent_id) : null;
+  const org = isAskRow(it) ? { name: name.split(': ')[0], from: Number(it.srcb.slice(2)) || id, where: (/\n\(([^\n]*?) · [^\n]*\)$/.exec(it.title) || [0, name.split(': ')[0]])[1] }
+    : { name, from: id, where: `${par ? (par.title || '').split('\n')[0] : pageLabel(p)} › ${name}` };
   let busy = null, err = '', ac = null;
   const m = modal(`💬 ${esc(name)}`, `<div data-ah></div>
     <div class="tagpick" data-aq>${ASK_Q[kind].map(x => `<button class="tgb" data-qq="${esc(x)}">${esc(x)}</button>`).join('')}</div>
     <div class="askb"><textarea data-f="q" rows="2" placeholder="Kérdezz bármit erről…"></textarea><button class="pri" data-act="send" title="Küldés">➤</button></div>
     <details class="askm"><summary>Melyik AI válaszoljon: <span data-mn></span></summary><div data-ms>${aiModelSelect('ask')}</div>
-      <p class="hint">Csak ennek a szócikknek a szövege és a kérdéseid mennek ki. A beszélgetés az app bezárásáig marad meg.</p></details>`,
+      <p class="hint">Csak ennek a szócikknek a szövege és a kérdéseid mennek ki. A beszélgetés az app bezárásáig marad meg; ami hasznos, a 💾 gombbal a Lexikon „💬 Kérdéseim” blokkjába mentheted.</p></details>`,
   { full: true, onClose: () => { if (ac) ac.abort(); } });
   const draw = () => {
     mq(m, '[data-mn]').textContent = aiMName(aiModelOf('ask'));
     mq(m, '[data-ah]').innerHTML = `${h.length || busy ? '' : `<div class="askc">${isEngPage(p) ? `<div class="engp"><b class="lxh">${esc(name)}</b>${lexCut(it.title) > 0 ? engBody(it.title.slice(lexCut(it.title) + 3), name) : ''}</div>` : esc(ctx.length > 500 ? ctx.slice(0, 500) + '…' : ctx)}</div>`}
-      ${h.map(x => `<div class="askq">${esc(x.q)}</div><div class="aska">${esc(x.a)}</div>`).join('')}
+      ${h.map((x, i) => `<div class="askq">${esc(x.q)}</div><div class="aska">${esc(x.a)}</div><div class="asks"><button data-asv="${i}"${x.sid ? ' class="ok" disabled' : ''}>${x.sid ? '✔ Mentve a Kérdéseim közé' : '💾 Mentés'}</button></div>`).join('')}
       ${busy ? `<div class="askq">${esc(busy)}</div><div class="aska wait">⏳ Gondolkodik…</div>` : ''}${err ? `<div class="aierr">✖ ${esc(err)}</div>` : ''}
       ${h.length ? `<p class="hint">Eddigi költség: ${usd(h.reduce((a, x) => a + (x.c || 0), 0))}</p>` : ''}`;
     mq(m, '[data-act=send]').disabled = !!busy;
@@ -7665,7 +7738,7 @@ async function openAsk(id) {
       const c = aiCost(model, r), a = String(r.text || '').replace(/\*\*/g, '').replace(/^#+\s*/gm, '').trim();
       await aiAddSpend(c);
       if (!a) throw new Error('üres válasz jött');
-      h.push({ q: qn, a, c });
+      h.push({ q: qn, a, c, m: model });
     } catch (er) { if (er.name === 'AbortError') return; err = errText(er); ta.value = qn; }
     busy = null;
     draw();
@@ -7673,6 +7746,15 @@ async function openAsk(id) {
   draw();
   m.el.addEventListener('change', async e => { const x = e.target.closest('[data-aims]'); if (x) { await aiModelChange(x); draw(); } });
   m.el.addEventListener('click', async e => {
+    const sv = e.target.closest('[data-asv]');
+    if (sv) {
+      const x = h[Number(sv.dataset.asv)];
+      if (!x || x.sid || sv.disabled) return;
+      sv.disabled = true;
+      try { x.sid = await askSave({ ...org, page: p, q: x.q, a: x.a, model: x.m }); if (x.sid) { sv.textContent = '✔ Mentve a Kérdéseim közé'; sv.classList.add('ok'); } else sv.disabled = false; }
+      catch (er) { sv.disabled = false; toast('❌ ' + errText(er), 4000); }
+      return;
+    }
     const b = e.target.closest('[data-qq],[data-act=send]');
     if (b) await send(b.dataset.qq || mq(m, '[data-f=q]').value);
   });
@@ -8343,6 +8425,7 @@ App.addListener('pause', () => {
 });
 App.addListener('resume', async () => {
   appAway = false;
+  bgRefresh().catch(() => {});
   try {
     if (!dbOpen) { await start(); return; }
     if (pickingFile) { pickingFile = false; lastAct = Date.now(); return; }

@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v7.0)
+# Norbi-Jegyzet (Android, v7.1)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -161,6 +161,10 @@ Külön oldaltípus: ⚙️ → 📑 Oldalak → ➕ Új oldal → **🇬🇧 An
 ## 💬 Kérdezek az AI-tól (v5.8)
 Hosszú nyomás egy angol szón, egy lexikon-szócikken vagy a történelmi idővonal egy elemén → **💬 Kérdezek az AI-tól** (az angol szavaknál a lenyitott szó alján is ott a gomb). Az appon belül nyílik egy beszélgetés: vannak kész kérdések, és bármit beírhatsz; a további kérdéseknél emlékszik az előzőekre. Csak az adott szócikk szövege és a kérdéseid mennek ki, zárt elemről nem lehet kérdezni. A beszélgetés az app bezárásáig marad meg. Alapból a Sonnet válaszol, átállítható; a költség az ablakban látszik.
 
+**💾 Mentés (v7.1):** minden válasz alatt ott a gomb. A mentett kérdések egy helyre, a Lexikon **💬 Kérdéseim** blokkjába kerülnek (az első mentéskor jön létre a lap tetején; átnevezhető és áthelyezhető), a legújabb felül. Lenyitva a válasz, a szócikk neve, az AI és a dátum látszik; **📍 A szócikkhez** gombbal vissza lehet ugrani. A 🔍 kereső ezekben is keres; a szócikkek számába nem számítanak bele.
+
+Ugyanezek egyetlen szövegfájlban is megvannak: `Norbi/Jegyzet/Kerdeseim.txt`, minden mentéskor frissül (megnyitás: a blokk nevén hosszú nyomás → 📄 Az összes kérdés egy fájlban). Ha a blokkot zárolod, a fájl nem frissül tovább; a korábbi fájlt ilyenkor magadnak kell törölnöd.
+
 ## 🤖 AI-feltöltés (v4.1)
 Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi események) három AI-val: **Claude, GPT, Gemini** dolgozik, az **összesítő (alapból Claude Opus, magas effort; v4.9-től GPT vagy Gemini is lehet)** összefésüli és ellenőrzi.
 - **Mentett külön kérések (v6.1):** a 📝 Saját szólista ablakban a külön kérések is listában maradnak meg (☑ ✏ 🗑 ➕), blokkonként külön; a blokk neve fölöttük látszik. A bepipáltakat veszi figyelembe. A **Más blokkok kérései ▾** alatt a többi blokké is ott van, az **➕ Ide is** gombbal átvehető. A korábbi futások külön kérései a frissítéskor maguktól a saját blokkjuk listájára kerülnek.
@@ -183,7 +187,7 @@ Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi esemén
 - **Átnézés:** a ⚠-es elemek elöl, koppintásra a részletek és az eltérések; pipával választod ki, mi kerüljön be; **📥 Importálás (N db)**. Import előtt magától készül egy **mentés** (⚙️ → ↩ Visszaállítás, ha valami nem tetszik).
 - **Mi hova kerül:** lexikonnál egy sor: „**címszó** – magyarázat” (a címszó vastagon), a bejegyzés sorai **ábécérendben** (magyar ábécé). Idővonalon: „Albert Einstein – fizikus” kezdő és vége dátummal, alatta az **1–3 mondatos összefoglaló** (sor) és a **részletes leírás** (📝 jegyzet).
 - **Háttérben fut (v7.0):** amíg az AI-k dolgoznak, átválthatsz más appra, vagy lezárhatod a telefont. Az értesítési sávban látszik, hol tart; ha kész vagy megállt, szól. Az ablak **‹ Háttérbe** gombjával az appot is használhatod közben: alul egy kis gomb mutatja az állást, arra koppintva visszajön az ablak (vagy az átnézés). Egyszerre egy feltöltés futhat. Ugyanígy a háttérben fut a könyvoldal beolvasása, a besorolás, az angol szavak és a képek letöltése is.
-  - Egyszer engedélyezni kell: 🤖 ablak teteje → **✔ Engedélyezés** (vagy ⚙️ → 🤖 AI → 🔋 Háttérben futás). Honor telefonon az alkalmazásindítás beállításnál is kézi kezelés kell, a háttérben futás engedélyezésével. A legutóbbi appok közül ne söpörd ki, mert attól leáll.
+  - Egyszer engedélyezni kell: 🤖 ablak teteje → **🔋 Engedélyezés** (vagy ⚙️ → 🤖 AI → 🔋 Háttérben futás); ha megvan, zöld **✔ Háttérfutás engedélyezve** felirat látszik a helyén (v7.1). Honor telefonon az alkalmazásindítás beállításnál is kézi kezelés kell, a háttérben futás engedélyezésével. A legutóbbi appok közül ne söpörd ki, mert attól leáll.
   - Hálózati hibánál és túlterhelt szolgáltatónál magától újrapróbálja (10, 30, 60 mp múlva). Ha így sem megy, a visszatéréskor folytatja; ha az app közben leállt, a következő megnyitáskor.
 - **Több csomag egymás után (v7.0):** „Hány csomag készüljön egymás után” (1–10). A csomagok sorban készülnek, és egyszerre nézed át őket. Indítás előtt látszik az összes darabszám és a **várható ár** (a korábbi, ugyanilyen beállítású csomagjaid tényleges árából). Indítás után a szám visszaáll 1-re.
   - **Ha a témából már alig van új** (a csomag negyede sem), a maradék csomagok nem indulnak el, és az átnézés tetején látszik, mennyi készült el.
@@ -192,7 +196,7 @@ Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi esemén
 - **Ha megszakad** (nincs net, hiba, bezártad): amit már megkaptál, megmarad – az ↻ Újra vagy a következő 🤖 onnan folytatja; a kész, de még át nem nézett eredmény is később átnézhető.
 - **📋 Kézi mód** (a kérés ablak alján; API nélkül, az előfizetésed keretéből): 📋 Kérés másolása → beillesztés a Claude (vagy más MI) új beszélgetésébe (🌐 Claude megnyitása) → a teljes válasz visszamásolása → 📥 Átnézés.
 - **Lezárt szövegek:** ami AI-ból vagy könyvből került be, ugyanúgy zárva van, mint a saját bejegyzéseid: hosszú nyomás → ✏ Szerkesztés engedélyezése; a menü bezárásakor magától visszazár (v6.7).
-- **Forrásjel (v4.3):** az idővonalon a dátum sorában, a lexikon soroknál a keret jobb felső sarkán (nem vesz el helyet a szövegtől): 🌐 = internetről (AI), 📖 = könyvből, 🌐📖 = mindkettőből összefésülve. A könyv neve és oldalszáma a hosszú nyomásos menü alján és az olvasó nézetben látszik.
+- **Forrásjel (v4.3):** az idővonalon a dátum sorában, a Lexikonban a lenyitott szócikk legalján, a gombok sorának jobb szélén (v7.1; ha nincs gombsor, a szöveg végén). Koppintásra kiírja a forrást: 🌐 = internetről (AI), 📖 = könyvből, 🌐📖 = mindkettőből összefésülve. A könyv neve és oldalszáma a hosszú nyomásos menü alján és az olvasó nézetben látszik.
 - **Csak összefoglaló (v4.7, idővonalon):** a leírás hosszánál; név, dátumok, 1–3 mondat és kép – ez a legolcsóbb. A hosszú szöveg később: 🤖 → **📖 Részletes leírás pótlása (N)**: pipával választhatók az elemek és a hossz; csak a jegyzet kerül be, a név, a dátum és az összefoglaló nem változik. A lexikon hosszbeállítása külön van.
 - **Egyetlen AI (v4.7):** ha csak egy AI van bepipálva, nincs mit összefésülni, ezért az összesítő kimarad; a dolgozó AI maga ellenőriz, és jelzi a bizonytalan adatokat.
 - **🧪 Próba (v4.8, idővonalon):** egyszerre **egy** összeállítás készít el két szócikket, hogy össze lehessen hasonlítani a modelleket. Te választod ki az írókat (☑ + modell), az összesítőt, az effortot és a leírás hosszát; az app megjegyzi. Egyetlen írónál nincs összesítő. Az idővonalra semmi nem kerül be.
