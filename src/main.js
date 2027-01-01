@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '6.5';
+const VERSION = '6.6';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -5211,10 +5211,16 @@ async function aiRunPipeline(st) {
       if (stop) throw new Error('Megszakítva');
       if (!Object.keys(part.lists).length) throw new Error('Egyik AI sem adott listát');
       await aiSaveRun(st);
-      const picked = solo ? part.lists[st.provs[0]] : await one(part, 'pick', aiProvOf(sumModel), sumModel, aiPromptPick(aiView(st, part)), { maxTokens: 8000, effort: 'medium' });
+      // ami ebben vagy a Lexikon másik blokkjában már megvan, azt ki sem íratjuk (v6.6) – a javaslatokból más kerül a helyére
+      const oth = await aiOthers(st.target), seen = new Set(v.target.existing.map(aiNorm)), fresh = {};
+      for (const [p, l] of Object.entries(part.lists)) fresh[p] = l.filter(x => !seen.has(aiNorm(x.cim)) && !oth.has(aiNorm(x.cim)));
+      const any = Object.values(fresh).some(l => l.length);
+      const picked = !any ? [] : solo ? fresh[st.provs[0]] : await one(part, 'pick', aiProvOf(sumModel), sumModel, aiPromptPick(aiView(st, { ...part, lists: fresh })), { maxTokens: 8000, effort: 'medium' });
       if (!picked) throw new Error('Az összesítő nem adott listát');
-      const seen = new Set(v.target.existing.map(aiNorm));
-      const list = picked.filter(x => { const k = aiNorm(x.cim); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, st.n);
+      const add = x => { const k = aiNorm(x.cim); if (seen.has(k) || oth.has(k)) return false; seen.add(k); return true; };
+      const list = picked.filter(add).slice(0, st.n);
+      const want = Math.min(st.n, picked.length);                  // a kiesettek helyére a még fel nem használt javaslatok
+      for (const x of Object.values(fresh).flat()) { if (list.length >= want) break; if (add(x)) list.push(x); }
       if (!list.length) {
         if (!multi) throw new Error('Nem maradt új címszó (mind szerepel már)');
         part.final = []; part.empty = true;               // több kérésnél a többi ettől még elkészül

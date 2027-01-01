@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v6.5)
+# Norbi-Jegyzet (Android, v6.6)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -164,6 +164,7 @@ Hosszú nyomás egy angol szón, egy lexikon-szócikken vagy a történelmi idő
 Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi események) három AI-val: **Claude, GPT, Gemini** dolgozik, az **összesítő (alapból Claude Opus, magas effort; v4.9-től GPT vagy Gemini is lehet)** összefésüli és ellenőrzi.
 - **Mentett külön kérések (v6.1):** a 📝 Saját szólista ablakban a külön kérések is listában maradnak meg (☑ ✏ 🗑 ➕), blokkonként külön; a blokk neve fölöttük látszik. A bepipáltakat veszi figyelembe. A **Más blokkok kérései ▾** alatt a többi blokké is ott van, az **➕ Ide is** gombbal átvehető. A korábbi futások külön kérései a frissítéskor maguktól a saját blokkjuk listájára kerülnek.
 - **Költség részletezve (v6.1):** az átnézésnél a **💰 Mire ment el a pénz?** lépésenként mutatja az összeget, a modellt és a webes keresések számát.
+- **Nincs kétszer ugyanaz (v6.6):** ha az AI maga választja a szavakat, a Lexikon másik blokkjában már meglévőket (pl. az „atom” a Fizikában) meg sem íratja, más javaslat kerül a helyükre. A saját szólistánál továbbra is te döntöd el („Ide is kérem”).
 - **Példamondatok kiejtéssel (v6.5):** az angol szavaknál a szó alatt vonal, utána minden példa külön hármas: angol mondat, [kiejtés magyar betűkkel], magyar fordítás. Az új szavaknál magától jön; a régiekhez: 🤖 Új szavak → **🗣 Kiejtés pótlása**, vagy egy szónál a kinyitott szó alatti **🗣 Kiejtés** gomb.
 - **Színek finomhangolása (v6.5):** minden színkód mellett a **🎚** gomb: világosság, telítettség, árnyalat, piros, zöld, kék számokkal és −/＋ gombokkal (csúszka és színkerék nincs), az eredeti és az új szín egymás mellett.
 - **Rendezés jelzése (v6.5):** ha a ↕ Rendezés be van kapcsolva, és hosszan nyomsz egy elemet húzás nélkül, az app szól, és egy gombbal kikapcsolható. Ablak bezárása után egy pillanatig nem fogad el koppintást, így a dupla koppintás nem nyomja meg az alatta lévő gombot.
