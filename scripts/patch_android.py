@@ -31,6 +31,8 @@ perms = [
     "android.permission.WAKE_LOCK",
     "android.permission.FOREGROUND_SERVICE",
     "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+    "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+    "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
 ]
 add = "".join(f'    <uses-permission android:name="{p}" />\n' for p in perms if f'"{p}"' not in text)
 if add:
@@ -78,6 +80,10 @@ if ".VoiceReceiver" not in text:
         sys.exit("A manifestben nincs </application>.")
     text = text.replace("</application>", voice + "    </application>", 1)
 
+# AI-letöltés a háttérben (v7.0)
+if ".AiService" not in text:
+    text = text.replace("</application>", '        <service android:name=".AiService" android:exported="false" android:foregroundServiceType="dataSync" />\n    </application>', 1)
+
 manifest.write_text(text, encoding="utf-8")
 print("Manifest rendben.")
 
@@ -96,7 +102,7 @@ print("FileProvider útvonalak rendben.")
 
 pkg_dir = root / "app/src/main/java" / pathlib.Path(*app_id.split("."))
 pkg_dir.mkdir(parents=True, exist_ok=True)
-for name in ("JgPlugin.java", "MainActivity.java", "VoiceAlarm.java", "VoiceReceiver.java", "VoiceService.java"):
+for name in ("JgPlugin.java", "MainActivity.java", "VoiceAlarm.java", "VoiceReceiver.java", "VoiceService.java", "AiService.java"):
     src = pathlib.Path("android-extra") / name
     (pkg_dir / name).write_text(src.read_text(encoding="utf-8").replace("__PACKAGE__", app_id), encoding="utf-8")
     print("Bemásolva:", pkg_dir / name)

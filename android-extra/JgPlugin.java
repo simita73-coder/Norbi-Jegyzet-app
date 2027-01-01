@@ -1127,6 +1127,89 @@ public class JgPlugin extends Plugin {
         }
     }
 
+    // ------------------------------------------------------------------ AI-letöltés a háttérben (AiService, v7.0)
+
+    private static JgPlugin aiInst = null;
+
+    /** Az értesítés gombja: a weboldal-rész dönti el, hogyan áll meg. */
+    static void aiStopAsked() {
+        JgPlugin p = aiInst;
+        if (p != null) {
+            p.notifyListeners("aiStop", new JSObject());
+        }
+    }
+
+    @PluginMethod
+    public void aiStart(PluginCall call) {
+        JSObject r = new JSObject();
+        try {
+            aiInst = this;
+            AiService.start(getContext(), call.getString("title", ""), call.getString("text", ""));
+            r.put("ok", true);
+        } catch (Exception e) {
+            r.put("ok", false);
+            r.put("error", msg(e));
+        }
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void aiUpdate(PluginCall call) {
+        try {
+            AiService.update(getContext(), call.getString("title", ""), call.getString("text", ""),
+                    call.getInt("cur", 0), call.getInt("max", 0), call.getString("stop", ""));
+        } catch (Exception e) {
+            // az értesítés csak tájékoztat
+        }
+        call.resolve();
+    }
+
+    /** Leállítás; ha van title, hangos „kész” értesítés is jön. */
+    @PluginMethod
+    public void aiStop(PluginCall call) {
+        try {
+            getContext().stopService(new Intent(getContext(), AiService.class));
+            String t = call.getString("title", "");
+            if (t != null && !t.isEmpty()) {
+                AiService.notifyDone(getContext(), t, call.getString("text", ""));
+            }
+        } catch (Exception e) {
+            // nem futott
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void aiClear(PluginCall call) {
+        try {
+            AiService.clearDone(getContext());
+        } catch (Exception e) {
+            // nincs mit törölni
+        }
+        call.resolve();
+    }
+
+    /** Korlátozza-e az akkumulátorkímélés az appot. */
+    @PluginMethod
+    public void bgInfo(PluginCall call) {
+        JSObject r = new JSObject();
+        android.os.PowerManager pm = (android.os.PowerManager) getContext().getSystemService(android.content.Context.POWER_SERVICE);
+        r.put("free", pm != null && pm.isIgnoringBatteryOptimizations(getContext().getPackageName()));
+        r.put("maker", Build.MANUFACTURER);
+        call.resolve(r);
+    }
+
+    /** A rendszer kérdése: futhat-e az app korlátozás nélkül a háttérben. */
+    @PluginMethod
+    public void bgAsk(PluginCall call) {
+        try {
+            getActivity().startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getContext().getPackageName())));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(msg(e));
+        }
+    }
+
     // ------------------------------------------------------------------ Android Keystore (biztonsági chip)
 
     private SecretKey ksKey(boolean create) throws Exception {
