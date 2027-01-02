@@ -10,7 +10,7 @@ import {
 import * as SEC from './crypto.js';
 import { initNotifications, rescheduleAll, rescheduleItem, cancelItem, notifState, askPermissions, stopVoice } from './notif.js';
 
-const VERSION = '7.2';
+const VERSION = '7.3';
 
 // ── állapot ───────────────────────────────────────────────────────────────────
 let P = {};                    // útvonalak
@@ -35,7 +35,7 @@ const DEFAULTS = {
   ai_url_anthropic: '', ai_url_openai: '', ai_url_gemini: '',
   ai_ocr: 'claude-sonnet-5-6', ai_books: '[]', ai_page: '1',
   tl_date_n: '#ffffff', tl_date_d: '#000000', tl_name_n: '', tl_name_d: '',
-  ai_use: 'anthropic,openai,gemini', ai_n: '15', ai_packs: '1', ai_live: '', ask_blk: '', ask_mode: 'fast', ask_dc: '', ai_len: 'mid', ai_lenx: '', ai_lenl: 'none', ai_lend: 'mid', ai_test: '', ai_tests: '', ai_web: '1', ai_lock: '0', ai_spend: '',
+  ai_use: 'anthropic,openai,gemini', ai_n: '15', ai_packs: '1', ai_live: '', ask_blk: '', ask_mode: 'fast', ask_dc: '', bg_last: '', ai_len: 'mid', ai_lenx: '', ai_lenl: 'none', ai_lend: 'mid', ai_test: '', ai_tests: '', ai_web: '1', ai_lock: '0', ai_spend: '',
   tag_fg_n: '#9ecbff', tag_bg_n: '#1d2b3f', tag_fg_d: '#0b3d91', tag_bg_d: '#dbe7fb',
   hd_fg_n: '#5b8def', hd_fg_d: '#2f6fe0',
   lex_fg_n: '#ffd479', lex_fg_d: '#8a3b00', lex_fs: '19', lex_tx_n: '', lex_tx_d: '', eng_fg_n: '#ffd479', eng_fg_d: '#8a3b00', eng_sort: 'rank',
@@ -673,7 +673,7 @@ function detHtml(it, lx) {
 // ── a lexikon-blokkok ikonja (v7.2): a név alapján magától, vagy amit a menüben választottál (items.ico) ──
 const BLK_ICO = [['egyéb', '📦'], ['angol', '🇬🇧'], ['idegen', '📖'], ['orvos', '🩺'], ['egészség', '🩺'], ['gyógyszer', '💊'], ['építészet|építmény|épület', '🏰'], ['földrajz', '🌍'], ['metafizik', '🤔'], ['fizik', '🧲'], ['kémia', '🧪'], ['növény', '🌱'], ['állat', '🐾'],
   ['biológ', '🌿'], ['matemat', '🔢'], ['csillag|űr', '🔭'], ['filozóf', '🤔'], ['informat|számítás|program', '💻'], ['feltalál|találmány', '💡'], ['technik|műszak', '⚙️'], ['régész', '🏺'], ['történel', '📜'], ['helyesírás', '✏️'], ['nyelvtan|nyelv', '✍️'], ['festmény|festész', '🖼️'],
-  ['zene', '🎵'], ['film', '🎬'], ['irodal|művész', '🎭'], ['mitológ|vallás', '⚡'], ['pszicho', '🧠'], ['gazdaság|jog|pénz', '⚖️'], ['meteor|időjárás', '🌦️'], ['recept', '🍳'], ['gasztro|étel|konyha', '🍲'], ['kresz', '🚦'], ['közleked|jármű|autó', '🚛'], ['politik|társadal', '🏛️'],
+  ['zene', '🎵'], ['film', '🎬'], ['könyv', '📕'], ['irodal|művész', '🎭'], ['mitológ|vallás', '⚡'], ['pszicho', '🧠'], ['gazdaság|jog|pénz', '⚖️'], ['meteor|időjárás', '🌦️'], ['recept', '🍳'], ['gasztro|étel|konyha', '🍲'], ['kresz', '🚦'], ['közleked|jármű|autó', '🚛'], ['politik|társadal', '🏛️'],
   ['márk|cég', '🏷️'], ['guinness|guiness|rekord', '🥇'], ['sportered|sport eredm|bajnok', '🏆'], ['sport', '⚽'], ['ruha|ruház|divat', '👗'], ['kert', '🪴'], ['játék', '🎲'], ['ember|személy', '👤'], ['közmond|szólás|idézet', '💬']].map(([a, b]) => [new RegExp(a, 'i'), b]);
 const startsIco = t => /^\s*(?:\p{Extended_Pictographic}|\p{Regional_Indicator})/u.test(String(t || ''));
 /** A blokk ikonja; '' ha nincs. A névbe írt emoji elé nem tesz másikat. */
@@ -4847,11 +4847,23 @@ async function aiCallR(prov, model, sys, user, o = {}, onWait = null) {
 // ── háttérfutás (v7.0) ──
 // Amíg egy AI dolgozik, egy értesítéssel futó szolgáltatás (AiService) tartja életben az appot, így közben át lehet váltani másikra.
 // Ha ez nem indul el, marad a régi megoldás: a képernyő nem alszik el.
-const BG = { on: false, n: 0 };
+// v7.3: a natív rész (AiWebView) addig láthatónak mutatja az oldalt, mert a nem látszót az Android webes motorja 1 perc után lefagyasztja.
+// Az őr másodpercenként jelez: ha nagyobb a szünet, az appot elaltatták – ezt mérjük, és a végén ki is írjuk.
+const BG = { on: false, n: 0, t0: 0, tick: 0, slept: 0, away: 0, awayAt: 0, iv: null, last: null };
+const bgTick = () => { const t = Date.now(), d = t - BG.tick; if (d > 15000) BG.slept += d - 1000; BG.tick = t; };
+const bgDur = ms => { const x = Math.round(ms / 1000); return x < 60 ? `${x} mp` : `${Math.floor(x / 60)} perc${x % 60 ? ` ${x % 60} mp` : ''}`; };
+/** Egy sor arról, hogy a háttérben végig dolgozott-e; üres, ha végig az appban voltál. */
+function bgLine(b) {
+  if (!b || (b.away < 15000 && b.slept < 15000)) return '';
+  return b.slept >= 15000 ? `⏸ A telefon közben elaltatta az appot: ${bgDur(b.slept)} esett ki, ezért tartott tovább (összesen ${bgDur(b.ms)}).`
+    : `✔ A háttérben is végig dolgozott (összesen ${bgDur(b.ms)}, ebből ${bgDur(b.away)} a háttérben).`;
+}
 let appAway = false;                                // az app épp nem látszik
 async function bgOn(title, text = '') {
   BG.n++;
   if (BG.n > 1) return;
+  Object.assign(BG, { t0: Date.now(), tick: Date.now(), slept: 0, away: 0, awayAt: appAway ? Date.now() : 0, last: null });
+  clearInterval(BG.iv); BG.iv = setInterval(bgTick, 1000);
   try { const x = await N.aiStart({ title, text }); BG.on = !!(x && x.ok); } catch { BG.on = false; }
   if (!BG.on) { try { await N.keepAwake({ on: true }); } catch { /* régi natív rész */ } }
 }
@@ -4860,6 +4872,9 @@ function bgSet(title, text, cur = 0, max = 0, stop = '') { if (BG.on) N.aiUpdate
 async function bgOff(done) {
   BG.n = Math.max(0, BG.n - 1);
   if (BG.n) return;
+  clearInterval(BG.iv); bgTick();
+  BG.last = { ms: Date.now() - BG.t0, away: BG.away + (BG.awayAt ? Date.now() - BG.awayAt : 0), slept: BG.slept };
+  setS({ bg_last: JSON.stringify({ ...BG.last, t: Date.now() }) }).catch(() => {});
   if (BG.on) { try { await N.aiStop(done && appAway ? done : {}); } catch { /* */ } } else { try { await N.keepAwake({ on: false }); } catch { /* */ } }
   BG.on = false;
 }
@@ -5508,7 +5523,7 @@ async function aiRunPipeline(st) {
       ${cur.list ? `<p class="aili">${cur.list.map(x => esc(x.cim)).join(' · ')}</p>` : ''}
       <h3>2. ${cur.det ? 'Részletes leírás' : 'Szócikkek'} megírása</h3>${st.provs.map(p => row('data|' + p, AI_PROV[p].label)).join('')}
       ${solo ? '' : `<h3>3. Összefésülés és ellenőrzés</h3>${row('sum', `Összesítő${st.web ? ' 🌐' : ''}`)}`}
-      <p class="aitime">${J.run ? `⏱ ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} · ` : ''}költség eddig: ${usd(aiCostSum(st))}</p>
+      <p class="aitime">${J.run ? `⏱ ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} · ` : ''}költség eddig: ${usd(aiCostSum(st))}</p>${J.run && BG.slept >= 15000 ? `<p class="hint">😴 A telefon közben elaltatta az appot: eddig ${bgDur(BG.slept)} esett ki.</p>` : ''}
       ${J.run ? `<p class="hint">${BG.on ? '<b>A háttérben is dolgozik:</b> átválthatsz más appra, vagy lezárhatod a telefont, fent az értesítés mutatja, hol tart. Csak a legutóbbi appok közül ne söpörd ki.' : '<b>Maradj az appban, amíg dolgozik</b> – a háttérfutás most nem indult el (a képernyő addig nem alszik el). Ha megszakad, folytatható.'}</p>` : ''}`;
     if (J.err) aiBillAfterErr(J.m, mq(J.m, '[data-aiprog]'), [J.err, bill, ...Object.values(stat).map(x => x.msg)]);
   };
@@ -5674,7 +5689,9 @@ async function aiRunPipeline(st) {
   J.run = false;
   const n = aiReady(st);
   if (!n) { await bgOff(); AIJ = null; if (J.m) await J.m.close(); aiPill(); await setS({ ai_live: '' }); toast('⏸ Megállt, még nincs kész szócikk (🤖 → Folytatás)', 3500); return; }
+  st.bg = null;
   await bgOff({ title: '✅ Kész, átnézheted', text: `${aiBlkName(st.target)}: ${n} szócikk` });
+  st.bg = BG.last;
   if (J.m) return review();
   aiPill();                                                 // le volt csukva: nem ugrik elő, csak jelzi
   toast(`✅ ${n} szócikk kész (${aiBlkName(st.target)}) – lent a gombbal átnézheted`, 4000);
@@ -5752,7 +5769,7 @@ async function aiReview(st) {
     return `<div class="aidry">🏁 Ebből a témából már alig van új: a kért ${l[0].pn * st.n} szócikkből <b>${l.reduce((a, p) => a + (p.final || []).length, 0)}</b> készült el.${st.parts.some(p => p.g !== g) ? ` <small>(${esc(aiShort(l[0].req))})</small>` : ''}<br><small>Ha szűkebb részt kérsz belőle (pl. egy csoportot vagy egy országot), lehet még bőven.</small></div>`;
   }).join('');
   let done = false, picStop = false;
-  const m = modal('📋 Átnézés', `<p class="hint" style="margin-top:0">Ide kerül: <b>${esc(st.target.label)}</b>. Koppints egy elemre a részletekért; a pipával választod ki, mi kerüljön be.</p>${dryTxt}
+  const m = modal('📋 Átnézés', `<p class="hint" style="margin-top:0">Ide kerül: <b>${esc(st.target.label)}</b>. Koppints egy elemre a részletekért; a pipával választod ki, mi kerüljön be.</p>${bgLine(st.bg) ? `<p class="hint">${esc(bgLine(st.bg))}</p>` : ''}${dryTxt}
     <div class="hrow"><span data-aisum class="fill"></span><button data-act="aiall">Mind</button><button data-act="ainone">Egyik sem</button></div>
     ${st.manual ? '' : `<details class="aicost"><summary>💰 Mire ment el a pénz?</summary>${aiCostRows(st)}</details>`}
     <div data-airl class="airl0"></div>`, {
@@ -6605,6 +6622,7 @@ function aiSettingsHtml() {
     <p class="hint">Amíg az AI-k dolgoznak, átválthatsz más appra. Ehhez az Android akkumulátorkímélése nem korlátozhatja az appot.</p>
     <div class="hrow"><span data-bgbox></span><button data-bgapp>⚙️ Az app beállításai</button></div>
     <p class="hint" data-bgst></p>
+    ${(b => (b ? `<p class="hint">Az utolsó AI-munka (${esc(fmtDateTime(b.t))}): ${esc(bgLine(b) || `${bgDur(b.ms)}, végig az appban voltál.`)}</p>` : ''))(aiJson(S.bg_last || '', null))}
     <h3>💳 Számlázási oldalak</h3>
     <p class="hint">Ide másold be a böngészőből a számlázási oldalak címét. A 🤖 ablak alján is megjelenik hozzájuk egy-egy gomb.</p>
     ${AI_ORDER.map(p => `<div class="fld"><label>${AI_PROV[p].label}</label><input type="url" data-aiu="${p}" value="${esc(S['ai_url_' + p])}" placeholder="https://…" autocapitalize="off" autocorrect="off" spellcheck="false"><div class="hrow" style="margin-top:6px"><button data-aius="${p}">✔ Mentés</button><button data-aiuo="${p}">🌐 Megnyitás</button></div></div>`).join('')}
@@ -8587,12 +8605,14 @@ setInterval(() => {
 
 App.addListener('pause', () => {
   appAway = true;
+  if (BG.n && !BG.awayAt) BG.awayAt = Date.now();
   lockedOnPause = false;
   if (pickingFile) return;
   if (lockMin() === 0 && SEC.isUnlocked()) { SEC.lockSession(); lockedOnPause = true; }   // 0 perc: kilépéskor azonnal
 });
 App.addListener('resume', async () => {
   appAway = false;
+  if (BG.n) { bgTick(); if (BG.awayAt) { BG.away += Date.now() - BG.awayAt; BG.awayAt = 0; } }
   bgRefresh().catch(() => {});
   try {
     if (!dbOpen) { await start(); return; }

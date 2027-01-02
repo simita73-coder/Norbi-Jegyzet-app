@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v7.2)
+# Norbi-Jegyzet (Android, v7.3)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -191,6 +191,7 @@ Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi esemén
 - **Átnézés:** a ⚠-es elemek elöl, koppintásra a részletek és az eltérések; pipával választod ki, mi kerüljön be; **📥 Importálás (N db)**. Import előtt magától készül egy **mentés** (⚙️ → ↩ Visszaállítás, ha valami nem tetszik).
 - **Mi hova kerül:** lexikonnál egy sor: „**címszó** – magyarázat” (a címszó vastagon), a bejegyzés sorai **ábécérendben** (magyar ábécé). Idővonalon: „Albert Einstein – fizikus” kezdő és vége dátummal, alatta az **1–3 mondatos összefoglaló** (sor) és a **részletes leírás** (📝 jegyzet).
 - **Háttérben fut (v7.0):** amíg az AI-k dolgoznak, átválthatsz más appra, vagy lezárhatod a telefont. Az értesítési sávban látszik, hol tart; ha kész vagy megállt, szól. Az ablak **‹ Háttérbe** gombjával az appot is használhatod közben: alul egy kis gomb mutatja az állást, arra koppintva visszajön az ablak (vagy az átnézés). Egyszerre egy feltöltés futhat. Ugyanígy a háttérben fut a könyvoldal beolvasása, a besorolás, az angol szavak és a képek letöltése is.
+  - **A háttérben is végig dolgozik (v7.3):** az Android webes része a nem látszó oldalt kb. 1 perc után lefagyasztja, ezért az AI-munka csak az appba visszatérve haladt tovább. Amíg AI-munka fut, az app most láthatónak jelzi magát (`android-extra/AiWebView.java`, az elrendezést a `scripts/patch_android.py` cseréli ki); a munka végén visszaáll a rendes működés. Az app méri is: az átnézésnél és a ⚙️ → 🤖 AI → 🔋 Háttérben futás alatt látszik, hogy végig dolgozott-e, vagy a telefon elaltatta, és mennyi időre.
   - Egyszer engedélyezni kell: 🤖 ablak teteje → **🔋 Engedélyezés** (vagy ⚙️ → 🤖 AI → 🔋 Háttérben futás); ha megvan, zöld **✔ Háttérfutás engedélyezve** felirat látszik a helyén (v7.1). Honor telefonon az alkalmazásindítás beállításnál is kézi kezelés kell, a háttérben futás engedélyezésével. A legutóbbi appok közül ne söpörd ki, mert attól leáll.
   - Hálózati hibánál és túlterhelt szolgáltatónál magától újrapróbálja (10, 30, 60 mp múlva). Ha így sem megy, a visszatéréskor folytatja; ha az app közben leállt, a következő megnyitáskor.
 - **Több csomag egymás után (v7.0):** „Hány csomag készüljön egymás után” (1–10). A csomagok sorban készülnek, és egyszerre nézed át őket. Indítás előtt látszik az összes darabszám és a **várható ár** (a korábbi, ugyanilyen beállítású csomagjaid tényleges árából). Indítás után a szám visszaáll 1-re.

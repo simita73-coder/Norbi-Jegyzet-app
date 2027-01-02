@@ -187,6 +187,7 @@ public class AiService extends Service {
 
     private void release() {
         running = false;
+        AiWebView.setKeep(false);
         if (wake != null) {
             try {
                 wake.release();

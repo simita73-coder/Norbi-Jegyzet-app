@@ -102,10 +102,27 @@ print("FileProvider útvonalak rendben.")
 
 pkg_dir = root / "app/src/main/java" / pathlib.Path(*app_id.split("."))
 pkg_dir.mkdir(parents=True, exist_ok=True)
-for name in ("JgPlugin.java", "MainActivity.java", "VoiceAlarm.java", "VoiceReceiver.java", "VoiceService.java", "AiService.java"):
+for name in ("JgPlugin.java", "MainActivity.java", "VoiceAlarm.java", "VoiceReceiver.java", "VoiceService.java", "AiService.java", "AiWebView.java"):
     src = pathlib.Path("android-extra") / name
     (pkg_dir / name).write_text(src.read_text(encoding="utf-8").replace("__PACKAGE__", app_id), encoding="utf-8")
     print("Bemásolva:", pkg_dir / name)
+
+# A háttérben is dolgozó weboldal-rész (v7.3): ugyanaz az elrendezés, mint a Capacitoré, csak az AiWebView nézettel
+layout = root / "app/src/main/res/layout/capacitor_bridge_layout_main.xml"
+layout.parent.mkdir(parents=True, exist_ok=True)
+layout.write_text(f"""<?xml version="1.0" encoding="utf-8"?>
+<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <{app_id}.AiWebView
+        android:id="@+id/webview"
+        android:layout_width="fill_parent"
+        android:layout_height="fill_parent" />
+
+</androidx.coordinatorlayout.widget.CoordinatorLayout>
+""", encoding="utf-8")
+print("Háttérben is dolgozó nézet rendben.")
 
 shutil.copyfile("android-extra/debug.keystore", root / "app/debug.keystore")
 gradle = root / "app/build.gradle"

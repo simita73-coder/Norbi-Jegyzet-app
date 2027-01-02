@@ -1145,6 +1145,7 @@ public class JgPlugin extends Plugin {
         try {
             aiInst = this;
             AiService.start(getContext(), call.getString("title", ""), call.getString("text", ""));
+            AiWebView.setKeep(true);
             r.put("ok", true);
         } catch (Exception e) {
             r.put("ok", false);
@@ -1167,6 +1168,7 @@ public class JgPlugin extends Plugin {
     /** Leállítás; ha van title, hangos „kész” értesítés is jön. */
     @PluginMethod
     public void aiStop(PluginCall call) {
+        AiWebView.setKeep(false);
         try {
             getContext().stopService(new Intent(getContext(), AiService.class));
             String t = call.getString("title", "");
