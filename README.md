@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v7.1)
+# Norbi-Jegyzet (Android, v7.2)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -159,7 +159,11 @@ Külön oldaltípus: ⚙️ → 📑 Oldalak → ➕ Új oldal → **🇬🇧 An
 - A 🔍 kereső itt a szóban és a jelentésében keres; a példamondatokban csak a „☐ A szócikkek szövegében is” bekapcsolásával.
 
 ## 💬 Kérdezek az AI-tól (v5.8)
-Hosszú nyomás egy angol szón, egy lexikon-szócikken vagy a történelmi idővonal egy elemén → **💬 Kérdezek az AI-tól** (az angol szavaknál a lenyitott szó alján is ott a gomb). Az appon belül nyílik egy beszélgetés: vannak kész kérdések, és bármit beírhatsz; a további kérdéseknél emlékszik az előzőekre. Csak az adott szócikk szövege és a kérdéseid mennek ki, zárt elemről nem lehet kérdezni. A beszélgetés az app bezárásáig marad meg. Alapból a Sonnet válaszol, átállítható; a költség az ablakban látszik.
+Hosszú nyomás egy angol szón, egy lexikon-szócikken vagy a történelmi idővonal egy elemén → **💬 Kérdezek az AI-tól** (az angol szavaknál a lenyitott szó alján is ott a gomb). Az appon belül nyílik egy beszélgetés: vannak kész kérdések, és bármit beírhatsz; a további kérdéseknél emlékszik az előzőekre. Csak az adott szócikk szövege és a kérdéseid mennek ki, zárt elemről nem lehet kérdezni. A beszélgetés az app bezárásáig marad meg. Az ára minden válasz alatt látszik.
+
+**⚡ Gyors vagy 🎯 Pontos (v7.2):** a kérdés mezője fölött választható, az app megjegyzi az utolsót.
+- **⚡ Gyors:** egy AI válaszol (alapból a Sonnet, alul átállítható), pár másodperc, olcsó, webes keresés nélkül.
+- **🎯 Pontos:** ugyanazok az AI-k és ugyanaz az összesítő dolgozik, mint az AI-feltöltésnél, webes ellenőrzéssel (ha a 🤖 ablakban be van kapcsolva). Lassabb és drágább; néhány kérdés után az átlagára is látszik. Ha az AI-k lényegesen eltértek, a válasz alatt ⚠ jelzi, miben. A háttérben is fut, és az ablak bezárása után is elkészül; a 💬 Kérdezek gombbal nézhető meg.
 
 **💾 Mentés (v7.1):** minden válasz alatt ott a gomb. A mentett kérdések egy helyre, a Lexikon **💬 Kérdéseim** blokkjába kerülnek (az első mentéskor jön létre a lap tetején; átnevezhető és áthelyezhető), a legújabb felül. Lenyitva a válasz, a szócikk neve, az AI és a dátum látszik; **📍 A szócikkhez** gombbal vissza lehet ugrani. A 🔍 kereső ezekben is keres; a szócikkek számába nem számítanak bele.
 
@@ -214,7 +218,7 @@ Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi esemén
   - *Egy blokkhoz:* hosszú nyomás a blokk nevén → 📖 Részletes leírás pótlása, vagy a 🤖 ablakban a 📖 gomb. Kiválasztod, melyik szavakhoz kéred (Első 10 / Mind / egyenként) és milyen hosszan (Rövid / Közepes / Hosszú). A rövid magyarázat nem változik; importálás előtt átnézhető.
   - *Új szavaknál:* a 🤖 ablakban „A részletes leírás hossza”: Csak összefoglaló (alap, legolcsóbb), vagy rögtön részletessel együtt.
   - A kereső a részletes szövegben csak a „☐ A szócikkek szövegében is” bekapcsolásával keres. Zárolt blokknál a leírás is titkosítva van.
-- **Darabszámok (v5.5):** a Lexikonnál a felső oldalválasztó gomb mellett az egész oldal, a blokkok neve mellett jobbra az adott blokk szócikkeinek száma látszik.
+- **Darabszámok (v5.5):** a Lexikonnál a felső oldalválasztó gomb mellett az egész oldal, a blokkok neve mellett jobbra az adott blokk szócikkeinek száma látszik. Ahol nem fér el a név mellett, ott „szócikk” helyett „db” áll (v7.2).
 - **A magyarázat színe (v5.5):** ⚙️ → 🖥 Megjelenés → 📖 Lexikon, nappali és éjszakai külön. Üresen hagyva éjszaka az oldal színe, nappal fekete.
 - **Ismétlődő szócikkek (v5.5):** az AI-feltöltés az oldal többi blokkját is megnézi. A 📝 Saját szólistában indulás előtt jelzi, melyik szó van már meg máshol és hol; ezeket kihagyja, hacsak be nem pipálod: ☐ Ide is kérem ezeket. A 📋 Átnézésnél „már megvan itt: …” felirat látszik mellettük, és alapból nincsenek bepipálva.
   - A listát csak te bővíted: 🏷 → **🗂 Kategóriák** (vagy ⚙️ → Megjelenés). Egy szóra koppintva átírható (a szócikkeken is átíródik) vagy törölhető (azok a szócikkek újra besorolásra várnak).
@@ -234,6 +238,8 @@ Lexikon-címszavak és idővonal-bejegyzések (életrajzok, történelmi esemén
 - **Csak könyvből meglévő címszavak:** ha az AI-feltöltés kérésébe beleillenek, az AI-k az internetes adatokkal kiegészítik őket (⟳ kiegészítés, 🌐📖).
 - **🖼 Képek a Wikipédiáról (v4.3, idővonalon):** az átnézés közben megkeresi a szócikk képét (magyar, majd angol Wikipédia), de csak a Wikimedia Commons szabadon használható képeit; a jobb szélen külön pipával. Import után a kép az összefoglaló alá, a forrás (szerző, licenc) linkként a végére kerül. A korábban felvettekhez: 🤖 → 🖼 Képek a meglévőkhöz (csak a 🌐 / 📖 elemekre; a saját bejegyzések szövege nem megy ki az internetre).
 - **🔤 ABC sorrendbe:** a bejegyzés hosszú nyomásos menüjében – a sorokat ábécérendbe teszi (a jegyzetek, linkek, képek a helyükön maradnak).
+- **Oldalmenü és a blokkok ABC sorrendje (v7.2):** hosszú nyomás a felső oldalgombon (pl. 📚 Lexikon) → **🔤 Blokkok ABC sorrendbe** és ✏ Az oldal beállításai. Bekapcsolva a sorrend így is marad: az új vagy átnevezett blokk magától a helyére kerül. A 💬 Kérdéseim mindig legfelül, az „Egyéb…” kezdetű blokk mindig legalul van. Ha kézzel húzol át egy blokkot (↕ Rendezés), az ABC kikapcsol.
+- **Ikonok a blokkok előtt (v7.2):** a lexikon blokkjai a nevük alapján maguktól kapnak ikont. Másik választása: hosszú nyomás a blokkon → 🎭 Ikon (listából, a billentyűzetről, vagy „Ne legyen”). Ha a név eleve emojival kezdődik, nem kerül elé másik.
 - **💳 Számlázási oldalak (v4.6):** ⚙️ → 🤖 AI alatt a Claude, a GPT és a Gemini számlázási oldalának címe beírható (✔ Mentés, 🌐 Megnyitás); a kitöltöttekhez a 🤖 ablak alján is van gomb, a böngészőben nyílnak meg.
 - **🔒 AI zárolása** (⚙️ → 🤖 AI): bekapcsolva a 🤖 csak PIN-nel indul (pl. a gyerekek elől); ki- és bekapcsolni is PIN kell. Alapból ki van kapcsolva, és az utolsó állapotot megjegyzi.
 

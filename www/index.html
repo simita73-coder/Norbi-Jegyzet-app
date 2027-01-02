@@ -104,7 +104,10 @@ mark{background:#f0c040;color:#000;border-radius:3px;padding:0 1px}
 .slide{position:relative;flex:0 0 100%;scroll-snap-align:start;border:var(--bw,1px) solid var(--border);border-radius:var(--r);overflow:hidden;background:var(--bg2)}
 .slide img{display:block;width:100%;height:auto;min-height:60px}
 .strip .cnt{position:absolute;top:8px;right:8px;background:#000b;color:#fff;padding:2px 10px;border-radius:12px;font-size:13px;pointer-events:none}
-[data-hold]{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+[data-hold],#top,#pbar,button,summary,label,.seg,.switch,.chip,.ph,.tltb,.pgrid,.bhd,.mh,h3{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#pagebtn{position:relative}
+#pagebtn.holding::after{content:"";position:absolute;left:0;bottom:0;height:4px;background:var(--accent);animation:holdfill var(--hold,2s) linear forwards}
+.bico{font-size:1.05em}
 .crow{position:relative}
 .el.holding,.crow.holding{overflow:hidden}
 .el.holding::after,.crow.holding::after{content:"";position:absolute;left:0;bottom:0;height:4px;background:var(--ic,var(--accent));animation:holdfill var(--hold,2s) linear forwards;z-index:2}
@@ -697,7 +700,13 @@ select[data-aims]{width:100%}
 .enr{margin-top:8px;gap:6px}
 .lxd .enr:empty{display:none}
 .lxd .srcm{margin-left:auto;padding:6px 4px;font-size:15px}
-.asks{margin:0 0 6px}
+.asks{margin:0 0 6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.asks small{color:var(--txt2)}
+.askw{border:1px solid #d9a520;border-radius:10px;padding:8px 10px;margin:0 0 8px;font-size:14px;overflow-wrap:anywhere}
+.askst{border:1px solid var(--border2);border-radius:10px;padding:8px 10px;margin-bottom:8px}
+.askmd{display:flex;align-items:center;gap:10px;margin-top:12px}
+.askmd .seg button{padding:9px 12px;font-size:15px}
+.askmd .hint{margin:0;flex:1;min-width:0}
 .asks button{padding:6px 12px;font-size:14px}
 .asks button.ok{color:#2ea043;border-color:#2ea043;opacity:1}
 .bgok{display:inline-block;border:1px solid #2ea043;color:#2ea043;font-weight:700;border-radius:10px;padding:9px 12px;margin:2px 0}
@@ -753,6 +762,8 @@ select[data-aims]{width:100%}
 .fvm{font-size:14px;margin-top:2px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 /* v5.5: a nyitott blokk feje fent marad; darabszámok */
 .row .hd{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.szs,.szk .szl{display:none}
+.szk .szs{display:inline}
 .row .hd .t{flex:1 1 auto;min-width:0;max-width:100%}
 .row .hd .exp{flex:0 0 auto;margin:0 0 0 auto;color:var(--txt);font-weight:600}
 .bhd{position:sticky;top:var(--phh,0px);z-index:3;background:var(--bg);margin:-4px -12px 0;padding:4px 12px 2px}
