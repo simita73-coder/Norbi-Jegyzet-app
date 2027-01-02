@@ -1,4 +1,4 @@
-# Norbi-Jegyzet (Android, v7.3)
+# Norbi-Jegyzet (Android, v7.4)
 
 Jegyzet- és emlékeztető app időzített értesítésekkel. Ugyanúgy épül, mint a Hír-Radar Mobil: GitHub Actions készíti az APK-t.
 
@@ -9,6 +9,19 @@ Az oldalak között húzással lapozhatsz, **körbe** is: az első oldalon (Viss
 
 ## Beállítások (v3.7)
 A ⚙️ ablak tetején hat gomb: ⏰ Általános (visszaszámláló, időzítés alapértékei, engedélyek), 🖥 Megjelenés, 📑 Oldalak, ⏳ Idővonal, 📁 Mappák, 🔒 Zár, mentés (zárolás, mentések, névjegy). Egyszerre egy rész látszik; az utoljára nyitott marad meg.
+
+## 🍳 Receptek (v7.4)
+Saját oldalfajta: a blokkok (Levesek, Húsételek…) alatt receptek. Az első 7.4-es indításkor magától létrejön, tíz blokkal; átnevezhető, törölhető (nem jön vissza). Új: ⚙️ → 📑 Oldalak → új oldal → 🍳 Receptek.
+- **A recept megnyitása:** rövid koppintás a soron. **− / +**: más adagszám, a mennyiségek átszámolva (az eredeti megmarad; amit nem lehet biztosan átszámolni, ott ⚠ jelzi). A hozzávalók kipipálhatók, a pipák megmaradnak. Saját megjegyzés, 💬 Kérdezek, 🔗 az eredeti oldal, ✏ Szerkesztés.
+- **🛒 Hozzávalók a bevásárló listára:** a kiválasztottak (a beállított adaggal) a bevásárló oldalra kerülnek „🍳 étel neve” bejegyzés alá, bevásárló listán rögtön a „Most venni” keretbe.
+- **➕ Recept** (vagy a blokk alján 🍳): 
+  - **Link(ek):** az app maga tölti le az oldalt. Ha az oldalon a recept rendezett adatként is benne van (JSON-LD, microdata), betűre pontosan, AI nélkül, ingyen veszi át. Ha nincs, az AI rendezi a szöveget, és az app minden számot visszakeres az oldal szövegében; amit nem talál, arra ⚠ figyelmeztet. Idegen nyelvű receptet az AI lefordít.
+  - **PDF, kép, fotó:** az AI olvassa ki; a hosszú oldalt az app olvasható szeletekre vágja. A böngészőből (pl. FireShot) meg is osztható az appal: 🍳 Receptként beolvasom.
+  - **Kézzel:** a szerkesztőben; a kettősponttal végződő sor alcím.
+  - **🤖 Keresés:** az AI-k csak linkeket adnak (ismert receptoldalak, jó értékelés), mindegyiket az app nyitja meg; ami nem él vagy nincs rajta recept, kimarad. Választható, melyik AI keressen, és hány recept legyen.
+- **Átnézés** importálás előtt: pipa, blokk, kép. Ha bezárod, a ➕ Recept gombnál folytatható. Háttérben is dolgozik.
+- Zárolás, kedvencek, címkék, kereső (hozzávalóra is) ugyanúgy működik, mint a Lexikonban. Más oldalra áthelyezve a recept olvasható szöveggé alakul.
+- A rendező AI: ⚙️ → 🤖 AI → „Receptek rendezése, fordítása”. Az adatok a sor jegyzetmezőjében vannak (JSON); a beolvasás kódja: `src/recept.js`, a PDF-szeletelés: `JgPlugin.pdfSlices`.
 
 ## Felső sor
 - **🔍 Keresés:** feljön egy keresőmező; **3 karaktertől** gépelés közben jelennek meg a találatok minden oldalról (bejegyzés- és sorcímek, jegyzetek, linkek neve és címe). Az ékezet és a kis-/nagybetű nem számít („kartya” = „Kártya”). Minden találatnál látszik a típusa és hogy hol van; rákoppintva az app odaugrik, lenyitja a bejegyzést és felvillantja az elemet. PIN nélkül a zárt tartalomban és a zárt oldalakon nem keres (a zárt bejegyzés címében igen, mert az látszik).

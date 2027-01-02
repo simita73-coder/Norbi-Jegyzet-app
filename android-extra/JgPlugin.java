@@ -4,6 +4,9 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.graphics.Matrix;
+import android.graphics.pdf.PdfRenderer;
 import android.media.MediaMetadataRetriever;
 import android.media.ThumbnailUtils;
 import android.provider.OpenableColumns;
@@ -14,6 +17,7 @@ import android.database.sqlite.SQLiteStatement;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
+import android.os.ParcelFileDescriptor;
 import android.provider.Settings;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
@@ -34,6 +38,7 @@ import androidx.core.content.FileProvider;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -1030,6 +1035,62 @@ public class JgPlugin extends Plugin {
                 call.resolve(r);
             } catch (Exception e) {
                 call.reject(msg(e));
+            }
+        }).start();
+    }
+
+    /**
+     * PDF oldalai képként (v7.4, receptekhez): 1400 képpont széles, legfeljebb kb. 1500 magas, kicsit átfedő JPEG-szeletek, base64-ben.
+     * A weboldalból mentett, egyetlen nagyon hosszú oldalas PDF így is olvasható marad.
+     */
+    @PluginMethod
+    public void pdfSlices(PluginCall call) {
+        final String path = call.getString("path", "");
+        final int max = call.getInt("max", 24);
+        new Thread(() -> {
+            try (ParcelFileDescriptor fd = ParcelFileDescriptor.open(new File(path), ParcelFileDescriptor.MODE_READ_ONLY);
+                 PdfRenderer pdf = new PdfRenderer(fd)) {
+                final int w = 1400;
+                final int step = 1400;
+                final int lap = 80;
+                JSArray out = new JSArray();
+                int n = 0;
+                boolean cut = false;
+                for (int i = 0; i < pdf.getPageCount() && !cut; i++) {
+                    try (PdfRenderer.Page page = pdf.openPage(i)) {
+                        float k = (float) w / Math.max(1, page.getWidth());
+                        int h = Math.max(1, Math.round(page.getHeight() * k));
+                        int y = 0;
+                        while (true) {
+                            if (n >= max) {
+                                cut = true;
+                                break;
+                            }
+                            int sh = h - y <= step + 140 ? h - y : step;
+                            Bitmap b = Bitmap.createBitmap(w, sh, Bitmap.Config.ARGB_8888);
+                            b.eraseColor(Color.WHITE);
+                            Matrix m = new Matrix();
+                            m.setScale(k, k);
+                            m.postTranslate(0, -y);
+                            page.render(b, null, m, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                            ByteArrayOutputStream os = new ByteArrayOutputStream();
+                            b.compress(Bitmap.CompressFormat.JPEG, 85, os);
+                            b.recycle();
+                            out.put(Base64.encodeToString(os.toByteArray(), Base64.NO_WRAP));
+                            n++;
+                            if (y + sh >= h) {
+                                break;
+                            }
+                            y += sh - lap;
+                        }
+                    }
+                }
+                JSObject r = new JSObject();
+                r.put("slices", out);
+                r.put("cut", cut);
+                call.resolve(r);
+            } catch (Exception | OutOfMemoryError e) {
+                call.reject("A PDF nem nyitható meg: " + e.getMessage());
             }
         }).start();
     }
